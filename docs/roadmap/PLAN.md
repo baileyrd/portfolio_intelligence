@@ -16,3 +16,5 @@ No dates or duration commitments are inferred. Each milestone ends in independen
 M1 follow-on: relational entity/edge projections and richer lifecycle/maturity/ownership/decision model. Do not expand the first fixture into a full analyzer implicitly. M2 live synchronization, M4 service integrations, M5 behavioral equivalence and M6 ranking are not delivered by this bootstrap.
 
 Next recommended bounded increment after independent acceptance: metadata-only paginated GitHub adapter with deterministic fixture server, per-source checkpoint and interruption tests. Do not analyze or clone all 300 repositories.
+
+M0.3 / Mill Board #1017 specifies the [identity/evidence semantics](../../contracts/v1/IDENTITY-EVIDENCE.md) and illustrative examples. Independent acceptance remains pending. M1 implements those semantics through a separately reviewed contract/migration; the existing v1 runtime is unchanged. This task does not authorize starting the metadata adapter or other milestone work.
