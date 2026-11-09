@@ -2,6 +2,8 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
+pub mod source;
+
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
