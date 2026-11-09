@@ -28,6 +28,15 @@ impl Drop for Temp {
     }
 }
 #[test]
+fn bundled_sqlite_includes_page_cache_disclosure_fix() {
+    // RUSTSEC-2026-0459: standard bundled SQLite is patched in 3.54.0.
+    assert!(
+        rusqlite::version_number() >= 3_054_000,
+        "SQLite {}",
+        rusqlite::version()
+    );
+}
+#[test]
 fn pinned_evidence_and_overlap_are_reproducible() {
     let p = sample();
     assert_eq!(p.repositories.len(), 4);
@@ -109,6 +118,42 @@ fn rejects_future_fixture_and_database_schemas() {
     assert!(SqliteStore::open(&db).is_err());
 }
 #[test]
+fn rejected_future_schema_preserves_database_and_journal_mode() {
+    let t = Temp::new();
+    let db = t.0.join("future.sqlite");
+    {
+        let c = rusqlite::Connection::open(&db).unwrap();
+        c.execute_batch("PRAGMA journal_mode=DELETE; CREATE TABLE future_data(value TEXT); INSERT INTO future_data VALUES('preserve me'); PRAGMA user_version=2;").unwrap();
+    }
+    let before = std::fs::read(&db).unwrap();
+    for _ in 0..2 {
+        assert!(SqliteStore::open(&db).is_err());
+        assert!(SqliteStore::open_read_only(&db).is_err());
+        assert!(
+            std::fs::read(&db).unwrap() == before,
+            "rejection changed database bytes"
+        );
+        for suffix in ["-wal", "-shm", "-journal"] {
+            assert!(!db.with_file_name(format!("future.sqlite{suffix}")).exists());
+        }
+        let c = rusqlite::Connection::open(&db).unwrap();
+        let mode: String = c
+            .pragma_query_value(None, "journal_mode", |r| r.get(0))
+            .unwrap();
+        let version: i64 = c
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap();
+        assert_eq!(mode, "delete");
+        assert_eq!(version, 2);
+        assert_eq!(
+            c.query_row("SELECT value FROM future_data", [], |r| r
+                .get::<_, String>(0))
+                .unwrap(),
+            "preserve me"
+        );
+    }
+}
+#[test]
 fn rejects_unsupported_claims_and_duplicate_ids() {
     let mut p = sample();
     p.observations[0].excerpt = "invented evidence".into();
@@ -138,6 +183,22 @@ fn supports_many_to_many_and_repositoryless_projects() {
         classification: Classification::Inferred,
     });
     p.validate().unwrap();
+    let t = Temp::new();
+    let db = t.0.join("registry.sqlite");
+    {
+        let mut store = SqliteStore::open(&db).unwrap();
+        let port: &mut dyn PortfolioStore = &mut store;
+        assert!(port.ingest(&p).unwrap());
+    }
+    let mut store = SqliteStore::open(&db).unwrap();
+    let port: &mut dyn PortfolioStore = &mut store;
+    assert!(!port.ingest(&p).unwrap());
+    let restored = port.load().unwrap();
+    assert_eq!(
+        serde_json::to_value(&restored).unwrap(),
+        serde_json::to_value(&p).unwrap()
+    );
+    let p = restored;
     assert!(project_context(&p, "research")
         .unwrap()
         .repositories
