@@ -37,3 +37,11 @@ From main `0fc5c8547033118baeabfee66dbdd5b141ab1c49`, inspected and reused the m
 ## M0.4 / #1018 independent baseline review
 
 Reviewed main `5b0384e3022108cbcfcf16a2ecafbaf3bef138f2` and exact bootstrap head `006452c1c94b2683f32f1221dc11d5c0c5bb4c53`. The [M0 acceptance report](discovery/M0-ACCEPTANCE.md) reconciles accepted #1015–#1017 evidence, resolves continuity contradictions and recommends bounded discovery/design acceptance while retaining future implementation and source-authority gaps. This report is pending independent coordinator review and exact-head hosted validation; #1018 remains open and parent M0 is not closed. No new production functionality is delivered. #1004 tracking uncertainty remains untouched.
+
+## M1.3 / #1006 recommendation and continuity verification
+
+Base: verified main `5f772bae55e08476dc149b3133dfc67ab9908942`, tree `d113b13af334458eb9893ef6f439f9ac0f6986b7`; no open Portfolio PRs at inspection. Live prerequisites #1004 Done revision 18 (claim cleared) and #1005 Done revision 17 have accepted PR #5/#6 outputs on main. #1004's earlier tracking uncertainty above is historical: the owner completed tracking, and its accepted implementation is unchanged. No completed card operation was retried.
+
+The existing CLI/app/store flow already implements the bounded demonstration. This increment extends its end-to-end regression to cover all four project/repository associations, five observations, ten exact evidence locators, the planned Converge versus observed Rusty Mill distinction, moderate qualitative confidence, advisory-only overlap, explicit unknown history, all four contexts and unknown-project failure. Actual report/context JSON matches both unchanged published examples. Fixture, ten artifacts and database query bytes are preserved. No production correction, runtime contract change, recapture or richer M1 model is introduced. See [demo](DEMO.md#m13--1006-reproducible-acceptance-demonstration) and [validation/traceability](VALIDATION.md#m13--mill-board-1006-recommendation-and-continuity-demo).
+
+All five required local checks pass on Rust 1.93.0: 25 Rust tests and three offline Python tests pass. #1006 remains pending independent acceptance and fresh published-head CI; the coordinator owns merge and Done. This increment does not accept the parent M1 milestone or dispatch follow-on work.

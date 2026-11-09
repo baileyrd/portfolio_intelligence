@@ -119,3 +119,35 @@ git diff --check
 All 25 Rust tests passed (6 new fixture, 14 registry, 3 CLI, 2 source-contract tests); zero failures or ignored tests. The focused command `cargo test -p portfolio-adapters --locked --test fixtures` also passed. `python3 -B -m unittest discover -s scripts -p 'test_capture_github.py' -v` passed all three offline tests. CI now runs that Python suite alongside the required Rust checks. No live capture was run; the GitHub source checks above were read-only verification, not a replacement capture. No code validation was treated as inapplicable.
 
 Local Markdown targets, source locators, full changed-file scope, unchanged fixture subtree and whitespace were checked before publication. Independent technical review, fresh published-head CI and coordinator acceptance remain required. No self-approval, merge or Done transition. Live synchronization, source-grant enforcement, a richer schema/migration and parent-milestone work remain outside #1005.
+
+## M1.3 / Mill Board #1006 recommendation and continuity demo
+
+Inspected current main `5f772bae55e08476dc149b3133dfc67ab9908942`, tree `d113b13af334458eb9893ef6f439f9ac0f6986b7`, authorities, accepted reuse assessment, domain/app/adapter/CLI code and tests, and both original demo JSON files. GitHub showed no open Portfolio PRs. The signed main commit was reconstructed from the connected GitHub read and matched its exact SHA; its tree matched the existing accepted PR #7 checkout before creating the isolated `codex/card-1006-continuity-demo` branch. No prior merged branch was edited.
+
+Prerequisites were read live: #1004 Done revision 18 with no claim, #1005 Done revision 17. Their independent acceptance records cite [PR #5 review](https://github.com/baileyrd/portfolio_intelligence/pull/5#issuecomment-6752843359) of head `d9894f4fab9ce01b2afd3137584b3d8b228a37cf` and run 42709255422, and [PR #6 review](https://github.com/baileyrd/portfolio_intelligence/pull/6#issuecomment-6753808675) of head `c74390492b1c336ed64cb6d096dec399a64f4d78` and run 42716696700. Their accepted registry/fixture behavior is present on main. The owner reconciled #1004 tracking; no claim or move was retried. Prerequisite CI is historical evidence for those heads only.
+
+No production gap was demonstrated. Reused the original read-only queries, validated fixture reader and snapshot store, without a new implementation or dependency. Expanded `full_cli_flow_persists_and_reports_without_mutating_sources` provides this acceptance mapping:
+
+| Requirement | Executable assertion |
+| --- | --- |
+| Offline ingest/repeat/restart | Separate CLI processes; first inserted=true, repeat=false; four repositories; reopened report and every context succeed |
+| Four repositories and associated projects, five curated observations | Exact source project/repository/observation/relationship fields; every project's context selects its fixture-associated repositories and observations |
+| Cited evidence | All ten report evidence IDs retain exact URL, revision, digest and retrieval time; report and Converge context equal original published JSON examples |
+| Planned versus implemented extraction | `converge-cargo` is planned at `converge-2`; `mill-cargo` is observed at `rusty-mill-0`; curated classification stays inferred; observed source is not runtime verification |
+| Plausible overlap and qualitative confidence | Exactly one Cargo candidate with the two projects/evidence IDs, moderate confidence, explicit documented-plan limit, tradeoffs/possible loss, verified_duplicate=false and no canonical-decision assertion |
+| Resumption and missing history | All four projects retain unknown lifecycle and explicit metadata-only activity/completion/blocker/unfinished-work/owner-decision missingness; Converge example preserves purpose and conditional next action |
+| Read-only query and source preservation | Unknown project fails with stderr and no success JSON; subsequent report unchanged; database query bytes, original fixture and all ten artifact bytes unchanged |
+
+Pinned Rust 1.93.0; all required checks **passed**:
+
+```
+cargo fmt --all -- --check
+cargo check --workspace --all-targets --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+git diff --check
+```
+
+All 25 Rust tests passed: six fixture, fourteen registry, three CLI and two source-contract cases, zero failures or ignored tests. The focused `cargo test -p portfolio-cli --locked --test cli` passed all three CLI tests. `python3 -B -m unittest discover -s scripts -p 'test_capture_github.py' -v` passed all three offline capture tests. No code check is inapplicable.
+
+The original fixture subtree remains `de6a5a35f235254ff3c627577b2b5a9878d4ab83`; both demo JSON examples retain their original bytes. Source locators and excerpts were checked against the preserved fixture and previously accepted #1005 blob verification; no new live recapture or portfolio scan was performed. Local Markdown targets, full diff and whitespace were checked. This bounded test is not behavioral equivalence, calibrated probability, live source authorization or richer lifecycle/history acceptance. Private derived output remains inside the existing private repository/authorized environment. Independent review and fresh exact-head hosted validation are still required before coordinator merge/Done; no self-approval or closure occurs.
