@@ -1,0 +1,18 @@
+[package]
+name = "portfolio-adapters"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+portfolio-domain.workspace = true
+portfolio-app.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+rusqlite.workspace = true
+
+zip.workspace = true
+roxmltree.workspace = true
+
+[lints]
+workspace = true

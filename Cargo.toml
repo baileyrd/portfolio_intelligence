@@ -1,0 +1,28 @@
+[workspace]
+members = ["crates/portfolio-domain", "crates/portfolio-app", "crates/portfolio-adapters", "crates/portfolio-cli"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace.dependencies]
+portfolio-domain = { path = "crates/portfolio-domain" }
+portfolio-app = { path = "crates/portfolio-app" }
+portfolio-adapters = { path = "crates/portfolio-adapters" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+rusqlite = { version = "0.38", features = ["bundled"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.dependencies.zip]
+version = "2.4"
+default-features = false
+features = ["deflate"]
+
+[workspace.dependencies.roxmltree]
+version = "0.20"

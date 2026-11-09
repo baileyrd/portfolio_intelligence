@@ -1,0 +1,38 @@
+use portfolio_adapters::{read_fixture, SqliteStore};
+use portfolio_app::{identify_overlaps, project_context, PortfolioStore};
+use portfolio_domain::Result;
+use serde_json::json;
+use std::path::Path;
+fn run() -> Result<()> {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    if args.is_empty() || args == ["--help"] {
+        println!(
+            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID"
+        );
+        return Ok(());
+    }
+    let result = match args[0].as_str() {
+        "ingest" if args.len() == 3 => {
+            let p = read_fixture(Path::new(&args[1]))?;
+            let mut store = SqliteStore::open(Path::new(&args[2]))?;
+            json!({"schema_version":1,"inserted":store.ingest(&p)?,"repositories":p.repositories.len()})
+        }
+        "report" if args.len() == 2 => {
+            let p = SqliteStore::open_read_only(Path::new(&args[1]))?.load()?;
+            json!({"schema_version":1,"captured_at":p.captured_at,"source":"revision-pinned curated discovery; not live synchronization","projects":p.projects,"repositories":p.repositories,"recommendations":identify_overlaps(&p),"observations":p.observations,"evidence":p.evidence.iter().map(|e|json!({"id":e.id,"url":e.url,"revision":e.revision,"sha256":e.sha256,"retrieved_at":e.retrieved_at})).collect::<Vec<_>>(),"relationships":p.relationships})
+        }
+        "context" if args.len() == 3 => {
+            let p = SqliteStore::open_read_only(Path::new(&args[1]))?.load()?;
+            json!({"schema_version":1,"captured_at":p.captured_at,"context":project_context(&p,&args[2])?})
+        }
+        _ => return Err("invalid arguments; run --help".into()),
+    };
+    println!("{}", serde_json::to_string_pretty(&result)?);
+    Ok(())
+}
+fn main() {
+    if let Err(e) = run() {
+        eprintln!("error: {e}");
+        std::process::exit(1);
+    }
+}
