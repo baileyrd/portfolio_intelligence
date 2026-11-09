@@ -14,3 +14,5 @@ Commands:
 Invalid input/database/version/project exits nonzero, writes diagnostic to stderr and emits no success JSON. Empty database queries fail. Errors are local CLI diagnostics, not a stable network error-code contract.
 
 Future API/MCP must add permission scopes, request/version negotiation, freshness, pagination/cursors and structured error codes before exposure. No canonical decisions or external mutation surface is defined.
+
+The [read-only source contracts](SOURCE-READS.md) define the local discovery ports and their independently negotiated versions. They do not change the snapshot format.

@@ -1,10 +1,28 @@
 //! Deterministic read-only queries and the local snapshot persistence port.
+use portfolio_domain::source::{
+    SourceCapabilities, SourcePage, SourceReadError, SourceReadRequest, SourceScope,
+};
 use portfolio_domain::*;
 use std::collections::BTreeMap;
 pub trait PortfolioStore {
     fn ingest(&mut self, portfolio: &Portfolio) -> Result<bool>;
     fn load(&self) -> Result<Portfolio>;
 }
+/// Reads references through an authorized source adapter.
+pub trait SourceReadPort {
+    /// Report capabilities available to the caller in this configured scope.
+    fn capabilities(
+        &self,
+        scope: &SourceScope,
+    ) -> std::result::Result<SourceCapabilities, SourceReadError>;
+
+    /// Recheck the scope, selected contract, and cursor before reading a page.
+    fn read_page(
+        &self,
+        request: &SourceReadRequest,
+    ) -> std::result::Result<SourcePage, SourceReadError>;
+}
+
 pub fn identify_overlaps(p: &Portfolio) -> Vec<Recommendation> {
     let mut groups: BTreeMap<&str, Vec<&Observation>> = BTreeMap::new();
     for o in &p.observations {

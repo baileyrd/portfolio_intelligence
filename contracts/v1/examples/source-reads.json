@@ -1,0 +1,13 @@
+{
+  "stale_page": {
+    "contract": { "scope": { "source": "mill_board", "id": "portfolio-roadmap" }, "major": 1 },
+    "retrieved_at": "2026-11-09T18:00:00Z",
+    "freshness": { "status": "stale", "observed_at": "2026-11-08T18:00:00Z" },
+    "records": [{ "id": "card-opaque-1", "revision": "rev-7", "locator": null }],
+    "missing": ["unauthorized"],
+    "next_cursor": "opaque-continuation"
+  },
+  "unavailable": "unavailable",
+  "unauthorized": "unauthorized",
+  "version_mismatch": "unsupported_version"
+}
