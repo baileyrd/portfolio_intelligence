@@ -17,4 +17,4 @@ Future API/MCP must add permission scopes, request/version negotiation, freshnes
 
 The [read-only source contracts](SOURCE-READS.md) define the local discovery ports and their independently negotiated versions. They do not change the snapshot format.
 
-The [identity/evidence design draft](IDENTITY-EVIDENCE.md), [illustrative schema](identity-evidence.schema.json) and [synthetic examples](examples/identity-evidence.json) specify M0.3 semantics for an M1 follow-on. Their `portfolio-semantics-draft-1` family is independent of this executable snapshot contract. They add no runtime fields, canonical decisions or migration. Do not pass them to the v1 CLI.
+The [identity/evidence design draft](IDENTITY-EVIDENCE.md), [illustrative schema](identity-evidence.schema.json) and [synthetic examples](examples/identity-evidence.json) specify M0.3 semantics for an M1 follow-on. Their `portfolio-semantics-draft-2` family is independent of this executable snapshot contract. They add no runtime fields, canonical decisions or migration. Do not pass them to the v1 CLI.

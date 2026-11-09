@@ -1,6 +1,6 @@
 {
   "research": {
-    "contract": "portfolio-semantics-draft-1",
+    "contract": "portfolio-semantics-draft-2",
     "illustrative": true,
     "registry_id": "synthetic-examples-only",
     "entities": [
@@ -204,7 +204,7 @@
     ]
   },
   "shared": {
-    "contract": "portfolio-semantics-draft-1",
+    "contract": "portfolio-semantics-draft-2",
     "illustrative": true,
     "registry_id": "synthetic-examples-only",
     "entities": [
@@ -598,7 +598,7 @@
     "missing": []
   },
   "conflict": {
-    "contract": "portfolio-semantics-draft-1",
+    "contract": "portfolio-semantics-draft-2",
     "illustrative": true,
     "registry_id": "synthetic-examples-only",
     "entities": [
@@ -722,7 +722,9 @@
           "c-dormant"
         ],
         "reason": "Incompatible lifecycle claims with unknown overlapping validity; preserve historical conflict.",
-        "resolution_decision_id": null
+        "resolution_decision_id": null,
+        "recorded_at": "2026-11-03T12:00:00Z",
+        "supersedes": []
       },
       {
         "id": "conflict-current",
@@ -731,13 +733,15 @@
           "c-dormant"
         ],
         "reason": "Explicit correction supersedes only c-active; note B remains unresolved.",
-        "resolution_decision_id": null
+        "resolution_decision_id": null,
+        "recorded_at": "2026-11-03T12:00:00Z",
+        "supersedes": []
       }
     ],
     "missing": []
   },
   "decision": {
-    "contract": "portfolio-semantics-draft-1",
+    "contract": "portfolio-semantics-draft-2",
     "illustrative": true,
     "registry_id": "synthetic-examples-only",
     "entities": [
@@ -802,6 +806,36 @@
         "source_time": "2026-11-03T12:00:00Z",
         "raw_content": "SYNTHETIC AUTHORIZATION ONLY: example-owner explicitly approves impl-d2 as canonical for cap-d in context: Synthetic local CLI use only. Supersedes decision-1 effective November 3.",
         "sha256": "01d34bfcb7c78a15ff13dd72432d3372881e8d29904bb3f6aeb78db33108126f"
+      },
+      {
+        "id": "ev-late-approval",
+        "source": {
+          "source": "conversation_export",
+          "scope_id": "synthetic-private-fixture",
+          "record_id": "ev-late-approval",
+          "revision": "synthetic-revision-1",
+          "locator": "example://identity-evidence/ev-late-approval"
+        },
+        "retrieved_at": "2026-11-04T12:00:00Z",
+        "recorded_at": "2026-11-04T12:00:00Z",
+        "source_time": "2026-11-01T12:00:00Z",
+        "raw_content": "SYNTHETIC AUTHORIZATION ONLY: example-owner also approved impl-d2 as canonical for cap-d in context: Synthetic local CLI use only. Approval occurred November 1 for November 1 through November 3, but this conflicting approval was discovered November 4.",
+        "sha256": "d6841c6d034e4fa687efeaf90e28f74f56e8b0b825ab74850ed4f0b3b011b55f"
+      },
+      {
+        "id": "ev-late-resolution",
+        "source": {
+          "source": "conversation_export",
+          "scope_id": "synthetic-private-fixture",
+          "record_id": "ev-late-resolution",
+          "revision": "synthetic-revision-1",
+          "locator": "example://identity-evidence/ev-late-resolution"
+        },
+        "retrieved_at": "2026-11-06T12:00:00Z",
+        "recorded_at": "2026-11-06T12:00:00Z",
+        "source_time": "2026-11-02T12:00:00Z",
+        "raw_content": "SYNTHETIC AUTHORIZATION ONLY: example-owner resolves the conflicting November 1 approvals by explicitly selecting impl-d1 as canonical for cap-d in context: Synthetic local CLI use only. Resolution approved November 2, effective November 1 through November 3, superseding decision-late-contender. This approval was discovered November 6.",
+        "sha256": "f6cfce399284b80ae9d488b74ba431cabe3f310e72ac761f9d9cb2f2b30da23c"
       }
     ],
     "claims": [
@@ -886,6 +920,48 @@
         "supersedes": [
           "d-canonical-1"
         ]
+      },
+      {
+        "id": "d-late-contender",
+        "subject": "cap-d",
+        "predicate": "canonical_implementation",
+        "value": {
+          "entity_id": "impl-d2"
+        },
+        "basis": "owner_approved",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-late-approval"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": "decision-late-contender",
+        "valid_from": "2026-11-01T12:00:00Z",
+        "valid_until": "2026-11-03T12:00:00Z",
+        "recorded_at": "2026-11-04T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "d-late-resolution",
+        "subject": "cap-d",
+        "predicate": "canonical_implementation",
+        "value": {
+          "entity_id": "impl-d1"
+        },
+        "basis": "owner_approved",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-late-resolution"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": "decision-late-resolution",
+        "valid_from": "2026-11-01T12:00:00Z",
+        "valid_until": "2026-11-03T12:00:00Z",
+        "recorded_at": "2026-11-06T12:00:00Z",
+        "supersedes": [
+          "d-late-contender"
+        ]
       }
     ],
     "decisions": [
@@ -909,7 +985,8 @@
         "effective_from": "2026-11-01T12:00:00Z",
         "effective_until": "2026-11-03T12:00:00Z",
         "supersedes": [],
-        "illustrative": true
+        "illustrative": true,
+        "recorded_at": "2026-11-01T12:00:00Z"
       },
       {
         "id": "decision-2",
@@ -933,10 +1010,84 @@
         "supersedes": [
           "decision-1"
         ],
-        "illustrative": true
+        "illustrative": true,
+        "recorded_at": "2026-11-03T12:00:00Z"
+      },
+      {
+        "id": "decision-late-contender",
+        "subject": "cap-d",
+        "predicate": "canonical_implementation",
+        "selected": "impl-d2",
+        "context": "Synthetic local CLI use only",
+        "authorized_by": {
+          "source": "conversation_export",
+          "scope_id": "synthetic-private-fixture",
+          "record_id": "example-owner",
+          "revision": "synthetic-revision-1",
+          "locator": "example://identity-evidence/example-owner"
+        },
+        "authorization_evidence_ids": [
+          "ev-late-approval"
+        ],
+        "approved_at": "2026-11-01T12:00:00Z",
+        "effective_from": "2026-11-01T12:00:00Z",
+        "effective_until": "2026-11-03T12:00:00Z",
+        "supersedes": [],
+        "illustrative": true,
+        "recorded_at": "2026-11-04T12:00:00Z"
+      },
+      {
+        "id": "decision-late-resolution",
+        "subject": "cap-d",
+        "predicate": "canonical_implementation",
+        "selected": "impl-d1",
+        "context": "Synthetic local CLI use only",
+        "authorized_by": {
+          "source": "conversation_export",
+          "scope_id": "synthetic-private-fixture",
+          "record_id": "example-owner",
+          "revision": "synthetic-revision-1",
+          "locator": "example://identity-evidence/example-owner"
+        },
+        "authorization_evidence_ids": [
+          "ev-late-resolution"
+        ],
+        "approved_at": "2026-11-02T12:00:00Z",
+        "effective_from": "2026-11-01T12:00:00Z",
+        "effective_until": "2026-11-03T12:00:00Z",
+        "supersedes": [
+          "decision-late-contender"
+        ],
+        "illustrative": true,
+        "recorded_at": "2026-11-06T12:00:00Z"
       }
     ],
-    "conflicts": [],
+    "conflicts": [
+      {
+        "id": "late-canonical-conflict",
+        "claim_ids": [
+          "d-canonical-1",
+          "d-late-contender"
+        ],
+        "reason": "Conflicting synthetic canonical choices for the same capability/context and effective interval; recognized November 5 after the contender was discovered.",
+        "resolution_decision_id": null,
+        "recorded_at": "2026-11-05T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "late-canonical-resolution",
+        "claim_ids": [
+          "d-canonical-1",
+          "d-late-contender"
+        ],
+        "reason": "Append-only resolution recognized November 6 after discovering the explicitly authorized historical resolution; predecessor and raw evidence remain unchanged.",
+        "resolution_decision_id": "decision-late-resolution",
+        "recorded_at": "2026-11-06T12:00:00Z",
+        "supersedes": [
+          "late-canonical-conflict"
+        ]
+      }
+    ],
     "missing": []
   }
 }
