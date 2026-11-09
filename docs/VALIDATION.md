@@ -65,3 +65,57 @@ git diff --check
 All 19 tests passed: 14 registry, 3 CLI and 2 source-contract tests; no ignored tests. The focused registry suite passed after correction before the final native-version test was added; the full workspace run includes that test. Local Markdown targets, whitespace, the complete diff and unchanged original contracts/fixtures/raw evidence were checked before commit. Hosted CI for the published exact head and independent review remain required; these local checks are implementer evidence, not acceptance.
 
 Snapshot JSON/schema version 1 and database user_version=1 are unchanged; no migration or source recapture. This increment validates the bootstrap foundation only. The richer accepted #1017 semantics (identity crosswalk, lifecycle/maturity/ownership/decisions, temporal queries and compatibility migration) and relational projections remain later work. #1005/#1018, live source access and canonical decisions are outside scope. Coordinator owns review, merge and #1004 Done; no self-approval, merge or card closure.
+
+## M1.2 / Mill Board #1005 fixture verification
+
+Base: verified main `0fc5c8547033118baeabfee66dbdd5b141ab1c49`, tree `489c943b206cd026a6a007a3be840c957ad8f721`. GitHub showed no open Portfolio PRs. Board #1016 is Done revision 17 with PR #3 acceptance evidence. #1005 has no dependency on #1004; the coordinator's #1004 tracking-transition error was left untouched. The new branch is `codex/card-1005-fixture-validation`. The clean worktree was set to main after reconstructing the connector-supplied signed commit and verifying its exact Git object SHA and matching tree. No prior merged branch was edited. No checkout `.agents/skills` or nested agent instructions were present.
+
+Inspected the merged capture helper, fixture reader, domain validation, existing tests and the accepted [reuse assessment](discovery/ASSESSMENT.md). Reused their existing behavior; no reader, capture algorithm, contract, dependency or production implementation changes were demonstrated necessary. The gap addressed here is acceptance regression coverage, including every raw artifact and a digest-matching symlink escape. The original four-repository boundary is a golden capture check; the general local reader is not turned into a live-source access gate.
+
+### Original evidence and source locators
+
+PR #1 is merged from head `006452c1c94b2683f32f1221dc11d5c0c5bb4c53`. Its GitHub fixture subtree is `de6a5a35f235254ff3c627577b2b5a9878d4ab83`, identical to current main and this increment. All original JSON, retrieval timestamps, curated observations, private flags and ten raw files are preserved. This fixture uses Rusty Mill `0f323eced0cc3ff288e817e933fc6b1002fa752e`; the later assessment revision `79c7b4876399cc8bc50415a9d924c6d1843525b9` is separate evidence.
+
+Authorized read-only GitHub file checks at each recorded commit returned the blob identities below. Each was compared with `SHA1("blob " + byte_length + NUL + local_raw_bytes)`; all ten matched. Local SHA-256 checks also match every recorded digest. The reader verifies raw UTF-8 text and both DOCX extractions against the stored content, plus all five observation excerpts. No source repository was cloned, built, imported or executed; no accepted artifact was recaptured. Binary DOCX checks used the connector's base64 file read because its generic text fetch does not support those binaries.
+
+| Evidence | Exact source locator | Verified Git blob |
+| --- | --- | --- |
+| rusty-mill-0 | [Rusty-Mill/rusty_mill: .github/scripts/generate_workspace_map.py](https://github.com/Rusty-Mill/rusty_mill/blob/0f323eced0cc3ff288e817e933fc6b1002fa752e/.github/scripts/generate_workspace_map.py) | `25c7a0b934ac065bc0a00d234dee43dd95357ffb` |
+| rusty-mill-1 | [Rusty-Mill/rusty_mill: crates/libs/rusty_git/README.md](https://github.com/Rusty-Mill/rusty_mill/blob/0f323eced0cc3ff288e817e933fc6b1002fa752e/crates/libs/rusty_git/README.md) | `64fefdc5f25ba0090b2e38c3bb884ea6682b15e7` |
+| rusty-mill-2 | [Rusty-Mill/rusty_mill: crates/libs/protocol/rusty_mcp_server/Cargo.toml](https://github.com/Rusty-Mill/rusty_mill/blob/0f323eced0cc3ff288e817e933fc6b1002fa752e/crates/libs/protocol/rusty_mcp_server/Cargo.toml) | `571b54fdc92470263571f01bb15ce4c286430723` |
+| rusty-mill-3 | [Rusty-Mill/rusty_mill: docs/research/CONSOLIDATION-AUDIT.md](https://github.com/Rusty-Mill/rusty_mill/blob/0f323eced0cc3ff288e817e933fc6b1002fa752e/docs/research/CONSOLIDATION-AUDIT.md) | `c0b37c50dcf5384e13d3f6578bd11690f8e5e03a` |
+| remindme-0 | [Rusty-Mill/rusty-remind-me: README.md](https://github.com/Rusty-Mill/rusty-remind-me/blob/39ac16e277d3280d31018f28c93bf33e61e7e652/README.md) | `0ac053efb436583d8667d964c0e266a3e0a7f9e5` |
+| remindme-1 | [Rusty-Mill/rusty-remind-me: Cargo.toml](https://github.com/Rusty-Mill/rusty-remind-me/blob/39ac16e277d3280d31018f28c93bf33e61e7e652/Cargo.toml) | `4f567b48c0f40a2fcd435c206d68653f56f439a7` |
+| converge-0 | [baileyrd/Converge-Continuum: README.md](https://github.com/baileyrd/Converge-Continuum/blob/dfefa9094d599a2fe4a3e5569557a21408e1df3b/README.md) | `756ef0ee6245391c68fb8e3292841f4e54b22496` |
+| converge-1 | [baileyrd/Converge-Continuum: docs/converge_continuum_architecture_v3.docx](https://github.com/baileyrd/Converge-Continuum/blob/dfefa9094d599a2fe4a3e5569557a21408e1df3b/docs/converge_continuum_architecture_v3.docx) | `ea012a862a33336492b69c39836a32e8d974e18e` |
+| converge-2 | [baileyrd/Converge-Continuum: docs/converge_continuum_implementation_roadmap_draft.docx](https://github.com/baileyrd/Converge-Continuum/blob/dfefa9094d599a2fe4a3e5569557a21408e1df3b/docs/converge_continuum_implementation_roadmap_draft.docx) | `1ec5e6cff3d78e3ea08bf5c1bbcf1ec48736b5b4` |
+| ledger-0 | [baileyrd/ledger: README.md](https://github.com/baileyrd/ledger/blob/78ac10db50a01518edf7827d4c2e2b6f84592510/README.md) | `ceb6b4639393955b5226ff833f8d77a781f9103d` |
+
+### Acceptance regression coverage
+
+| Acceptance | Verification |
+| --- | --- |
+| Only four approved repositories, exact revisions and ten original artifacts | `original_capture_has_only_approved_revisions_and_artifacts` pins stable IDs, names, privacy flags, commits, paths and raw SHA-256 digests; normal reader validation checks matching URLs, extracted content and observation references |
+| Forged text, altered bytes and missing files | `every_artifact_rejects_changed_bytes_missing_file_and_forged_text`: all three mutations for every artifact, including both DOCX files |
+| Missing references, bad locators and digest | `locator_and_reference_mutations_reject`: ten rejection cases across projects, links, observations, relationships and evidence |
+| Schema errors | `malformed_schema_rejects_before_artifact_access`: future/wrong-type version, null evidence, unsupported enums, four unknown-field locations and a missing required URL |
+| Path escapes | `absolute_and_parent_artifact_paths_reject`; on Unix, `artifact_symlink_escape_rejects_even_with_matching_bytes_and_digest` checks canonical containment with otherwise valid bytes |
+| Bounded read-only capture, original preservation | Three stdlib Python tests run the existing helper with mocked `gh api` reads only. Exactly 18 approved metadata/commit/file calls; file calls pin revisions. Output goes to a new temporary directory, raw bytes and extraction match the original, and existing output/invalid usage are refused before API access |
+
+Inspected the helper's subprocess boundary: it invokes only `gh api` reads for its fixed repository/path list; the Rust reader uses local file reads, hashing and ZIP/XML parsing. Captured code is treated as text. No credentials were copied or provided to the tests. A local scan of the fixture, helper, ten artifacts and DOCX XML members found no GitHub token, common AWS access-key, private-key header or URL-userinfo patterns. This bounded scan and review found no credentials; it is not a universal secret detector or production authorization implementation. Private Converge and Ledger evidence remains in this private repository and authorized owner environment.
+
+### Commands and results
+
+Pinned Rust 1.93.0; all required checks **passed**:
+
+```
+cargo fmt --all -- --check
+cargo check --workspace --all-targets --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+git diff --check
+```
+
+All 25 Rust tests passed (6 new fixture, 14 registry, 3 CLI, 2 source-contract tests); zero failures or ignored tests. The focused command `cargo test -p portfolio-adapters --locked --test fixtures` also passed. `python3 -B -m unittest discover -s scripts -p 'test_capture_github.py' -v` passed all three offline tests. CI now runs that Python suite alongside the required Rust checks. No live capture was run; the GitHub source checks above were read-only verification, not a replacement capture. No code validation was treated as inapplicable.
+
+Local Markdown targets, source locators, full changed-file scope, unchanged fixture subtree and whitespace were checked before publication. Independent technical review, fresh published-head CI and coordinator acceptance remain required. No self-approval, merge or Done transition. Live synchronization, source-grant enforcement, a richer schema/migration and parent-milestone work remain outside #1005.
