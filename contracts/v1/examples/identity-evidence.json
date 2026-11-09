@@ -1,0 +1,1093 @@
+{
+  "research": {
+    "contract": "portfolio-semantics-draft-2",
+    "illustrative": true,
+    "registry_id": "synthetic-examples-only",
+    "entities": [
+      {
+        "id": "ini-r",
+        "kind": "initiative",
+        "label": "Illustrative materials research"
+      },
+      {
+        "id": "prj-r",
+        "kind": "project",
+        "label": "Repositoryless research"
+      },
+      {
+        "id": "obj-r",
+        "kind": "objective",
+        "label": "Understand feasibility"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "ev-r",
+        "source": {
+          "source": "conversation_export",
+          "scope_id": "synthetic-private-fixture",
+          "record_id": "ev-r",
+          "revision": "synthetic-revision-1",
+          "locator": "example://identity-evidence/ev-r"
+        },
+        "retrieved_at": "2026-11-01T12:00:00Z",
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "source_time": "2026-11-01T12:00:00Z",
+        "raw_content": "Synthetic research note: repositoryless research belongs to the materials initiative and pursues understanding feasibility. It is active research. No repository has been established.",
+        "sha256": "bc33d3e01b5b6685a01575e9dff085a0e3c3973493367e322618c4ba36d82a57"
+      },
+      {
+        "id": "ev-plan",
+        "source": {
+          "source": "conversation_export",
+          "scope_id": "synthetic-private-fixture",
+          "record_id": "ev-plan",
+          "revision": "synthetic-revision-1",
+          "locator": "example://identity-evidence/ev-plan"
+        },
+        "retrieved_at": "2026-11-01T12:00:00Z",
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "source_time": "2026-11-01T12:00:00Z",
+        "raw_content": "Synthetic research note proposes a future component; feasibility remains unverified.",
+        "sha256": "ce1ad7b04ea16649e9ec0fd1eae9dfd26bbdf8da1d04e8275d6fff7f37b1b4e2"
+      },
+      {
+        "id": "ev-inference",
+        "source": {
+          "source": "conversation_export",
+          "scope_id": "synthetic-private-fixture",
+          "record_id": "ev-inference",
+          "revision": "synthetic-revision-1",
+          "locator": "example://identity-evidence/ev-inference"
+        },
+        "retrieved_at": "2026-11-01T12:00:00Z",
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "source_time": "2026-11-01T12:00:00Z",
+        "raw_content": "Synthetic-curator/1 infers research maturity from r-maturity; confidence is qualitative and does not indicate production readiness.",
+        "sha256": "7089e0f4180e24fb28a8a267e4739fbf581afb2d36797d2f903cb00a19f0fad1"
+      }
+    ],
+    "claims": [
+      {
+        "id": "r-parent",
+        "subject": "prj-r",
+        "predicate": "part_of",
+        "value": {
+          "entity_id": "ini-r"
+        },
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-r"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "r-goal",
+        "subject": "prj-r",
+        "predicate": "pursues",
+        "value": {
+          "entity_id": "obj-r"
+        },
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-r"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "r-life",
+        "subject": "prj-r",
+        "predicate": "lifecycle",
+        "value": "active",
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-r"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "r-maturity",
+        "subject": "prj-r",
+        "predicate": "maturity",
+        "value": "research",
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-r"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "r-plan",
+        "subject": "prj-r",
+        "predicate": "maturity",
+        "value": "prototype",
+        "basis": "observed",
+        "content_status": "planned",
+        "evidence_ids": [
+          "ev-plan"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "r-inferred",
+        "subject": "prj-r",
+        "predicate": "maturity",
+        "value": "research",
+        "basis": "inferred",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-inference"
+        ],
+        "derived_from": [
+          "r-maturity"
+        ],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      }
+    ],
+    "decisions": [],
+    "conflicts": [],
+    "missing": [
+      {
+        "subject": "prj-r",
+        "dimension": "activity",
+        "reason": "unknown"
+      },
+      {
+        "subject": "prj-r",
+        "dimension": "ownership",
+        "reason": "unknown"
+      },
+      {
+        "subject": null,
+        "dimension": "coverage outside synthetic notes",
+        "reason": "unsupported"
+      }
+    ]
+  },
+  "shared": {
+    "contract": "portfolio-semantics-draft-2",
+    "illustrative": true,
+    "registry_id": "synthetic-examples-only",
+    "entities": [
+      {
+        "id": "prj-a",
+        "kind": "project",
+        "label": "Example application A"
+      },
+      {
+        "id": "prj-b",
+        "kind": "project",
+        "label": "Example application B"
+      },
+      {
+        "id": "repo-shared",
+        "kind": "repository",
+        "label": "Shared repository"
+      },
+      {
+        "id": "repo-extra",
+        "kind": "repository",
+        "label": "Second repository"
+      },
+      {
+        "id": "cmp",
+        "kind": "component",
+        "label": "Shared transport component"
+      },
+      {
+        "id": "impl-a",
+        "kind": "implementation",
+        "label": "Transport A"
+      },
+      {
+        "id": "impl-b",
+        "kind": "implementation",
+        "label": "Transport B"
+      },
+      {
+        "id": "cap",
+        "kind": "capability",
+        "label": "Illustrative transport contract"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "ev-shared",
+        "source": {
+          "source": "github",
+          "scope_id": "synthetic-private-fixture",
+          "record_id": "ev-shared",
+          "revision": "synthetic-revision-1",
+          "locator": "example://identity-evidence/ev-shared"
+        },
+        "retrieved_at": "2026-11-01T12:00:00Z",
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "source_time": "2026-11-01T12:00:00Z",
+        "raw_content": "Synthetic manifest: A and B share the shared repository and transport component. A also uses the second repository. Both implementations realize the component and provide the transport contract in the shared repository. A is dormant but usable. A metadata push occurred November 1. Example-owner is the documented maintainer.",
+        "sha256": "98ca05772f2e7f453471935248154fa5d13afd62c830836b61045b3cdb4cadfc"
+      }
+    ],
+    "claims": [
+      {
+        "id": "s-a-repo",
+        "subject": "prj-a",
+        "predicate": "uses_repository",
+        "value": {
+          "entity_id": "repo-shared"
+        },
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-shared"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "s-b-repo",
+        "subject": "prj-b",
+        "predicate": "uses_repository",
+        "value": {
+          "entity_id": "repo-shared"
+        },
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-shared"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "s-a-extra",
+        "subject": "prj-a",
+        "predicate": "uses_repository",
+        "value": {
+          "entity_id": "repo-extra"
+        },
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-shared"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "s-a-cmp",
+        "subject": "prj-a",
+        "predicate": "has_component",
+        "value": {
+          "entity_id": "cmp"
+        },
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-shared"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "s-b-cmp",
+        "subject": "prj-b",
+        "predicate": "has_component",
+        "value": {
+          "entity_id": "cmp"
+        },
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-shared"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "s-cmp-place",
+        "subject": "cmp",
+        "predicate": "located_in",
+        "value": {
+          "entity_id": "repo-shared"
+        },
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-shared"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "s-impl-a",
+        "subject": "impl-a",
+        "predicate": "realizes",
+        "value": {
+          "entity_id": "cmp"
+        },
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-shared"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "s-impl-b",
+        "subject": "impl-b",
+        "predicate": "realizes",
+        "value": {
+          "entity_id": "cmp"
+        },
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-shared"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "s-place-a",
+        "subject": "impl-a",
+        "predicate": "located_in",
+        "value": {
+          "entity_id": "repo-shared"
+        },
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-shared"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "s-place-b",
+        "subject": "impl-b",
+        "predicate": "located_in",
+        "value": {
+          "entity_id": "repo-shared"
+        },
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-shared"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "s-cap-a",
+        "subject": "impl-a",
+        "predicate": "provides",
+        "value": {
+          "entity_id": "cap"
+        },
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-shared"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "s-cap-b",
+        "subject": "impl-b",
+        "predicate": "provides",
+        "value": {
+          "entity_id": "cap"
+        },
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-shared"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "s-life",
+        "subject": "prj-a",
+        "predicate": "lifecycle",
+        "value": "dormant",
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-shared"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "s-maturity",
+        "subject": "prj-a",
+        "predicate": "maturity",
+        "value": "usable",
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-shared"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "s-activity",
+        "subject": "repo-shared",
+        "predicate": "activity",
+        "value": {
+          "kind": "metadata",
+          "occurred_at": "2026-11-01T12:00:00Z",
+          "description": "Source reports a push; meaningful work is unverified."
+        },
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-shared"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "s-owner",
+        "subject": "prj-a",
+        "predicate": "ownership",
+        "value": {
+          "principal": {
+            "source": "conversation_export",
+            "scope_id": "synthetic-private-fixture",
+            "record_id": "example-owner",
+            "revision": "synthetic-revision-1",
+            "locator": "example://identity-evidence/example-owner"
+          },
+          "role": "documented maintainer"
+        },
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-shared"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      }
+    ],
+    "decisions": [],
+    "conflicts": [],
+    "missing": []
+  },
+  "conflict": {
+    "contract": "portfolio-semantics-draft-2",
+    "illustrative": true,
+    "registry_id": "synthetic-examples-only",
+    "entities": [
+      {
+        "id": "prj-c",
+        "kind": "project",
+        "label": "Conflicting source reports"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "ev-active",
+        "source": {
+          "source": "conversation_export",
+          "scope_id": "synthetic-private-fixture",
+          "record_id": "ev-active",
+          "revision": "synthetic-revision-1",
+          "locator": "example://identity-evidence/ev-active"
+        },
+        "retrieved_at": "2026-11-01T12:00:00Z",
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "source_time": "2026-11-01T12:00:00Z",
+        "raw_content": "Synthetic note A: project C is active.",
+        "sha256": "9326383f0df979f13cb56748901325bc0a158e610b4677149f5087fbb2d7da18"
+      },
+      {
+        "id": "ev-dormant",
+        "source": {
+          "source": "conversation_export",
+          "scope_id": "synthetic-private-fixture",
+          "record_id": "ev-dormant",
+          "revision": "synthetic-revision-1",
+          "locator": "example://identity-evidence/ev-dormant"
+        },
+        "retrieved_at": "2026-11-01T12:00:00Z",
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "source_time": "2026-11-01T12:00:00Z",
+        "raw_content": "Synthetic note B: project C is dormant.",
+        "sha256": "2197c5112f192ac444c97ec885e1169391820c55b1cfc5a65dbf61dee0374659"
+      },
+      {
+        "id": "ev-correction",
+        "source": {
+          "source": "conversation_export",
+          "scope_id": "synthetic-private-fixture",
+          "record_id": "ev-correction",
+          "revision": "synthetic-revision-1",
+          "locator": "example://identity-evidence/ev-correction"
+        },
+        "retrieved_at": "2026-11-02T12:00:00Z",
+        "recorded_at": "2026-11-02T12:00:00Z",
+        "source_time": "2026-11-02T12:00:00Z",
+        "raw_content": "Synthetic correction to note A: its active claim was mistaken; report blocked instead. This correction does not resolve note B.",
+        "sha256": "df29988fe3134f4135cee38a5628c2490711fee1dfe5ce4f96b0e7794a59e47d"
+      }
+    ],
+    "claims": [
+      {
+        "id": "c-active",
+        "subject": "prj-c",
+        "predicate": "lifecycle",
+        "value": "active",
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-active"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "c-dormant",
+        "subject": "prj-c",
+        "predicate": "lifecycle",
+        "value": "dormant",
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-dormant"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "c-correction",
+        "subject": "prj-c",
+        "predicate": "lifecycle",
+        "value": "blocked",
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-correction"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-02T12:00:00Z",
+        "supersedes": [
+          "c-active"
+        ]
+      }
+    ],
+    "decisions": [],
+    "conflicts": [
+      {
+        "id": "conflict-original",
+        "claim_ids": [
+          "c-active",
+          "c-dormant"
+        ],
+        "reason": "Incompatible lifecycle claims with unknown overlapping validity; preserve historical conflict.",
+        "resolution_decision_id": null,
+        "recorded_at": "2026-11-03T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "conflict-current",
+        "claim_ids": [
+          "c-correction",
+          "c-dormant"
+        ],
+        "reason": "Explicit correction supersedes only c-active; note B remains unresolved.",
+        "resolution_decision_id": null,
+        "recorded_at": "2026-11-03T12:00:00Z",
+        "supersedes": []
+      }
+    ],
+    "missing": []
+  },
+  "decision": {
+    "contract": "portfolio-semantics-draft-2",
+    "illustrative": true,
+    "registry_id": "synthetic-examples-only",
+    "entities": [
+      {
+        "id": "cap-d",
+        "kind": "capability",
+        "label": "Example capability"
+      },
+      {
+        "id": "impl-d1",
+        "kind": "implementation",
+        "label": "Example implementation one"
+      },
+      {
+        "id": "impl-d2",
+        "kind": "implementation",
+        "label": "Example implementation two"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "ev-behavior",
+        "source": {
+          "source": "conversation_export",
+          "scope_id": "synthetic-private-fixture",
+          "record_id": "ev-behavior",
+          "revision": "synthetic-revision-1",
+          "locator": "example://identity-evidence/ev-behavior"
+        },
+        "retrieved_at": "2026-11-01T12:00:00Z",
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "source_time": "2026-11-01T12:00:00Z",
+        "raw_content": "Synthetic contract capture: both example implementations provide the example capability. No equivalence or performance ranking is established.",
+        "sha256": "4c828affab482ff63d88bd9e9b8e2bd9b65d3e41094f88f94e10a3b9f00dc137"
+      },
+      {
+        "id": "ev-approval-1",
+        "source": {
+          "source": "conversation_export",
+          "scope_id": "synthetic-private-fixture",
+          "record_id": "ev-approval-1",
+          "revision": "synthetic-revision-1",
+          "locator": "example://identity-evidence/ev-approval-1"
+        },
+        "retrieved_at": "2026-11-01T12:00:00Z",
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "source_time": "2026-11-01T12:00:00Z",
+        "raw_content": "SYNTHETIC AUTHORIZATION ONLY: example-owner explicitly approves impl-d1 as canonical for cap-d in context: Synthetic local CLI use only. Effective November 1 through November 3.",
+        "sha256": "85342b23d45dd6f101d0951c3bcbbd54147b798263c04d04628ca685dee17b4d"
+      },
+      {
+        "id": "ev-approval-2",
+        "source": {
+          "source": "conversation_export",
+          "scope_id": "synthetic-private-fixture",
+          "record_id": "ev-approval-2",
+          "revision": "synthetic-revision-1",
+          "locator": "example://identity-evidence/ev-approval-2"
+        },
+        "retrieved_at": "2026-11-03T12:00:00Z",
+        "recorded_at": "2026-11-03T12:00:00Z",
+        "source_time": "2026-11-03T12:00:00Z",
+        "raw_content": "SYNTHETIC AUTHORIZATION ONLY: example-owner explicitly approves impl-d2 as canonical for cap-d in context: Synthetic local CLI use only. Supersedes decision-1 effective November 3.",
+        "sha256": "01d34bfcb7c78a15ff13dd72432d3372881e8d29904bb3f6aeb78db33108126f"
+      },
+      {
+        "id": "ev-late-approval",
+        "source": {
+          "source": "conversation_export",
+          "scope_id": "synthetic-private-fixture",
+          "record_id": "ev-late-approval",
+          "revision": "synthetic-revision-1",
+          "locator": "example://identity-evidence/ev-late-approval"
+        },
+        "retrieved_at": "2026-11-04T12:00:00Z",
+        "recorded_at": "2026-11-04T12:00:00Z",
+        "source_time": "2026-11-01T12:00:00Z",
+        "raw_content": "SYNTHETIC AUTHORIZATION ONLY: example-owner also approved impl-d2 as canonical for cap-d in context: Synthetic local CLI use only. Approval occurred November 1 for November 1 through November 3, but this conflicting approval was discovered November 4.",
+        "sha256": "d6841c6d034e4fa687efeaf90e28f74f56e8b0b825ab74850ed4f0b3b011b55f"
+      },
+      {
+        "id": "ev-late-resolution",
+        "source": {
+          "source": "conversation_export",
+          "scope_id": "synthetic-private-fixture",
+          "record_id": "ev-late-resolution",
+          "revision": "synthetic-revision-1",
+          "locator": "example://identity-evidence/ev-late-resolution"
+        },
+        "retrieved_at": "2026-11-06T12:00:00Z",
+        "recorded_at": "2026-11-06T12:00:00Z",
+        "source_time": "2026-11-02T12:00:00Z",
+        "raw_content": "SYNTHETIC AUTHORIZATION ONLY: example-owner resolves the conflicting November 1 approvals by explicitly selecting impl-d1 as canonical for cap-d in context: Synthetic local CLI use only. Resolution approved November 2, effective November 1 through November 3, superseding decision-late-contender. This approval was discovered November 6.",
+        "sha256": "f6cfce399284b80ae9d488b74ba431cabe3f310e72ac761f9d9cb2f2b30da23c"
+      }
+    ],
+    "claims": [
+      {
+        "id": "d-provides-1",
+        "subject": "impl-d1",
+        "predicate": "provides",
+        "value": {
+          "entity_id": "cap-d"
+        },
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-behavior"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "d-provides-2",
+        "subject": "impl-d2",
+        "predicate": "provides",
+        "value": {
+          "entity_id": "cap-d"
+        },
+        "basis": "observed",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-behavior"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": null,
+        "valid_from": null,
+        "valid_until": null,
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "d-canonical-1",
+        "subject": "cap-d",
+        "predicate": "canonical_implementation",
+        "value": {
+          "entity_id": "impl-d1"
+        },
+        "basis": "owner_approved",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-approval-1"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": "decision-1",
+        "valid_from": "2026-11-01T12:00:00Z",
+        "valid_until": "2026-11-03T12:00:00Z",
+        "recorded_at": "2026-11-01T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "d-canonical-2",
+        "subject": "cap-d",
+        "predicate": "canonical_implementation",
+        "value": {
+          "entity_id": "impl-d2"
+        },
+        "basis": "owner_approved",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-approval-2"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": "decision-2",
+        "valid_from": "2026-11-03T12:00:00Z",
+        "valid_until": null,
+        "recorded_at": "2026-11-03T12:00:00Z",
+        "supersedes": [
+          "d-canonical-1"
+        ]
+      },
+      {
+        "id": "d-late-contender",
+        "subject": "cap-d",
+        "predicate": "canonical_implementation",
+        "value": {
+          "entity_id": "impl-d2"
+        },
+        "basis": "owner_approved",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-late-approval"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": "decision-late-contender",
+        "valid_from": "2026-11-01T12:00:00Z",
+        "valid_until": "2026-11-03T12:00:00Z",
+        "recorded_at": "2026-11-04T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "d-late-resolution",
+        "subject": "cap-d",
+        "predicate": "canonical_implementation",
+        "value": {
+          "entity_id": "impl-d1"
+        },
+        "basis": "owner_approved",
+        "content_status": "observed",
+        "evidence_ids": [
+          "ev-late-resolution"
+        ],
+        "derived_from": [],
+        "analyzer": "synthetic-curator/1",
+        "decision_id": "decision-late-resolution",
+        "valid_from": "2026-11-01T12:00:00Z",
+        "valid_until": "2026-11-03T12:00:00Z",
+        "recorded_at": "2026-11-06T12:00:00Z",
+        "supersedes": [
+          "d-late-contender"
+        ]
+      }
+    ],
+    "decisions": [
+      {
+        "id": "decision-1",
+        "subject": "cap-d",
+        "predicate": "canonical_implementation",
+        "selected": "impl-d1",
+        "context": "Synthetic local CLI use only",
+        "authorized_by": {
+          "source": "conversation_export",
+          "scope_id": "synthetic-private-fixture",
+          "record_id": "example-owner",
+          "revision": "synthetic-revision-1",
+          "locator": "example://identity-evidence/example-owner"
+        },
+        "authorization_evidence_ids": [
+          "ev-approval-1"
+        ],
+        "approved_at": "2026-11-01T12:00:00Z",
+        "effective_from": "2026-11-01T12:00:00Z",
+        "effective_until": "2026-11-03T12:00:00Z",
+        "supersedes": [],
+        "illustrative": true,
+        "recorded_at": "2026-11-01T12:00:00Z"
+      },
+      {
+        "id": "decision-2",
+        "subject": "cap-d",
+        "predicate": "canonical_implementation",
+        "selected": "impl-d2",
+        "context": "Synthetic local CLI use only",
+        "authorized_by": {
+          "source": "conversation_export",
+          "scope_id": "synthetic-private-fixture",
+          "record_id": "example-owner",
+          "revision": "synthetic-revision-1",
+          "locator": "example://identity-evidence/example-owner"
+        },
+        "authorization_evidence_ids": [
+          "ev-approval-2"
+        ],
+        "approved_at": "2026-11-03T12:00:00Z",
+        "effective_from": "2026-11-03T12:00:00Z",
+        "effective_until": null,
+        "supersedes": [
+          "decision-1"
+        ],
+        "illustrative": true,
+        "recorded_at": "2026-11-03T12:00:00Z"
+      },
+      {
+        "id": "decision-late-contender",
+        "subject": "cap-d",
+        "predicate": "canonical_implementation",
+        "selected": "impl-d2",
+        "context": "Synthetic local CLI use only",
+        "authorized_by": {
+          "source": "conversation_export",
+          "scope_id": "synthetic-private-fixture",
+          "record_id": "example-owner",
+          "revision": "synthetic-revision-1",
+          "locator": "example://identity-evidence/example-owner"
+        },
+        "authorization_evidence_ids": [
+          "ev-late-approval"
+        ],
+        "approved_at": "2026-11-01T12:00:00Z",
+        "effective_from": "2026-11-01T12:00:00Z",
+        "effective_until": "2026-11-03T12:00:00Z",
+        "supersedes": [],
+        "illustrative": true,
+        "recorded_at": "2026-11-04T12:00:00Z"
+      },
+      {
+        "id": "decision-late-resolution",
+        "subject": "cap-d",
+        "predicate": "canonical_implementation",
+        "selected": "impl-d1",
+        "context": "Synthetic local CLI use only",
+        "authorized_by": {
+          "source": "conversation_export",
+          "scope_id": "synthetic-private-fixture",
+          "record_id": "example-owner",
+          "revision": "synthetic-revision-1",
+          "locator": "example://identity-evidence/example-owner"
+        },
+        "authorization_evidence_ids": [
+          "ev-late-resolution"
+        ],
+        "approved_at": "2026-11-02T12:00:00Z",
+        "effective_from": "2026-11-01T12:00:00Z",
+        "effective_until": "2026-11-03T12:00:00Z",
+        "supersedes": [
+          "decision-late-contender"
+        ],
+        "illustrative": true,
+        "recorded_at": "2026-11-06T12:00:00Z"
+      }
+    ],
+    "conflicts": [
+      {
+        "id": "late-canonical-conflict",
+        "claim_ids": [
+          "d-canonical-1",
+          "d-late-contender"
+        ],
+        "reason": "Conflicting synthetic canonical choices for the same capability/context and effective interval; recognized November 5 after the contender was discovered.",
+        "resolution_decision_id": null,
+        "recorded_at": "2026-11-05T12:00:00Z",
+        "supersedes": []
+      },
+      {
+        "id": "late-canonical-resolution",
+        "claim_ids": [
+          "d-canonical-1",
+          "d-late-contender"
+        ],
+        "reason": "Append-only resolution recognized November 6 after discovering the explicitly authorized historical resolution; predecessor and raw evidence remain unchanged.",
+        "resolution_decision_id": "decision-late-resolution",
+        "recorded_at": "2026-11-06T12:00:00Z",
+        "supersedes": [
+          "late-canonical-conflict"
+        ]
+      }
+    ],
+    "missing": []
+  }
+}

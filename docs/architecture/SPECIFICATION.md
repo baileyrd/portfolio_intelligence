@@ -8,11 +8,17 @@ One local Rust process, ports and adapters, deterministic queries, embedded SQLi
 
 ## Domain and dependency direction
 
-portfolio-domain defines Portfolio, Project, Repository, ProjectRepository, Evidence, Observation, Relationship, Recommendation and Context. ProjectRepository is many-to-many. Projects may exist without a repository; they still require source evidence. Capability observations name an independent functional label and distinguish observed documentation/code from planned work. Labels are curated inferred classifications, not proof of equivalent behavior. Lifecycle is independent of maturity/activity; current fixture lifecycle is unknown.
+portfolio-domain defines Portfolio, Project, Repository, ProjectRepository, Evidence, Observation, Relationship, Recommendation and Context. ProjectRepository is many-to-many. Projects may have no repository links; v1 evidence itself still requires a repository. General non-repository evidence is specified for the M1 follow-on below, not implemented by the snapshot reader. Capability observations name an independent functional label and distinguish observed documentation/code from planned work. Labels are curated inferred classifications, not proof of equivalent behavior. Lifecycle is independent of maturity/activity; current fixture lifecycle is unknown.
 
 portfolio-app owns read-only overlap/context queries and the PortfolioStore and SourceReadPort interfaces. portfolio-adapters implements validated local fixture ingestion and SQLite persistence. portfolio-cli is the composition root. Domain does not depend on adapters, database, transport or AI models.
 
 The initial generic Relationship joins project IDs; parent/child and other project edge kinds can be represented, but general typed implementation/decision/milestone nodes, maturity, ownership and strategic objective fields remain planned. Canonical owner decisions are intentionally not writable through discovery. Do not claim the full kickoff domain is implemented.
+
+## M0.3 identity and evidence design
+
+The [identity/evidence design contract](../../contracts/v1/IDENTITY-EVIDENCE.md) specifies stable registry IDs for initiatives, projects, repositories, components, implementations, capabilities and strategic objectives. It defines many-to-many mappings, typed containment, independent lifecycle/maturity/activity/ownership assertions, observed and inferred claims, explicit approval, conflicts, supersession and separate effective/knowledge times. The closed [illustrative schema](../../contracts/v1/identity-evidence.schema.json) and [synthetic cases](../../contracts/v1/examples/identity-evidence.json) cover repositoryless research, shared repositories, conflicting claims and scoped canonical decisions. Their draft family is separate from runtime snapshot and source versions.
+
+This is a specification for M1 implementation and independent acceptance, not a new executable registry or an owner classification decision. The examples cannot confer real authority. Existing v1 snapshots, source ports and raw artifacts remain unchanged. Adoption needs a new reviewed snapshot contract and transactional migration with a persisted identity crosswalk, immutable v1 inputs, explicit missingness and compatibility/rollback tests. No new dependency is introduced: the accepted [reuse assessment](../discovery/ASSESSMENT.md) remains the bounded ecosystem evidence; this design neither embeds Ledger nor builds a competing execution graph.
 
 ## Persistence and recovery
 
