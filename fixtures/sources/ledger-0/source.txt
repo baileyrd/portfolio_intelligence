@@ -1,0 +1,46 @@
+# Ledger
+
+Ledger is an AI-native, model-agnostic evidence and memory foundation. Original
+information fidelity is mandatory. The Rust workspace currently preserves original
+evidence in a local SQLite/WAL store and includes the original v0.1 design. It is
+not yet an authenticated memory service.
+
+## Run and validate
+
+Use Rust 1.98.1 with rustfmt and clippy (the CI baseline).
+
+```sh
+cargo run -p ledger-cli -- --help
+cargo run -p ledger-cli -- copy-original < original.bin > copied.bin
+cargo run -p ledger-store-sqlite --example capture -- /tmp/ledger-example.sqlite
+cargo fmt --all --check
+cargo check --workspace --all-targets --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+sha256sum --check docs/design/SHA256SUMS
+git diff --check
+```
+
+`copy-original` streams bytes unchanged through standard input/output, including
+invalid UTF-8 and NUL bytes. It does not store evidence, summarize, infer, or call
+any service. I/O failure returns a nonzero exit status; partial output may exist.
+Do not redirect output over the input file: shell redirection can truncate it.
+
+Workspace boundaries:
+
+- `ledger-cli`: dependency-free stream diagnostic, without durable capture.
+- `ledger-domain`: dependency-free trusted storage port and record/receipt/scope
+  values; no database, transport or model dependency.
+- [`ledger-store-sqlite`](crates/ledger-store-sqlite/README.md): published rusqlite
+  and SHA-256 adapter; exact BLOB events, provenance, commit sequences, atomic
+  receipts/outbox, migrations and temporal/revision schema foundation (#838).
+
+The capture example persists fixed synthetic bytes and replays its stable receipt
+on subsequent runs. It uses trusted local attribution, not network credentials.
+Actual authentication, claim policies, recall, inference and MCP remain later
+cards. Internal schemas are not external integration contracts. Ledger will
+provide evidence and memory; Conflux will schedule agents through independently
+versioned interfaces without shared tables or private runtime state.
+
+Read [the design index](docs/DESIGN-INDEX.md), [status](docs/PROJECT-STATUS.md),
+[agent rules](AGENTS.md), and [workflow](CHATGPT_WORKFLOW.md) before continuing.

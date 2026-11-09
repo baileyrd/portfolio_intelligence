@@ -1,0 +1,56 @@
+{
+  "captured_at": "2026-11-09T17:07:25.801066+00:00",
+  "context": {
+    "capabilities": [
+      {
+        "analyzer": "curated-discovery/v1",
+        "capability": "cargo-dependency-inventory",
+        "classification": "inferred",
+        "evidence_id": "converge-2",
+        "excerpt": "Cargo dependency impact analysis",
+        "id": "converge-cargo",
+        "project_id": "converge",
+        "status": "planned"
+      }
+    ],
+    "missing": [
+      "Last meaningful development activity has not been established; pushed_at is metadata only.",
+      "Completed work, blockers, unfinished work and owner decisions require additional authoritative evidence."
+    ],
+    "project": {
+      "classification": "inferred",
+      "evidence_ids": [
+        "converge-0",
+        "converge-1",
+        "converge-2"
+      ],
+      "id": "converge",
+      "lifecycle": "unknown",
+      "name": "Converge Continuum",
+      "next_action": "Consume revision-bound dependency observations when implemented",
+      "purpose": "Change coordination and safe integration"
+    },
+    "relationships": [
+      {
+        "classification": "inferred",
+        "evidence_ids": [
+          "converge-2",
+          "rusty-mill-0"
+        ],
+        "from": "converge",
+        "kind": "potential_reuse",
+        "to": "rusty-mill"
+      }
+    ],
+    "repositories": [
+      {
+        "full_name": "baileyrd/Converge-Continuum",
+        "id": "1450457870",
+        "private": true,
+        "pushed_at": "2026-11-09T14:28:55Z",
+        "revision": "dfefa9094d599a2fe4a3e5569557a21408e1df3b"
+      }
+    ]
+  },
+  "schema_version": 1
+}

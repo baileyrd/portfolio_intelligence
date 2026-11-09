@@ -1,0 +1,242 @@
+{
+  "captured_at": "2026-11-09T17:07:25.801066+00:00",
+  "evidence": [
+    {
+      "id": "rusty-mill-0",
+      "retrieved_at": "2026-11-09T17:07:25.801066+00:00",
+      "revision": "0f323eced0cc3ff288e817e933fc6b1002fa752e",
+      "sha256": "3eaba0466efba8da2c850b82ef773269fbac51c65eb8b25a6e02528963a504fe",
+      "url": "https://github.com/Rusty-Mill/rusty_mill/blob/0f323eced0cc3ff288e817e933fc6b1002fa752e/.github/scripts/generate_workspace_map.py"
+    },
+    {
+      "id": "rusty-mill-1",
+      "retrieved_at": "2026-11-09T17:07:25.801066+00:00",
+      "revision": "0f323eced0cc3ff288e817e933fc6b1002fa752e",
+      "sha256": "62f635c2efa9eb150ba9d3815155842979e362f4a9ce1b7921ff4105812817fe",
+      "url": "https://github.com/Rusty-Mill/rusty_mill/blob/0f323eced0cc3ff288e817e933fc6b1002fa752e/crates/libs/rusty_git/README.md"
+    },
+    {
+      "id": "rusty-mill-2",
+      "retrieved_at": "2026-11-09T17:07:25.801066+00:00",
+      "revision": "0f323eced0cc3ff288e817e933fc6b1002fa752e",
+      "sha256": "41d093989100edd7e04d597e729f81efbc9284eb1716667322574d154be7bf6c",
+      "url": "https://github.com/Rusty-Mill/rusty_mill/blob/0f323eced0cc3ff288e817e933fc6b1002fa752e/crates/libs/protocol/rusty_mcp_server/Cargo.toml"
+    },
+    {
+      "id": "rusty-mill-3",
+      "retrieved_at": "2026-11-09T17:07:25.801066+00:00",
+      "revision": "0f323eced0cc3ff288e817e933fc6b1002fa752e",
+      "sha256": "5e59bb17763bf1da76603b1edb4f8921b8aad3d9c5333a32e4a38a069a22b387",
+      "url": "https://github.com/Rusty-Mill/rusty_mill/blob/0f323eced0cc3ff288e817e933fc6b1002fa752e/docs/research/CONSOLIDATION-AUDIT.md"
+    },
+    {
+      "id": "remindme-0",
+      "retrieved_at": "2026-11-09T17:07:25.801066+00:00",
+      "revision": "39ac16e277d3280d31018f28c93bf33e61e7e652",
+      "sha256": "e096e1c6399b901a08ee9a3a1e21734176daf4626a7608a9d593c12880c6cbad",
+      "url": "https://github.com/Rusty-Mill/rusty-remind-me/blob/39ac16e277d3280d31018f28c93bf33e61e7e652/README.md"
+    },
+    {
+      "id": "remindme-1",
+      "retrieved_at": "2026-11-09T17:07:25.801066+00:00",
+      "revision": "39ac16e277d3280d31018f28c93bf33e61e7e652",
+      "sha256": "eafcc74263b837ebcc4dfd2daf16901fcfa7c263039fd2866a219bcb0022e7d5",
+      "url": "https://github.com/Rusty-Mill/rusty-remind-me/blob/39ac16e277d3280d31018f28c93bf33e61e7e652/Cargo.toml"
+    },
+    {
+      "id": "converge-0",
+      "retrieved_at": "2026-11-09T17:07:25.801066+00:00",
+      "revision": "dfefa9094d599a2fe4a3e5569557a21408e1df3b",
+      "sha256": "05443733bfb7ea1915e3a7e6d7b4374ab2c8945ed261e067e22aada777350e16",
+      "url": "https://github.com/baileyrd/Converge-Continuum/blob/dfefa9094d599a2fe4a3e5569557a21408e1df3b/README.md"
+    },
+    {
+      "id": "converge-1",
+      "retrieved_at": "2026-11-09T17:07:25.801066+00:00",
+      "revision": "dfefa9094d599a2fe4a3e5569557a21408e1df3b",
+      "sha256": "1f632c8495fc5c75cc33d205f098c51f554b56d74c862bbb75e59beef6edc988",
+      "url": "https://github.com/baileyrd/Converge-Continuum/blob/dfefa9094d599a2fe4a3e5569557a21408e1df3b/docs/converge_continuum_architecture_v3.docx"
+    },
+    {
+      "id": "converge-2",
+      "retrieved_at": "2026-11-09T17:07:25.801066+00:00",
+      "revision": "dfefa9094d599a2fe4a3e5569557a21408e1df3b",
+      "sha256": "1d78dcd01b7b5f7ab25ef7d29654feda6dbe24673b6881887419206169fa8a2e",
+      "url": "https://github.com/baileyrd/Converge-Continuum/blob/dfefa9094d599a2fe4a3e5569557a21408e1df3b/docs/converge_continuum_implementation_roadmap_draft.docx"
+    },
+    {
+      "id": "ledger-0",
+      "retrieved_at": "2026-11-09T17:07:25.801066+00:00",
+      "revision": "78ac10db50a01518edf7827d4c2e2b6f84592510",
+      "sha256": "82209b9da72a0b291eda545c5ffee19694b553323102aee850457ca46f995fd2",
+      "url": "https://github.com/baileyrd/ledger/blob/78ac10db50a01518edf7827d4c2e2b6f84592510/README.md"
+    }
+  ],
+  "observations": [
+    {
+      "analyzer": "curated-discovery/v1",
+      "capability": "cargo-dependency-inventory",
+      "classification": "inferred",
+      "evidence_id": "rusty-mill-0",
+      "excerpt": "workspace_edges",
+      "id": "mill-cargo",
+      "project_id": "rusty-mill",
+      "status": "observed"
+    },
+    {
+      "analyzer": "curated-discovery/v1",
+      "capability": "cargo-dependency-inventory",
+      "classification": "inferred",
+      "evidence_id": "converge-2",
+      "excerpt": "Cargo dependency impact analysis",
+      "id": "converge-cargo",
+      "project_id": "converge",
+      "status": "planned"
+    },
+    {
+      "analyzer": "curated-discovery/v1",
+      "capability": "mcp-server",
+      "classification": "inferred",
+      "evidence_id": "rusty-mill-2",
+      "excerpt": "Sovereign MCP server core",
+      "id": "mill-mcp",
+      "project_id": "rusty-mill",
+      "status": "observed"
+    },
+    {
+      "analyzer": "curated-discovery/v1",
+      "capability": "memory-retrieval",
+      "classification": "inferred",
+      "evidence_id": "remindme-0",
+      "excerpt": "Hybrid Search Engine",
+      "id": "remindme-memory",
+      "project_id": "remindme",
+      "status": "observed"
+    },
+    {
+      "analyzer": "curated-discovery/v1",
+      "capability": "evidence-storage",
+      "classification": "inferred",
+      "evidence_id": "ledger-0",
+      "excerpt": "local SQLite/WAL store",
+      "id": "ledger-evidence",
+      "project_id": "ledger",
+      "status": "observed"
+    }
+  ],
+  "projects": [
+    {
+      "classification": "inferred",
+      "evidence_ids": [
+        "rusty-mill-0",
+        "rusty-mill-1",
+        "rusty-mill-2",
+        "rusty-mill-3"
+      ],
+      "id": "rusty-mill",
+      "lifecycle": "unknown",
+      "name": "Rusty Mill",
+      "next_action": "Compare existing Cargo inventory contracts before adding an analyzer",
+      "purpose": "Authoritative reusable implementations"
+    },
+    {
+      "classification": "inferred",
+      "evidence_ids": [
+        "remindme-0",
+        "remindme-1"
+      ],
+      "id": "remindme",
+      "lifecycle": "unknown",
+      "name": "RemindMe",
+      "next_action": "Use service retrieval and provenance rather than copying its memory store",
+      "purpose": "Persistent contextual memory and retrieval"
+    },
+    {
+      "classification": "inferred",
+      "evidence_ids": [
+        "converge-0",
+        "converge-1",
+        "converge-2"
+      ],
+      "id": "converge",
+      "lifecycle": "unknown",
+      "name": "Converge Continuum",
+      "next_action": "Consume revision-bound dependency observations when implemented",
+      "purpose": "Change coordination and safe integration"
+    },
+    {
+      "classification": "inferred",
+      "evidence_ids": [
+        "ledger-0"
+      ],
+      "id": "ledger",
+      "lifecycle": "unknown",
+      "name": "Ledger",
+      "next_action": "Integrate through a published evidence contract when available",
+      "purpose": "Durable evidence and memory foundation"
+    }
+  ],
+  "recommendations": [
+    {
+      "capability": "cargo-dependency-inventory",
+      "confidence": "moderate",
+      "confidence_reason": "At least one capability is only a documented plan; shared curated labels do not establish equivalent implementations.",
+      "evidence_ids": [
+        "rusty-mill-0",
+        "converge-2"
+      ],
+      "possible_loss": "Consolidation could lose feature/target handling, conservative validation fallback, or change-specific impact semantics; none has been verified equivalent.",
+      "projects": [
+        "converge",
+        "rusty-mill"
+      ],
+      "rationale": "Compare existing interfaces and reuse revision-bound observations before implementing an overlapping capability. This is a candidate, not a canonical decision.",
+      "tradeoffs": "Sharing extraction can reduce drift but introduces adapter/version coordination; retain domain-specific interpretation.",
+      "verified_duplicate": false
+    }
+  ],
+  "relationships": [
+    {
+      "classification": "inferred",
+      "evidence_ids": [
+        "converge-2",
+        "rusty-mill-0"
+      ],
+      "from": "converge",
+      "kind": "potential_reuse",
+      "to": "rusty-mill"
+    }
+  ],
+  "repositories": [
+    {
+      "full_name": "Rusty-Mill/rusty_mill",
+      "id": "1347460591",
+      "private": false,
+      "pushed_at": "2026-11-09T16:47:55Z",
+      "revision": "0f323eced0cc3ff288e817e933fc6b1002fa752e"
+    },
+    {
+      "full_name": "Rusty-Mill/rusty-remind-me",
+      "id": "1315457231",
+      "private": false,
+      "pushed_at": "2026-11-06T15:51:29Z",
+      "revision": "39ac16e277d3280d31018f28c93bf33e61e7e652"
+    },
+    {
+      "full_name": "baileyrd/Converge-Continuum",
+      "id": "1450457870",
+      "private": true,
+      "pushed_at": "2026-11-09T14:28:55Z",
+      "revision": "dfefa9094d599a2fe4a3e5569557a21408e1df3b"
+    },
+    {
+      "full_name": "baileyrd/ledger",
+      "id": "1450742704",
+      "private": true,
+      "pushed_at": "2026-11-09T02:31:06Z",
+      "revision": "78ac10db50a01518edf7827d4c2e2b6f84592510"
+    }
+  ],
+  "schema_version": 1,
+  "source": "revision-pinned curated discovery; not live synchronization"
+}
