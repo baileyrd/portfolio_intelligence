@@ -78,11 +78,12 @@ impl SqliteStore {
     }
     pub fn open(path: &Path) -> Result<Self> {
         let connection = Connection::open(path)?;
-        connection.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;")?;
         let version: i64 = connection.pragma_query_value(None, "user_version", |r| r.get(0))?;
         if version > 1 {
             return Err("database schema is newer than this application".into());
         }
+        // Check compatibility before any persistent connection setup.
+        connection.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;")?;
         if version == 0 {
             connection.execute_batch("BEGIN IMMEDIATE; CREATE TABLE snapshots(id INTEGER PRIMARY KEY, digest TEXT NOT NULL UNIQUE, payload TEXT NOT NULL); PRAGMA user_version=1; COMMIT;")?;
         }

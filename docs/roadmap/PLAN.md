@@ -17,4 +17,4 @@ M1 follow-on: relational entity/edge projections and richer lifecycle/maturity/o
 
 Next recommended bounded increment after independent acceptance: metadata-only paginated GitHub adapter with deterministic fixture server, per-source checkpoint and interruption tests. Do not analyze or clone all 300 repositories.
 
-M0.3 / Mill Board #1017 specifies the [identity/evidence semantics](../../contracts/v1/IDENTITY-EVIDENCE.md) and illustrative examples. Independent acceptance remains pending. M1 implements those semantics through a separately reviewed contract/migration; the existing v1 runtime is unchanged. This task does not authorize starting the metadata adapter or other milestone work.
+M0.3 / Mill Board #1017 specifies the [identity/evidence semantics](../../contracts/v1/IDENTITY-EVIDENCE.md) and illustrative examples. Accepted through independently reviewed PR #4, merged as `7fab14beaf68f67b6b7f1cc3ea6b424773a8fdf7`; Board #1017 is Done revision 17. M1 implements those semantics through a separately reviewed contract/migration; the existing v1 runtime is unchanged. This task does not authorize starting the metadata adapter or other milestone work.

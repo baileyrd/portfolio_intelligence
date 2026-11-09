@@ -29,3 +29,39 @@ Independent review [6751523006](https://github.com/baileyrd/portfolio_intelligen
 `python3 -B /workspace/scratch/2ce9dd46a989/card1017-temporal-verify.py` passed the existing schema/four-case checks and 29 negative mutations, plus six additional schema and nine temporal/reference negative mutations. The fixture oracle checked November 3/4/5/6 knowledge cutoffs for a late-discovered approval, later conflict recognition and an appended resolution; half-open effective cutoffs; and unknown bounds retained as uncertain. It also checked no forward-time record references, correct conflict lineage and the canonical interval binding. All ten prior synthetic evidence records, including raw text/hashes, remain unchanged; two synthetic approval records were appended. The scratch oracle is a design-example check, not an M1 query or authority implementation.
 
 Local Markdown references and whitespace checks passed. Local Rust checks remain inapplicable and were not run because this correction changes only design/schema/examples and continuity docs. Prior hosted results belong to the old head; the updated exact head requires fresh hosted CI and independent re-review. No self-approval, merge or Done transition is performed.
+
+## M1.1 / Mill Board #1004 registry verification
+
+Inspected current main `7fab14beaf68f67b6b7f1cc3ea6b424773a8fdf7`, tree `32b25f9d80a604d698d217a0a70e56c967114217`, before editing domain/store behavior. GitHub showed no open Portfolio PRs; linked prerequisite #1017 is Done revision 17 following independently reviewed PR #4 and exact-head hosted run 42700883026. The CLI had no GitHub credentials, so the connected GitHub read supplied the signed main commit; reconstruction matched its exact SHA and the existing local tree. No old merged branch was edited. New branch: `codex/card-1004-registry-foundation`.
+
+The existing `Portfolio`, `ProjectRepository`, evidence validation, `PortfolioStore` port and transactional digest-keyed snapshot implementation already provide the bounded registry slice. Reused them rather than introducing a second registry. The accepted [reuse assessment](discovery/ASSESSMENT.md) evaluates `rusty_sqlite`/`rusty-db` and their footprint; this fix retains the existing port and upgrades its narrow supported dependency. It introduces no ecosystem adapter or access grant.
+
+Verified two findings before correction:
+
+- `cargo test -p portfolio-adapters --locked rejected_future_schema_preserves_database_and_journal_mode` **failed as expected** on the original store/dependency: a future-schema rejection changed database bytes. After moving the schema check before WAL setup it passes. Two repeated writable/read-only rejections preserve a closed DELETE-mode database byte-for-byte, user_version=2, arbitrary future-table content and absence of WAL/SHM/journal sidecars. This is not a guarantee that opening arbitrary hot WAL databases cannot invoke SQLite recovery.
+- Read the current [RustSec advisory](https://rustsec.org/advisories/RUSTSEC-2026-0459.html) and its [authoritative source](https://github.com/RustSec/advisory-db/blob/main/crates/libsqlite3-sys/RUSTSEC-2026-0459.md). Standard bundled `libsqlite3-sys >=0.39.0` fixes CVE-2026-119375; the SQLCipher caveat remains separate. The supported [rusqlite 0.41 manifest](https://github.com/rusqlite/rusqlite/blob/v0.41.0/Cargo.toml) declares this dependency family and Rust 1.89 (sys: 1.88), compatible with the repository's unchanged Rust 1.93.0 pin. The resulting lockfile resolves rusqlite 0.41.1, libsqlite3-sys 0.39.1 and hashlink 0.12.2. Downloaded manifests retain those minimum Rust versions. Bundled C source identifies SQLite 3.54.1. `cargo tree --locked -e features -i libsqlite3-sys` confirms standard bundled SQLite, with no SQLCipher feature; the new runtime-version test requires SQLite >=3.54.0. No crafted vulnerability exploit or full dependency advisory audit was run.
+
+Acceptance-to-test mapping (existing tests preserved unless noted):
+
+| Acceptance | Registry/CLI evidence |
+| --- | --- |
+| Restart and idempotency | `persists_across_restart_and_repeat_import`; full CLI ingest/repeat/report/context flow |
+| Many-to-many and projects without repository links | Expanded `supports_many_to_many_and_repositoryless_projects` round-trips the complete portfolio through a `dyn PortfolioStore`, closes/reopens, rejects duplicate insertion and compares all serialized fields, including exact provenance and observations |
+| Rejected import and interrupted transaction preserve committed state | `invalid_import_does_not_replace_valid_snapshot`; `interrupted_transaction_preserves_previous_snapshot` |
+| Corrupt snapshots and future schema | `corrupted_snapshot_is_rejected`; `rejects_future_fixture_and_database_schemas`; new `rejected_future_schema_preserves_database_and_journal_mode` |
+| Patched native runtime | New `bundled_sqlite_includes_page_cache_disclosure_fix` |
+| Evidence and source safety | Existing pinned-evidence, wrong-source, forged-DOCX, traversal, duplicate-ID and unsupported-claim tests; missing-database read-only CLI test |
+
+Final code validation ran locally on pinned Rust 1.93.0; all commands below **passed**:
+
+```
+cargo fmt --all -- --check
+cargo check --workspace --all-targets --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+git diff --check
+```
+
+All 19 tests passed: 14 registry, 3 CLI and 2 source-contract tests; no ignored tests. The focused registry suite passed after correction before the final native-version test was added; the full workspace run includes that test. Local Markdown targets, whitespace, the complete diff and unchanged original contracts/fixtures/raw evidence were checked before commit. Hosted CI for the published exact head and independent review remain required; these local checks are implementer evidence, not acceptance.
+
+Snapshot JSON/schema version 1 and database user_version=1 are unchanged; no migration or source recapture. This increment validates the bootstrap foundation only. The richer accepted #1017 semantics (identity crosswalk, lifecycle/maturity/ownership/decisions, temporal queries and compatibility migration) and relational projections remain later work. #1005/#1018, live source access and canonical decisions are outside scope. Coordinator owns review, merge and #1004 Done; no self-approval, merge or card closure.

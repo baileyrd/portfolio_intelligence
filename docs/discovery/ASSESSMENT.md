@@ -32,6 +32,8 @@ No equivalent portfolio platform surfaced in the bounded bootstrap search. Curre
 
 ## Bootstrap dependency finding
 
+Historical finding below is preserved. The #1004 increment upgrades the supported dependency family to `rusqlite` 0.41, resolving `libsqlite3-sys` 0.39.1 with standard bundled SQLite 3.54.1; see [verification and acceptance limits](../VALIDATION.md#m11--mill-board-1004-registry-verification). This is a proposed correction pending independent acceptance, not a rewrite of the bootstrap evidence.
+
 The bootstrap lockfile resolves bundled `libsqlite3-sys` 0.36.0 via `rusqlite` 0.38.0. The advisory covers that bundled version when the process opens a crafted database/WAL pair. Recommend a separate bounded correction to the merged bootstrap to update the bundled dependency to patched `libsqlite3-sys` 0.39 or newer, for example through `rusqlite` 0.41. Validate the resolved version and rerun registry and CLI checks before distributing the bootstrap. The dependency remains a review finding outside #1015's assessment scope. [RUSTSEC-2026-0459][sqlite-advisory]
 
 ## Evaluation fixture
