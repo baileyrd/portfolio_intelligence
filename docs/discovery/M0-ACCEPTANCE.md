@@ -1,0 +1,73 @@
+# M0 discovery and architecture acceptance review
+
+Mill Board #1018 / M0.4. Reviewed November 9, 2026 by the independently delegated Codex reviewer, who did not author the baseline. This report is authored review evidence and remains subject to coordinator review of its own exact PR head. It is not self-approval of this report, a merge instruction, a Done transition or closure of parent M0.
+
+## Reviewed baseline and disposition
+
+**Recommendation: accept the bounded M0.1–M0.3 discovery/design baseline, with the implementation gaps and authority limits below retained.** No blocking design contradiction was found in the reviewed baseline. This accepts evidence quality, boundaries and specified semantics; it does not certify delivery of the kickoff's future capabilities.
+
+Current main was independently read as [`5b0384e3022108cbcfcf16a2ecafbaf3bef138f2`](https://github.com/baileyrd/portfolio_intelligence/commit/5b0384e3022108cbcfcf16a2ecafbaf3bef138f2), tree `155f0fbbad27ebdefb33ab687efb0f14662a1ac1`. GitHub showed no open Portfolio PRs before this review. The isolated task branch starts at that exact main, not an earlier author branch.
+
+[Bootstrap PR #1](https://github.com/baileyrd/portfolio_intelligence/pull/1) is merged, not an active draft. Its final head is `006452c1c94b2683f32f1221dc11d5c0c5bb4c53`, tree `1e3ad6691105a9376664eb808d33761c5c92740a`, merge `e721c011031e7eef99b24f6f6943fa6dd9348362`. Its initial merge lacked a submitted independent GitHub review; merge alone is not retrospective acceptance. This review reconciles that head with current main, the accepted leaf outputs and the kickoff. The GitHub comparison shows main ahead by 12 commits, with no divergent history.
+
+Reviewed authorities: [AGENTS.md](../../AGENTS.md), [workflow](../../CHATGPT_WORKFLOW.md), [kickoff](../KICKOFF.md), [architecture](../architecture/SPECIFICATION.md), [roadmap](../roadmap/PLAN.md), [board mapping](../roadmap/MILL-BOARD.md), [assessment](ASSESSMENT.md), [snapshot contract](../../contracts/v1/README.md), [source contract](../../contracts/v1/SOURCE-READS.md), [identity/evidence design](../../contracts/v1/IDENTITY-EVIDENCE.md), its schema/examples, validation record, demo outputs and the current domain/app/adapter/CLI code and tests. Exact bootstrap tree identities distinguish unchanged artifacts/code from the later contract, storage, test and documentation changes.
+
+## Prerequisites and independent acceptance evidence
+
+Live Mill Board reads confirmed #1015 Done revision 18, #1016 Done revision 17 and #1017 Done revision 17. #1018 was Planning, claimed by authenticated `chatgpt`, revision 8, with dependencies on #1016 and #1017. These are observed workflow records, not inferred completion from planning text.
+
+| Leaf | Accepted output and exact head | Acceptance and CI evidence |
+| --- | --- | --- |
+| M0.1 / #1015 | Revision-pinned reuse/gap assessment; PR #2 head `ab44a2a9025d8f511b37e0db01337af473c4d1b5`, merge `75b89fb703ba36a3d14fddc77691f6a2f004fb8b` | The card records the repository owner's explicit approval outside GitHub's review UI; PR #2 has no submitted review/comment. Do not invent a GitHub approval. [Run 42678760216](https://github.com/baileyrd/portfolio_intelligence/actions/runs/42678760216), job 129367243292, passed all five required commands. |
+| M0.2 / #1016 | Six independently versioned local read-only source contracts and app port; PR #3 head `f7f5516971f76e674b7fb23ffc0cd32225449bf7`, merge `7ac23eb6805776dacff4588f912b2019824aef56` | [Independent review](https://github.com/baileyrd/portfolio_intelligence/pull/3#issuecomment-6751042075) accepts the local boundary, explicitly deferring live enforcement. [Run 42680884185](https://github.com/baileyrd/portfolio_intelligence/actions/runs/42680884185), job 129374758033, passed all five commands. |
+| M0.3 / #1017 | Identity/evidence design draft 2, closed illustrative schema and four synthetic cases; PR #4 head `8314112769032a33880e4bc7c540583cfaf49ce7`, merge `7fab14beaf68f67b6b7f1cc3ea6b424773a8fdf7` | [P2 finding](https://github.com/baileyrd/portfolio_intelligence/pull/4#issuecomment-6751523006) required representable knowledge time and append-only resolution. [Independent re-review](https://github.com/baileyrd/portfolio_intelligence/pull/4#issuecomment-6751734371) accepts the corrected head. [Run 42700883026](https://github.com/baileyrd/portfolio_intelligence/actions/runs/42700883026), job 129444947186, passed all five commands. |
+
+This review refreshed PR metadata, review discussions, head-specific workflow runs and their job steps for those three outputs. The shared GitHub account is not proof that author and reviewer were the same execution; the delegated role and recorded independent review provenance establish the separation. Owner approval evidence for #1015 is the board attestation, with its stated limitation.
+
+## Accepted boundaries against the kickoff
+
+| Kickoff obligation | Finding and accepted boundary |
+| --- | --- |
+| Discover reuse before new implementations | The assessment names concrete Rusty Mill Git/Cargo/search/storage/MCP/graph/board/telemetry seams and direct dependencies. All 18 commit-pinned GitHub source locators were re-read successfully in this review. The inspected Rusty Mill revision `79c7b4876399cc8bc50415a9d924c6d1843525b9` differs intentionally from the demo pin `0f323eced0cc3ff288e817e933fc6b1002fa752e`. No equivalent platform surfaced in a bounded search; global absence and transitive/runtime audits are not established. |
+| Preserve ecosystem authority | GitHub owns source history; Rusty Mill reusable implementations; Mill Board work/priorities; Converge coordination; Ledger evidence; RemindMe memory. Local contracts do not publish protocols on their behalf or authorize private table access. The design adds no competing orchestrator, scheduler or memory store. |
+| Modular local-first architecture | Manifest and code inspection confirms domain has no app/adapter dependency; app depends on domain; adapters on app/domain; CLI composes them. SQLite snapshot persistence and deterministic queries are reused. No hosted service or new production implementation is introduced by this acceptance increment. |
+| Portfolio identity and state semantics | Draft 2 specifies stable registry/entity IDs, many-to-many mappings, typed hierarchy, repositoryless evidence, separate lifecycle/maturity/activity/ownership/objectives, scoped claims/decisions and explicit migration. Runtime v1 supports only its narrower project/repository snapshot model. |
+| Observed, inferred, planned and approved distinctions | Five curated observations quote source text; the Converge Cargo observation is an observed plan, not an implemented duplicate. Shared labels yield one advisory overlap with qualitative confidence and possible-loss limits. Foundation approval, a PR merge and synthetic decision examples confer no canonical implementation authority. |
+| Continuity and provenance | Ten original artifacts retain exact source commits/paths, Git blob identities documented in #1005, SHA-256, capture time and extracted text. Context explicitly leaves activity, blockers, completion and decisions missing. Push metadata never establishes abandonment or meaningful work. |
+| Read-only discovery and access | CLI ingest writes only its local registry; report/context use read-only connections. No external mutation command exists. Source-port scope/version negotiation is executable; effective grants, cursor binding, timestamp validation and cache revocation enforcement remain adapter obligations. Private fixture and derived report disclosure must stay within the authorized boundary. |
+| Initial demonstration | Four projects/repositories, five observations, one relationship, one potential overlap and source-linked resumption context exist. Registry/fixture/CLI tests and sample outputs support that bounded demonstration. This review does not accept #1006, the full M1 milestone or future functionality by implication. |
+
+## Contradictions reconciled and remaining limits
+
+1. **Bootstrap approval and leaf acceptance are different facts.** PR #1 is merged but lacked a submitted independent review. M0.1–M0.3 have the separate acceptance trail above; this report provides independent baseline findings without rewriting that history.
+
+2. **Full kickoff model versus runtime v1.** Bootstrap prose allowed projects without repositories but did not explicitly explain that v1 evidence still needs a repository. Current architecture now states this distinction. The runtime test's repositoryless project reuses repository-backed evidence; it does not deliver non-repository research evidence. Draft 2 specifies the broader semantics only. There is no incompatible runtime schema change to accept here.
+
+3. **Temporal review finding is resolved at the design layer.** Draft 2 requires decision/conflict `recorded_at`, append-only conflict supersession, knowledge/effective visibility, no forward-time references and matching canonical decision/claim intervals. The earlier draft's missing representation is not silently treated as accepted. Production temporal queries and authorization still require M1 implementation.
+
+4. **Status lag after merge.** Main's #1005 status and board mapping still said pending independent review although PR #6 was reviewed and merged, and the live card is Done revision 17. This increment reconciles those two continuity statements using [review 6753808675](https://github.com/baileyrd/portfolio_intelligence/pull/6#issuecomment-6753808675), head `c74390492b1c336ed64cb6d096dec399a64f4d78`, [run 42716696700](https://github.com/baileyrd/portfolio_intelligence/actions/runs/42716696700) and main `5b0384e3022108cbcfcf16a2ecafbaf3bef138f2`. Historical implementer validation text remains historical.
+
+5. **Roadmap suggestion versus current work authority.** The bootstrap's recommendation to start metadata-only GitHub discovery predates expanded leaf order. It is a future candidate subject to live board prerequisites, not dispatch authorization. The roadmap now points to that rule and this review.
+
+6. **#1004 implementation and tracking uncertainty remain separate.** PR #5 is merged as `0fc5c8547033118baeabfee66dbdd5b141ab1c49`; current code places future-schema rejection before persistent WAL setup and uses the updated dependency family. Its earlier Planning-to-Architecting move returned an error with no recoverable detail. This review does not retry, route around, resolve or modify #1004 tracking. That unresolved outcome does not block #1018, whose dependencies are #1016/#1017. The assessment's proposed-correction wording is historical evidence, not a live tracking verdict.
+
+7. **Source freshness and scale stay bounded.** This review re-read exact historical locators, not every source's latest main or deployed build. The accepted assessment distinguishes Converge graph plans, Ledger local interfaces and one connected RemindMe operation from supported live services. No restricted RemindMe capture was resumed. No 300-repository scan, calibrated ranking, behavioral equivalence, telemetry integration or performance/scale acceptance occurred.
+
+## Deferred implementation and stop conditions
+
+These are requirements for later bounded work, not new assignments or approval to start it:
+
+- **M1 model adoption:** independently reviewed executable contract and migration; immutable v1 bytes/artifacts; persisted collision-checked identity crosswalk; source grants, conflicts, temporal validation and rollback/readability tests. Draft examples must never supply real owner authority.
+- **Source adapters:** enforce effective access on every read and cached/derived disclosure; bind cursors to grant/scope/version/query; validate provenance/times; preserve unauthorized/unavailable/unsupported/empty distinctions. Ledger authenticated retrieval and Converge graph consumption wait for verified supported source contracts.
+- **M2 onward:** pagination/checkpoints/rate-limit recovery, scale fixtures, revision-bound Cargo analysis, continuity integrations, behavioral comparison, configurable prioritization and permission-scoped interfaces remain planned.
+- **Canonical choices:** unknown or unverified owner authorization blocks canonical projection and dependent implementation. Independent observed evidence can remain queryable under its grant. No classification, consolidation, retirement, deletion, scheduling or assignment is authorized by M0 acceptance.
+
+## Verification of this review increment
+
+- Verified exact main/tree and bootstrap head/tree using GitHub, compared the complete changed-file inventory, and matched the isolated local tree to main. Reviewed code, manifests, tests, authorities and examples; did not execute captured repository code.
+- Refreshed prerequisite cards and independent acceptance records; fetched exact-head CI and successful command steps for PRs #2–#4. Prior CI is evidence for those heads only.
+- Re-read all 18 assessment GitHub locators at their recorded commits. Preserved the historical reuse matrix and upstream evidence; no live recapture.
+- Independently rechecked all ten original artifact SHA-256 digests, revision/URL bindings, UTF-8 and both DOCX extractions, all five excerpts and demo uncertainty/overlap distinctions. Fixture subtree remains `de6a5a35f235254ff3c627577b2b5a9878d4ab83`, identical to bootstrap and reviewed main.
+- Ran `python3 -B /workspace/scratch/2ce9dd46a989/card1017-temporal-verify.py` from the exact main tree: schema meta-validation, four cases, raw hashes, references/endpoints/cycles, 44 negative mutations, normalized/half-open/unknown bounds, November 3/4/5/6 knowledge views and preservation of ten original synthetic records passed. This existing scratch oracle checks illustrative design, not production enforcement.
+- All 21 local Markdown targets in the four changed documents and whitespace checks (including the new report) passed before publication. The four Cargo commands (`cargo fmt --all -- --check`, `cargo check --workspace --all-targets --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`) are inapplicable to this documentation-only increment and were not run locally. Rust, manifests, lockfile, contracts, examples, fixtures and production behavior remain unchanged.
+- The focused draft PR requires coordinator review and fresh hosted validation on its exact published head. The baseline recommendation above must not be reused as approval of this report's authored changes. No self-approval, merge, Done transition or parent closure is performed.

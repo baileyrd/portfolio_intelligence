@@ -15,6 +15,8 @@ No dates or duration commitments are inferred. Each milestone ends in independen
 
 M1 follow-on: relational entity/edge projections and richer lifecycle/maturity/ownership/decision model. Do not expand the first fixture into a full analyzer implicitly. M2 live synchronization, M4 service integrations, M5 behavioral equivalence and M6 ranking are not delivered by this bootstrap.
 
-Next recommended bounded increment after independent acceptance: metadata-only paginated GitHub adapter with deterministic fixture server, per-source checkpoint and interruption tests. Do not analyze or clone all 300 repositories.
+The metadata-only paginated GitHub adapter with deterministic fixture server, per-source checkpoint and interruption tests remains an M2 candidate. Select work through the live expanded Mill Board root #1014 and accepted leaf prerequisites; this bootstrap recommendation does not dispatch it ahead of that order. Do not analyze or clone all 300 repositories.
 
 M0.3 / Mill Board #1017 specifies the [identity/evidence semantics](../../contracts/v1/IDENTITY-EVIDENCE.md) and illustrative examples. Accepted through independently reviewed PR #4, merged as `7fab14beaf68f67b6b7f1cc3ea6b424773a8fdf7`; Board #1017 is Done revision 17. M1 implements those semantics through a separately reviewed contract/migration; the existing v1 runtime is unchanged. This task does not authorize starting the metadata adapter or other milestone work.
+
+M0.4 / Mill Board #1018 records the [independent baseline review](../discovery/M0-ACCEPTANCE.md) against main `5b0384e3022108cbcfcf16a2ecafbaf3bef138f2` and the exact bootstrap head. Bounded discovery/design acceptance is recommended; the report itself requires coordinator review and exact-head hosted validation. Parent M0 and later milestones are not closed by this report.
