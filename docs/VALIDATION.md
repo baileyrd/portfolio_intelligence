@@ -151,3 +151,35 @@ git diff --check
 All 25 Rust tests passed: six fixture, fourteen registry, three CLI and two source-contract cases, zero failures or ignored tests. The focused `cargo test -p portfolio-cli --locked --test cli` passed all three CLI tests. `python3 -B -m unittest discover -s scripts -p 'test_capture_github.py' -v` passed all three offline capture tests. No code check is inapplicable.
 
 The original fixture subtree remains `de6a5a35f235254ff3c627577b2b5a9878d4ab83`; both demo JSON examples retain their original bytes. Source locators and excerpts were checked against the preserved fixture and previously accepted #1005 blob verification; no new live recapture or portfolio scan was performed. Local Markdown targets, full diff and whitespace were checked. This bounded test is not behavioral equivalence, calibrated probability, live source authorization or richer lifecycle/history acceptance. Private derived output remains inside the existing private repository/authorized environment. Independent review and fresh exact-head hosted validation are still required before coordinator merge/Done; no self-approval or closure occurs.
+
+## M1.4 / Mill Board #1019 registry model
+
+Inspected verified current main `8772459b9276c50c5f0988cbe70ef2d247b57900` and its exact tree `864a02b2257838d825c2762deee242f17ffaaeba`, current instructions, kickoff/specification/roadmap, v1 and source-read contracts, accepted draft 2 design, accepted reuse assessment, production code and existing tests. No Portfolio PR was open. Live #1004 and #1018 prerequisites were Done with independent PR #5/#7 acceptance evidence; M0.3 #1017 is accepted. No competing implementation or completed-card operation was started. Command-line GitHub access lacked authentication; the connected GitHub read supplied the signed base commit, whose reconstructed SHA and cached tree matched exactly. No credentials were copied.
+
+The existing v1 model, ports, fixture reader and SQLite store are retained. The separate domain/app model adds no framework, graph engine or external dependency family: SHA-256 and JSON reuse the workspace's existing dependencies. Original v1/source contracts, complete fixture/artifact subtree and original illustrative/demo examples remain byte-identical to base. The new illustrative model example is separate and cannot confer production authority.
+
+| Acceptance | Executable evidence |
+| --- | --- |
+| Repositoryless research and shared repositories | Domain test validates all four original draft 2 cases after in-memory contract translation; zero repository entities for research; two projects share one repository and one project spans two; independent dimensions and scoped ownership retained |
+| Closed contract, identity, references and evidence | Unknown family/field/variant and missing nullable fields rejected; duplicate/dangling IDs, wrong endpoints/value shapes, empty evidence, modified raw bytes/digest, invalid source refs and wrong epistemic basis rejected |
+| Hierarchy and temporal revisions | Self/overlapping temporal hierarchy cycles rejected; disjoint half-open intervals accepted; derivation and all supersession families validated; original history/missingness preserved; new batches cannot backdate the prior knowledge watermark |
+| Decision authorization | Discovery rejects approval; no/wrong registry, principal, scope, context, choice, effective/approval time or substituted source evidence fails; illustrative production input rejected; default verifier denies. Test-only exact allowlist is not an external authorization service |
+| Conflict and historical decisions | Actual app query tests November 3/4/5/6 cutoffs: late contender, later recognition, later append-only resolution; prior null resolution and old evidence retained; half-open effective boundary, unknown support/time, reopening and concurrent successors remain alternatives |
+| Applicable support and source loss | Plans do not establish behavior; missing, superseded or inapplicable support cannot establish a canonical choice; revocation suppresses raw data, derived claims, decisions and conflicts without hidden-record tombstones; each query rechecks authorization |
+| No inferred lifecycle mutation | Metadata activity and a ten-year query gap leave lifecycle unchanged; plans stay separate; a retirement mention is evidence, while owner-approved retirement mutations are unsupported |
+| Compatibility preparation | V1 and registry-model wire families reject each other; original v1 continues validating and CLI regressions pass. Pure transition preserves exact bytes/digest, deterministic explicit mappings; rejects collisions, wrong snapshot, duplicate/incomplete/unreviewed mappings without touching input |
+
+The implementation uses an explicit RFC3339 profile (known offsets, years 0001–9999, arbitrary fractional precision, no leap seconds or unknown offset). Normalized offsets, leap-day/calendar rejection, fractional ordering, half-open intervals and null-bound uncertainty are tested. Recording times must be genuinely assigned by a trusted ingestion host; this in-memory API does not supply a live clock/source adapter. Hierarchy validation conservatively rejects potential cyclic assertions rather than choosing an owner hierarchy from disputed alternatives.
+
+Required local checks run on pinned Rust 1.93.0 (none inapplicable):
+
+```
+cargo fmt --all -- --check
+cargo check --workspace --all-targets --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+git diff --check
+python3 -B -m unittest discover -s scripts -p 'test_capture_github.py' -v
+```
+
+All five required checks and the offline Python suite passed: 45 Rust tests and three Python tests, zero failures or ignored cases. All 40 local Markdown targets in the changed documents resolve. Original fixture subtree `de6a5a35f235254ff3c627577b2b5a9878d4ab83`, v1/source contracts and original illustrative/demo bytes match base. This is implementer verification, not independent acceptance. #1019 has no live source/grant/authority adapter, persistent v2 storage, transactional migration, relational projection, cross-snapshot identity continuity inference or network endpoint. #1020 must validate persisted crosswalk/replay, rollback/interruption and continued v1 readability before durable adoption. No source artifact was recaptured, source code executed, canonical decision inferred, self-approval, merge or Done transition performed.

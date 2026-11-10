@@ -1,4 +1,6 @@
 //! Deterministic read-only queries and the local snapshot persistence port.
+pub mod registry;
+pub mod registry_transition;
 use portfolio_domain::source::{
     SourceCapabilities, SourcePage, SourceReadError, SourceReadRequest, SourceScope,
 };
