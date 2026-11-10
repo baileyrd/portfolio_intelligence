@@ -1,4 +1,5 @@
 //! Validated fixture ingestion and transactional local SQLite snapshots.
+pub mod github;
 pub mod registry;
 use portfolio_app::PortfolioStore;
 use portfolio_domain::*;
