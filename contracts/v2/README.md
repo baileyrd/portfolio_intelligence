@@ -38,3 +38,7 @@ The prepared value is deliberately not an `Envelope` or persistable v2 snapshot.
 ## Reproducible evidence
 
 The [domain tests](../../crates/portfolio-domain/tests/registry_model.rs), [application tests](../../crates/portfolio-app/tests/registry_model.rs) and [transition tests](../../crates/portfolio-app/tests/registry_transition.rs) cover the representative shapes and negative/temporal/authorization cases. Original illustrative bytes remain the design authority; test-only contract/flag transformations and explicit support intervals do not constitute real approvals. The new [minimal example](example.json) is illustrative and production acceptance rejects it. Validation and limits are recorded in [VALIDATION.md](../../docs/VALIDATION.md#m14--mill-board-1019-registry-model).
+
+## M1.5 storage increment
+
+The separate [local persistence contract](PERSISTENCE.md) defines #1020's relational projections, numbered transactional migrations, exact evidence preservation and explicit crosswalk publication. Earlier #1020 deferrals above describe the #1019 boundary. The new adapter remains separate from the v1 CLI and does not provide automatic semantic conversion or durable authorization.
