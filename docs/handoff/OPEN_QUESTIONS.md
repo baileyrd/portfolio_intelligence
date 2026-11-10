@@ -13,3 +13,4 @@ Resolved items are checked and point to the D#/QA entry that answers them.
 - [ ] Q5 (2026-11-10, n): Every PR, review and comment is posted as `baileyrd` (author_association OWNER), so GitHub can't tell an agent reviewer from the owner. Is agent-attested "independent review" enough for D6, or must the owner (or a separate account, e.g. Dottius D28) submit the approval? — interim: keep the current practice.
 - [ ] Q6 (2026-11-10, n): No license selected and public redistribution not approved (D26). — interim: stays private.
 - [ ] Q7 (2026-11-10, n): Milestone target dates are unset (D24). — interim: undated.
+- [ ] Q8 (2026-11-10, n): Is docs/KICKOFF.md the owner's own text? AGENTS.md calls it part of the approved foundation, but it carries no author marker and the harvest found no owner statement approving it. — interim: its rules are treated as [default] unless a D-row cites U1/U2.

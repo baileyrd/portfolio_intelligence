@@ -16,3 +16,5 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 git diff --check
 ```
+
+Design questions: CLAUDE.md routes them to `portfolio-intelligence-expert` (record in docs/handoff/).
