@@ -71,6 +71,7 @@ impl GitHubTransport for Fake {
             self.access.0.set(0);
         }
         Ok(MetadataResponse {
+            etag: None,
             status: step.status,
             body: step.body,
             link: step.link,

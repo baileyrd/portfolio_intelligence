@@ -12,7 +12,7 @@ portfolio-domain = { path = "crates/portfolio-domain" }
 portfolio-app = { path = "crates/portfolio-app" }
 portfolio-adapters = { path = "crates/portfolio-adapters" }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.10"
 rusqlite = { version = "0.41", features = ["bundled"] }
 

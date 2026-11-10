@@ -4,6 +4,7 @@ pub mod registry;
 pub mod registry_query;
 pub mod registry_store;
 pub mod registry_transition;
+pub mod sync;
 use portfolio_domain::source::{
     SourceCapabilities, SourcePage, SourceReadError, SourceReadRequest, SourceScope,
 };
