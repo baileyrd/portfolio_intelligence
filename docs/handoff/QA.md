@@ -1,0 +1,17 @@
+# Implementer Q&A — portfolio_intelligence
+Questions the sources settle, each citing its source. `portfolio-intelligence-expert` adds an entry for a question it answers from sources; open items go to OPEN_QUESTIONS.md.
+
+## Process
+- **Q:** May I merge my own PR once CI is green? **A:** No: independent review plus exact-head CI plus an authorized merge. D6, D35.
+- **Q:** CI failed on an infra problem; do I retry? **A:** Diagnose first, bounded retries, don't call it a code defect. D30, D32.
+- **Q:** A reviewer asked for changes; new PR? **A:** No, same branch. D13.
+- **Q:** Which card do I take? **A:** Smallest unclaimed, unblocked leaf with accepted prerequisites; check the live board, not docs/PROJECT-STATUS.md. D5; SPEC § Current state.
+- **Q:** When is a card Done? **A:** After an authorized merge and verified acceptance on main. D31.
+- **Q:** Which checks must pass? **A:** The D8 set plus the Python capture test. D8, D36.
+
+## Architecture
+- **Q:** May the domain crate use rusqlite, HTTP or other I/O types? **A:** No; domain is deterministic types and rules (serde is allowed: crates/portfolio-domain/Cargo.toml). D7; AGENTS.md "Dependency direction".
+- **Q:** May discovery write a canonical classification or retire something? **A:** No. D9, D19; contracts/v2/README.md (`NoAuthority` denies every decision); D19.
+- **Q:** Is a repo with no recent pushes abandoned, or a shared label a duplicate? **A:** No: inactivity isn't abandonment and similarity isn't verified duplication. D10.
+- **Q:** A source returns 403/404 for a private repo. **A:** Unavailable metadata, never a deletion; grants are re-checked on every read. contracts/v1/GITHUB-METADATA.md (403/404); D20.
+- **Q:** Do I need a new dependency? **A:** Check Rusty Mill capabilities first, then justify the crate. D12, D14.
