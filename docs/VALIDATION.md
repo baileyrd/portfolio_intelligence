@@ -283,3 +283,20 @@ Source review of local head `55d3689fd2ea7e895fe6c4166832a9ec1883d5a8` identifie
 The bounded fix rejects that decoded reserved object key at every depth, before canonical `Value` parsing. Regressions cover top-level/nested markers, escaped-equivalent marker names, arrays, marker strings wrapping duplicate string/object members and a harmless marker control that would otherwise alter JSON semantics. Every rejected page commits no state. Ordinary JSON-looking strings, including strings containing marker-looking JSON, stay opaque data and preserve exact raw bytes. Existing canonical deduplication/authorization/transaction regressions remain intact. Parser binding `github-sync-v3` rejects reuse of both v1/v2 parser caches, inputs and checkpoints without erasing evidence or changing source major 1, registry v2 or sync schema 1. No new dependency family, live call or GitHub write is introduced.
 
 Reserved-marker corrected local validation passes: focused sync **33/33**, full workspace **125 Rust tests**, and **three Python tests**, no failures or ignored tests. All five required commands pass. Complete corrected command output is retained separately in `card1024-reserved-marker-final-validation.log`. Changed-document relative links resolve and original evidence/contract trees remain unchanged. All earlier logs are preserved; no GitHub write or publication attempt occurred. Independent review and hosted exact-head CI remain pending.
+
+## M2.3 — Mill Board #1025 API limits and access changes
+
+[Contract section](../contracts/v1/GITHUB-SYNC.md#api-limits-and-access-changes), [retry policy](../crates/portfolio-adapters/src/github/retry.rs), [sync outcome](../crates/portfolio-app/src/sync.rs) and [synthetic fixtures](../crates/portfolio-adapters/tests/retry.rs).
+
+| Acceptance | Regression evidence |
+| --- | --- |
+| 429 / rate-limited 403 | Retry-After 7s and reset +30s each wait exactly once, then complete (5 requests); reset beyond the per-wait cap makes 1 request, no wait, halts with later endpoints skipped; discovery retries and never reports a limit as missing |
+| 403 / 404 / redirect access loss | Inaccessible endpoints are stale, not retried (1 request each); other endpoints complete; earlier inputs for the lost owner stay in history |
+| 5xx and timeouts | 500/502/503/504 make exactly 4 requests with 1s/2s/4s waits, then stale; a timeout retries once; a hard transport failure is not retried |
+| Cancellation | Before a request (0 requests), during a rate-limit wait (1) and inside the transport (1): endpoint stale, rest skipped |
+| Preserved checkpoints | Stale runs leave the checkpoint byte-equal; a later run resumes at page 2 |
+| Access changes | 401 aborts after 1 request; a grant change during backoff aborts before the next request |
+| No secret logging | HTTP-date or token-bearing rate headers stop without waiting; Debug of outcomes and policy never contains the token |
+| Bounds | Unit tests validate policy limits (1–10 attempts, ≤1h budget), exponential cap, header parsing and wait budgeting |
+
+Local validation on Rust 1.93.0: all five required commands pass; **142 Rust tests** (17 added), three Python tests, no failures or ignored tests. Existing sync and discovery fixtures were updated only for the new outcome type and constructor arguments. Independent review and exact-head hosted CI remain required.

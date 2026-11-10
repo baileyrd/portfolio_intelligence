@@ -85,7 +85,9 @@ fn echoes(value: &Value, token: &str) -> bool {
         _ => false,
     }
 }
-impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock> SyncSource for GitHubAdapter<T, A, C> {
+impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock, P: GitHubPacer> SyncSource
+    for GitHubAdapter<T, A, C, P>
+{
     fn binding(&self) -> SyncResult<String> {
         let revision = self.revision()?;
         if revision.contains(self.credential.bearer()) {
@@ -122,16 +124,16 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock> SyncSource for GitHubA
             )
             .collect()
     }
-    fn fetch(&self, endpoint: &str, page: u32, etag: Option<&str>) -> SyncResult<Refresh> {
+    fn fetch(&self, endpoint: &str, page: u32, etag: Option<&str>) -> Result<Refresh, FetchError> {
         if !self.endpoints().iter().any(|e| e == endpoint) || !(1..=MAX_PAGES).contains(&page) {
-            return Err(SourceReadError::Unauthorized);
+            return Err(SourceReadError::Unauthorized.into());
         }
         let explicit = endpoint.starts_with("/repos/");
         if explicit && page != 1 {
-            return Err(SourceReadError::Unavailable);
+            return Err(SourceReadError::Unavailable.into());
         }
         if etag.is_some_and(|e| !etag_valid(e) || e.contains(self.credential.bearer())) {
-            return Err(SourceReadError::Unavailable);
+            return Err(SourceReadError::Unavailable.into());
         }
         let revision = self.revision()?;
         let path = if explicit {
@@ -140,17 +142,11 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock> SyncSource for GitHubA
             page_path(endpoint, page)
         };
         let url = format!("{ORIGIN}{path}");
-        let response = self
-            .transport
-            .get(
-                &MetadataRequest {
-                    url: url.clone(),
-                    if_none_match: etag.map(str::to_owned),
-                },
-                &self.credential,
-            )
-            .map_err(|_| SourceReadError::Unavailable)?;
-        self.check_revision(&revision)?;
+        let request = MetadataRequest {
+            url: url.clone(),
+            if_none_match: etag.map(str::to_owned),
+        };
+        let response = self.send(&request, &revision)?;
         if response.body.len() > MAX_BODY
             || response
                 .body
@@ -165,13 +161,13 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock> SyncSource for GitHubA
                 .as_ref()
                 .is_some_and(|e| !etag_valid(e) || e.contains(self.credential.bearer()))
         {
-            return Err(SourceReadError::Unavailable);
+            return Err(SourceReadError::Unavailable.into());
         }
         match response.status {
-            401 => return Err(SourceReadError::Unauthorized),
+            401 => return Err(SourceReadError::Unauthorized.into()),
             304 => {
                 if etag.is_none() || !response.body.is_empty() || response.link.is_some() {
-                    return Err(SourceReadError::Unavailable);
+                    return Err(SourceReadError::Unavailable.into());
                 }
                 return Ok(Refresh::NotModified {
                     etag: response.etag,
@@ -179,20 +175,23 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock> SyncSource for GitHubA
                 });
             }
             200 => {}
-            // Access loss/incomplete enumeration leaves prior evidence intact and
-            // this page uncommitted; it can never become an empty successful page.
-            _ => return Err(SourceReadError::Unavailable),
+            // Access loss leaves prior evidence intact and this page uncommitted;
+            // it can never become an empty successful page or a deletion.
+            403 | 404 | 301 | 302 | 307 | 308 => {
+                return Err(FetchError::Interrupted(Interruption::Inaccessible))
+            }
+            _ => return Err(FetchError::Interrupted(Interruption::Unavailable)),
         }
         let has_next = if explicit {
             if response.link.is_some() {
-                return Err(SourceReadError::Unavailable);
+                return Err(SourceReadError::Unavailable.into());
             }
             false
         } else {
             has_next(response.link.as_deref(), endpoint, page)?
         };
         if page == MAX_PAGES && has_next {
-            return Err(SourceReadError::Unavailable);
+            return Err(SourceReadError::Unavailable.into());
         }
         let raw: Vec<Box<RawValue>> = if explicit {
             vec![serde_json::from_slice(&response.body).map_err(|_| SourceReadError::Unavailable)?]
@@ -200,7 +199,7 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock> SyncSource for GitHubA
             serde_json::from_slice(&response.body).map_err(|_| SourceReadError::Unavailable)?
         };
         if raw.len() > 100 {
-            return Err(SourceReadError::Unavailable);
+            return Err(SourceReadError::Unavailable.into());
         }
         let response_sha256 = sha(&response.body);
         let retrieved_at = self.clock.now();
@@ -210,12 +209,12 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock> SyncSource for GitHubA
             let value = unambiguous_value(raw.get())?;
             if let Some(row) = self.row(&value, &response_sha256, &retrieved_at, &path)? {
                 if explicit && self.policy.repositories.get(&endpoint[7..]) != Some(&row.id) {
-                    return Err(SourceReadError::Unavailable);
+                    return Err(SourceReadError::Unavailable.into());
                 }
                 // Raw retained rows may contain arbitrary strings, so scan decoded
                 // fields as well as wire bytes before preserving them.
                 if echoes(&value, self.credential.bearer()) {
-                    return Err(SourceReadError::Unavailable);
+                    return Err(SourceReadError::Unavailable.into());
                 }
                 records.push(SyncRecord {
                     id: row.id,
