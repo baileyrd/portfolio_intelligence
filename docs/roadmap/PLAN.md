@@ -22,3 +22,9 @@ M0.3 / Mill Board #1017 specifies the [identity/evidence semantics](../../contra
 M0.4 / Mill Board #1018 records the [independent baseline review](../discovery/M0-ACCEPTANCE.md) against main `5b0384e3022108cbcfcf16a2ecafbaf3bef138f2` and the exact bootstrap head. Bounded discovery/design acceptance is recommended; the report itself requires coordinator review and exact-head hosted validation. Parent M0 and later milestones are not closed by this report.
 
 M1.4 / Mill Board #1019 is the bounded executable [registry model](../../contracts/v2/README.md), pure compatibility preparation and model tests. Its prerequisites #1004 and #1018 are accepted; M0 #996 is Done. #1018's report was accepted via PR #7 at merge `5f772bae55e08476dc149b3133dfc67ab9908942`; #1006's offline demonstration was accepted via PR #8 at merge `8772459b9276c50c5f0988cbe70ef2d247b57900`. Earlier pending language above is historical. #1019 itself awaits independent review and exact-head CI; #1020 durable projections/storage transition and later milestones are not implemented or dispatched by it.
+
+## Proposed MVP v1 release boundary
+
+The [MVP scope](../MVP-V1-SCOPE.md), [criteria](../MVP-V1-ACCEPTANCE.md), [evidence matrix](../MVP-V1-GAP-ANALYSIS.md) and [delivery prompts](../MVP-V1-DELIVERY-PLAN.md) propose a smaller cross-milestone CLI release. Mill Board #1425 is its acceptance gate under #1014; #1424 tracks the unimplemented production GitHub runtime. Existing M0/M1 are Done, #1023/#1024 are Done, and #1025 has open PR #16; earlier pending/bootstrap wording is historical.
+
+No original milestone or prerequisite is removed. The shorter #1031/#1038 path needs explicit review and Board dependency/slice reconciliation before dispatch. Full Cargo impact, continuity, behavioral consolidation, prioritization and graphical/agent integrations remain in M2–M7. Do not equate a passed MVP gate with completed milestone parents.
