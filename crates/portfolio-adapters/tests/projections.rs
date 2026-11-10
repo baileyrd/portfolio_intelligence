@@ -774,3 +774,116 @@ fn read_only_query_snapshot_reuses_lineage_integrity_checks() {
         .query_snapshot(&e.registry_id)
         .is_err());
 }
+
+#[test]
+fn m1_acceptance_clean_and_upgraded_stores_have_identical_paginated_provenance_after_restart() {
+    use portfolio_app::registry_query::{Direction, Query, Request};
+    let clean = Temp::new();
+    let upgrade = Temp::new();
+    let e = sample();
+    let raw = bytes(&e);
+    // Seed the actual earlier destination schema, not the unrelated v1 CLI database.
+    {
+        let c = Connection::open(upgrade.db()).unwrap();
+        c.execute_batch(include_str!("../src/migrations/registry-1.sql"))
+            .unwrap();
+        c.execute(
+            "INSERT INTO migration_history VALUES(1,?1)",
+            [sha(include_bytes!("../src/migrations/registry-1.sql"))],
+        )
+        .unwrap();
+        c.execute_batch("PRAGMA application_id=1346982450; PRAGMA user_version=1;")
+            .unwrap();
+        c.execute(
+            "INSERT INTO registry_snapshots(registry_id,digest,payload) VALUES(?1,?2,?3)",
+            params![e.registry_id, sha(&raw), raw],
+        )
+        .unwrap();
+    }
+    for t in [&clean, &upgrade] {
+        let mut s = RegistrySqliteStore::open(&t.db()).unwrap();
+        let inserted = s.publish(&raw, &Access(true), &NoAuthority).unwrap();
+        assert_eq!(inserted, t.db() == clean.db());
+        assert!(s
+            .publish(&bytes(&successor(&e)), &Access(true), &NoAuthority)
+            .unwrap());
+        assert!(!s.publish(&raw, &Access(true), &NoAuthority).unwrap());
+        s.rebuild(&Access(true), &NoAuthority).unwrap();
+        // Drop all writer handles before the read-only restart below.
+    }
+    let a = RegistrySqliteStore::open_read_only(&clean.db())
+        .unwrap()
+        .query_snapshot(&e.registry_id)
+        .unwrap();
+    let b = RegistrySqliteStore::open_read_only(&upgrade.db())
+        .unwrap()
+        .query_snapshot(&e.registry_id)
+        .unwrap();
+    for query in [
+        Query::Entities { kind: None },
+        Query::Relationships {
+            subject: None,
+            predicate: None,
+        },
+        Query::ExternalLinks {
+            subject: "prj-r".into(),
+        },
+        Query::Graph {
+            root: "prj-r".into(),
+            predicate: None,
+            direction: Direction::Both,
+            max_depth: 10,
+            max_nodes: 100,
+            max_edges: 100,
+        },
+    ] {
+        let mut r = Request {
+            contract: portfolio_app::registry_query::CONTRACT.into(),
+            knowledge: T9.into(),
+            effective: T2.into(),
+            stale_before: Some(T9.into()),
+            limit: 100,
+            cursor: None,
+            query,
+        };
+        let expected = a.query(&r, &Access(true), &NoAuthority).unwrap();
+        assert!(!expected["items"].as_array().unwrap().is_empty());
+        if matches!(r.query, Query::ExternalLinks { .. }) {
+            assert_eq!(
+                expected["items"][0]["evidence"],
+                serde_json::to_value(&e.evidence[0]).unwrap()
+            );
+            assert_eq!(expected["items"][0]["freshness"], "stale");
+        }
+        r.limit = 1;
+        let mut collected = vec![];
+        loop {
+            let page = a.query(&r, &Access(true), &NoAuthority).unwrap();
+            assert_eq!(page, b.query(&r, &Access(true), &NoAuthority).unwrap());
+            collected.extend(page["items"].as_array().unwrap().iter().cloned());
+            r.cursor = page["next_cursor"].as_str().map(str::to_owned);
+            if r.cursor.is_none() {
+                break;
+            }
+            assert!(b.query(&r, &Access(false), &NoAuthority).is_err());
+        }
+        assert_eq!(serde_json::json!(collected), expected["items"]);
+        let denied = b.query(&r, &Access(false), &NoAuthority).unwrap();
+        assert_eq!(denied["items"], serde_json::json!([]));
+        assert_eq!(denied["source_coverage"], "unknown");
+    }
+    for t in [&clean, &upgrade] {
+        let c = Connection::open(t.db()).unwrap();
+        assert_eq!(count(&c, "registry_snapshots"), 2);
+        assert_eq!(
+            c.query_row(
+                "SELECT payload FROM registry_snapshots WHERE id=1",
+                [],
+                |r| r.get::<_, Vec<u8>>(0)
+            )
+            .unwrap(),
+            raw
+        );
+        assert_eq!(count(&c, "migration_history"), 2);
+    }
+}
