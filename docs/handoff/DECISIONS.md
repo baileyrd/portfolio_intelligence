@@ -32,3 +32,4 @@ Source keys: **U1** = owner's roadmap-execution message, 2026-11-09 (remind-me `
 | D26 | Private repo, no license selected; no public redistribution | Private-source fixtures | — | [default] | README.md |
 | D27 | MCP surface (M7) to evaluate Rusty Mill `rusty_mcp_server` stdio after the query contract stabilizes | Reuse over rebuild | New MCP server | [default] | docs/discovery/ASSESSMENT.md |
 | D28 | Dottius may be tasked as an independent reviewer | Owner request for PR #3 | — | [stated] | U2: "task dottius to review" |
+| D29 | Claude Code threads may implement leaf cards (starting with #1025) under D5, D6, D8, D13; supersedes D25 for implementation | Codex Cloud workspace read-only, no Cargo | Fix Codex env first; leave paused | [stated] | Owner, project thread 2026-11-10: "Have a thread pick up 1025" (picked recommended option on decision card) |
