@@ -79,3 +79,12 @@ The existing model, application ports and SQLite lineage validation are reused. 
 ### PR #11 review correction
 
 Initial PR #11 head `048bed094e72f27fbe80ba2bd19f7d57dd389992` passed hosted run 42743960120 but [independent review](https://github.com/baileyrd/portfolio_intelligence/pull/11#issuecomment-6757419769) withheld acceptance for noncanonical entity missingness ordering. A red-then-green full-response shuffle regression reproduces the mismatch under identical snapshot/cursor tokens. The existing branch now canonicalizes filtered missingness; expanded shuffle coverage includes all supporting collections, four synthetic shapes/query types and paginated entity responses. Required checks pass with 75 Rust and three Python tests. This correction requires fresh exact-head CI and independent re-review; no approval, merge or Done transition is performed.
+
+
+## M1.7 / #1022 independent acceptance increment
+
+Reviewed current main `b1a011f65c2fb41de2616e7058572ea40629fdf8`, tree `7933666c7ce794dc741a847b06e9235653dfc580`, with no open Portfolio PR. Live prerequisites #1006 Done revision 16 and #1021 Done revision 17 are accepted. #1021 merged PR #11 after [exact-head approval](https://github.com/baileyrd/portfolio_intelligence/pull/11#issuecomment-6757487594) and successful run 42744569244; earlier pending language above is historical. Fresh reads also confirm #1019 Done revision 11 and #1020 Done revision 15. No completed tracking operation is retried.
+
+The [independent M1 acceptance report](discovery/M1-ACCEPTANCE.md) recommends bounded local registry/vertical-slice acceptance after rerunning the complete baseline (75 Rust/three Python tests). One added integration acceptance regression compares clean and upgraded stores through restart, successor/replay/rebuild, all four paginated query types, exact evidence and current-access loss. All required checks pass with 76 Rust/three Python tests. Existing rollback, explicit crosswalk/raw-byte retention, four-repository demo and source uncertainty scenarios were independently rerun. No production correction, original evidence change, live recapture or M2 work is introduced.
+
+#1022 remains pending independent coordinator review and exact-head hosted CI; the report does not approve its own changes or close parent M1. Trusted-local-store hardening observations, manual compatibility mapping, missing live authorization/synchronization and unmeasured scale remain explicit. Resume through this report and live PR/card state before any closure or next increment.
