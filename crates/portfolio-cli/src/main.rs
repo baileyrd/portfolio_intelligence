@@ -1,17 +1,37 @@
+use portfolio_adapters::registry::RegistrySqliteStore;
 use portfolio_adapters::{read_fixture, SqliteStore};
 use portfolio_app::{identify_overlaps, project_context, PortfolioStore};
-use portfolio_domain::Result;
+use portfolio_app::{
+    registry::{NoAuthority, RegistryAccess},
+    registry_query::Request,
+    registry_store::RegistryStore,
+};
+use portfolio_domain::{registry::SourceRef, Result};
+// Explicit operator-supplied local read policy, separate from discovery/request data.
+struct LocalReadPolicy(Vec<SourceRef>);
+impl RegistryAccess for LocalReadPolicy {
+    fn can_read(&self, source: &SourceRef) -> bool {
+        self.0.contains(source)
+    }
+}
 use serde_json::json;
 use std::path::Path;
 fn run() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.is_empty() || args == ["--help"] {
         println!(
-            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID"
+            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON"
         );
         return Ok(());
     }
     let result = match args[0].as_str() {
+        "registry-query" if args.len() == 5 => {
+            let request: Request = serde_json::from_slice(&std::fs::read(&args[3])?)?;
+            let policy = LocalReadPolicy(serde_json::from_slice(&std::fs::read(&args[4])?)?);
+            let model = RegistrySqliteStore::open_read_only(Path::new(&args[1]))?
+                .query_snapshot(&args[2])?;
+            model.query(&request, &policy, &NoAuthority)?
+        }
         "ingest" if args.len() == 3 => {
             let p = read_fixture(Path::new(&args[1]))?;
             let mut store = SqliteStore::open(Path::new(&args[2]))?;

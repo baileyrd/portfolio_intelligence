@@ -757,3 +757,20 @@ fn shared_repository_and_all_entity_kinds_project_without_name_merging() {
             .collect::<Vec<_>>()
     );
 }
+
+#[test]
+fn read_only_query_snapshot_reuses_lineage_integrity_checks() {
+    let temp = Temp::new();
+    let e = sample();
+    RegistrySqliteStore::open(&temp.db())
+        .unwrap()
+        .publish(&bytes(&e), &Access(true), &NoAuthority)
+        .unwrap();
+    let c = Connection::open(temp.db()).unwrap();
+    c.execute("UPDATE registry_snapshots SET payload=x'7b7d'", [])
+        .unwrap();
+    assert!(RegistrySqliteStore::open_read_only(&temp.db())
+        .unwrap()
+        .query_snapshot(&e.registry_id)
+        .is_err());
+}

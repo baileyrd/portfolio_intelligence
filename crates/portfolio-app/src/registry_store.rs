@@ -1,4 +1,4 @@
-//! Narrow persistence seam for the independent registry model. No query/API expansion.
+//! Narrow persistence seam for the independent registry model and filtered local queries.
 use crate::registry::{DecisionAuthority, RegistryAccess, RegistryModel};
 use portfolio_domain::Result;
 
@@ -19,6 +19,9 @@ pub trait RegistryStore {
         access: &impl RegistryAccess,
         authority: &impl DecisionAuthority,
     ) -> Result<RegistryModel>;
+    /// Read-only query snapshot. Validate integrity/lineage; raw records stay private
+    /// inside the model. Query/view access and authority are checked on every read.
+    fn query_snapshot(&self, registry_id: &str) -> Result<RegistryModel>;
     fn rebuild(
         &mut self,
         access: &impl RegistryAccess,

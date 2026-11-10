@@ -299,6 +299,21 @@ impl RegistryStore for RegistrySqliteStore {
         Ok(model)
     }
 
+    fn query_snapshot(&self, registry: &str) -> Result<RegistryModel> {
+        let tx = self.connection.unchecked_transaction()?;
+        let history = validated_history(&tx)?;
+        verify_legacy(&tx)?;
+        let e = history
+            .into_iter()
+            .rev()
+            .find(|(_, e)| e.registry_id == registry)
+            .ok_or("registry unavailable")?
+            .1;
+        let model = RegistryModel::query_snapshot(e)?;
+        tx.commit()?;
+        Ok(model)
+    }
+
     fn rebuild(
         &mut self,
         access: &impl RegistryAccess,

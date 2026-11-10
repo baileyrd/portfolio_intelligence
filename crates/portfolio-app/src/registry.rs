@@ -22,11 +22,29 @@ impl DecisionAuthority for NoAuthority {
 }
 
 /// Accepted model is immutable. Appending requires revalidation and cannot edit old records.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct RegistryModel {
     envelope: Envelope,
 }
+impl std::fmt::Debug for RegistryModel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // A query snapshot may hold sources outside the current grant. Formatting
+        // must not become a raw evidence read or expose even hidden identifiers.
+        f.debug_struct("RegistryModel").finish_non_exhaustive()
+    }
+}
 impl RegistryModel {
+    /// Restore structurally valid local evidence for read-only queries. This grants no
+    /// access or authority: every view/query must recheck both current trust ports.
+    /// Unlike publication, partial visibility is permitted; raw envelope stays private.
+    pub fn query_snapshot(envelope: Envelope) -> Result<Self> {
+        envelope.validate()?;
+        if envelope.illustrative {
+            return Err("illustrative registry is not production authority".into());
+        }
+        Ok(Self { envelope })
+    }
+
     pub fn discover(envelope: Envelope, access: &impl RegistryAccess) -> Result<Self> {
         if !envelope.decisions.is_empty()
             || envelope
