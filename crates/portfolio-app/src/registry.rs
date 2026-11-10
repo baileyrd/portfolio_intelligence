@@ -8,7 +8,8 @@ pub trait RegistryAccess {
     fn can_read(&self, source: &SourceRef) -> bool;
 }
 /// Independent trusted boundary. Verify the exact registry, principal, choice, context,
-/// approval/effective times and immutable authorization evidence. Never trust a boolean in input.
+/// approval/effective times, explicit supersession lineage and immutable authorization evidence.
+/// Never trust a boolean or replacement edge in input.
 /// No live authority verifier is shipped by this slice; absent verification fails closed.
 pub trait DecisionAuthority {
     fn verify(&self, registry_id: &str, decision: &Decision, evidence: &[&Evidence]) -> bool;
@@ -193,6 +194,11 @@ impl RegistryModel {
             .filter(|c| claim_ids.contains(c.id.as_str()))
             .collect();
         let decision_visible = |id: &str| decision_ids.contains(id);
+        let visible_decisions: Vec<_> = env
+            .decisions
+            .iter()
+            .filter(|d| decision_visible(&d.id))
+            .collect();
         let mut claims = visible_claims
             .iter()
             .map(|c| {
@@ -203,7 +209,7 @@ impl RegistryModel {
                 })
             })
             .collect::<Result<Vec<_>>>()?;
-        mark_supersession(&mut claims);
+        mark_supersession(&mut claims, &visible_decisions);
         for i in 0..claims.len() {
             if let Some(id) = &claims[i].claim.decision_id {
                 let d = env
@@ -233,7 +239,7 @@ impl RegistryModel {
                 }
             }
         }
-        mark_supersession(&mut claims);
+        mark_supersession(&mut claims, &visible_decisions);
         let mut conflicts = Vec::new();
         for c in env
             .conflicts
@@ -304,7 +310,8 @@ impl RegistryModel {
                 replacement =
                     if state == ConflictState::Outside || resolution == Applicability::Outside {
                         Applicability::Outside
-                    } else if resolution == Applicability::Certain
+                    } else if state == ConflictState::Unresolved
+                        && resolution == Applicability::Certain
                         && canonical.contains(&Applicability::Certain)
                     {
                         Applicability::Certain
@@ -315,7 +322,7 @@ impl RegistryModel {
                     state = if replacement == Applicability::Certain {
                         ConflictState::Resolved
                     } else if replacement == Applicability::Outside {
-                        ConflictState::Unresolved
+                        state
                     } else {
                         ConflictState::Uncertain
                     };
@@ -437,7 +444,9 @@ impl<'a> RegistryView<'a> {
     }
 }
 
-fn mark_supersession(claims: &mut [ClaimView<'_>]) {
+fn mark_supersession(claims: &mut [ClaimView<'_>], decisions: &[&Decision]) {
+    // Canonical replacement follows independently verified decision lineage, never an
+    // untrusted claim edge. Other claim families retain their explicit claim lineage.
     // Plans are separate. Uncertain replacements retain both alternatives.
     for i in 0..claims.len() {
         claims[i].selection = Selection::Candidate;
@@ -447,12 +456,17 @@ fn mark_supersession(claims: &mut [ClaimView<'_>]) {
             continue;
         }
         for j in 0..claims.len() {
-            if claims[j]
-                .claim
-                .supersedes
-                .iter()
-                .any(|id| id == &claims[i].claim.id)
-            {
+            let replaces = if claims[i].claim.predicate == Predicate::CanonicalImplementation {
+                match (&claims[i].claim.decision_id, &claims[j].claim.decision_id) {
+                    (Some(previous), Some(successor)) => decisions
+                        .iter()
+                        .any(|d| &d.id == successor && d.supersedes.contains(previous)),
+                    _ => false,
+                }
+            } else {
+                claims[j].claim.supersedes.contains(&claims[i].claim.id)
+            };
+            if replaces {
                 match claims[j].applicability {
                     Applicability::Certain => {
                         claims[i].selection = Selection::Superseded;

@@ -569,6 +569,9 @@ impl Envelope {
                     if previous.context != d.context {
                         return Err("canonical supersession across contexts".into());
                     }
+                    if !d.supersedes.contains(&previous.id) {
+                        return Err("canonical claim supersession lacks decision lineage".into());
+                    }
                 }
             } else if c.basis == Basis::OwnerApproved {
                 return Err("unsupported canonical classification/retirement decision".into());

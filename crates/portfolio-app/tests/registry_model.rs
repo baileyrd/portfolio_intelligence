@@ -398,3 +398,151 @@ fn superseded_or_inapplicable_support_cannot_establish_canonical_choice() {
     );
     assert_ne!(v.conflicts[1].state, ConflictState::Resolved);
 }
+
+fn decision_interval(e: &mut Envelope, id: &str, from: Option<&str>, until: Option<&str>) {
+    let d = e.decisions.iter_mut().find(|d| d.id == id).unwrap();
+    d.effective_from = from.map(str::to_string);
+    d.effective_until = until.map(str::to_string);
+    for c in e
+        .claims
+        .iter_mut()
+        .filter(|c| c.decision_id.as_deref() == Some(id))
+    {
+        c.valid_from = d.effective_from.clone();
+        c.valid_until = d.effective_until.clone();
+    }
+}
+fn selected(view: &RegistryView<'_>, id: &str) -> Selection {
+    view.claims
+        .iter()
+        .find(|c| c.claim.id == id)
+        .unwrap()
+        .selection
+}
+
+#[test]
+fn review_claim_only_canonical_supersession_cannot_borrow_approval() {
+    let mut e = timed_decisions();
+    // The trusted allowlist is unchanged: it approves two alternatives, not replacement.
+    let authority = TestAuthority::fixture(&e);
+    e.claims
+        .iter_mut()
+        .find(|c| c.id == "d-late-contender")
+        .unwrap()
+        .supersedes = vec!["d-canonical-1".into()];
+    assert!(
+        e.validate().is_err(),
+        "claim-only supersession must fail structural binding"
+    );
+    assert!(RegistryModel::record_authorized(e, &all(), &authority).is_err());
+}
+
+#[test]
+fn review_verified_decision_lineage_controls_replacement_without_claim_edges() {
+    for (from, until, effective, expected) in [
+        (Some(T1), Some(T3), T2, Selection::Superseded),
+        (Some(T2), Some(T3), T1, Selection::Candidate),
+        (Some(T2), Some(T3), T2, Selection::Superseded),
+        (None, Some(T3), T2, Selection::PossiblySuperseded),
+        (Some(T1), None, T2, Selection::PossiblySuperseded),
+        (None, None, T2, Selection::PossiblySuperseded),
+    ] {
+        let mut e = timed_decisions();
+        decision_interval(&mut e, "decision-late-resolution", from, until);
+        e.claims
+            .iter_mut()
+            .find(|c| c.id == "d-late-resolution")
+            .unwrap()
+            .supersedes
+            .clear();
+        let authority = TestAuthority::fixture(&e);
+        let model = RegistryModel::record_authorized(e, &all(), &authority).unwrap();
+        let before = model.view(T5, effective, &all(), &authority).unwrap();
+        assert_eq!(selected(&before, "d-late-contender"), Selection::Candidate);
+        let after = model.view(T6, effective, &all(), &authority).unwrap();
+        assert_eq!(
+            selected(&after, "d-late-contender"),
+            expected,
+            "{from:?}..{until:?} at {effective}"
+        );
+        let mut revoked = all();
+        revoked.revoked = Some("ev-late-resolution".into());
+        let hidden = model.view(T6, effective, &revoked, &authority).unwrap();
+        assert_eq!(selected(&hidden, "d-late-contender"), Selection::Candidate);
+        assert!(!hidden
+            .claims
+            .iter()
+            .any(|c| c.claim.id == "d-late-resolution"));
+        let mut revoked_authority = TestAuthority {
+            registry: authority.registry.clone(),
+            decisions: authority.decisions.clone(),
+            evidence: authority.evidence.clone(),
+        };
+        revoked_authority
+            .decisions
+            .retain(|d| d.id != "decision-late-resolution");
+        let hidden = model
+            .view(T6, effective, &all(), &revoked_authority)
+            .unwrap();
+        assert_eq!(selected(&hidden, "d-late-contender"), Selection::Candidate);
+        let mut revoked = all();
+        revoked.revoked = Some("ev-late-approval".into());
+        let hidden = model.view(T6, effective, &revoked, &authority).unwrap();
+        assert!(!hidden
+            .claims
+            .iter()
+            .any(|c| c.claim.id == "d-late-contender" || c.claim.id == "d-late-resolution"));
+        assert_eq!(selected(&hidden, "d-canonical-1"), Selection::Candidate);
+    }
+}
+
+#[test]
+fn review_known_resolution_preserves_unknown_conflict_overlap() {
+    for (from, until) in [(None, Some(T3)), (Some(T1), None), (None, None)] {
+        let mut e = timed_decisions();
+        decision_interval(&mut e, "decision-late-contender", from, until);
+        let authority = TestAuthority::fixture(&e);
+        let model = RegistryModel::record_authorized(e, &all(), &authority).unwrap();
+        let before = model.view(T5, T2, &all(), &authority).unwrap();
+        assert_eq!(before.conflicts[0].state, ConflictState::Uncertain);
+        let after = model.view(T6, T2, &all(), &authority).unwrap();
+        assert_eq!(after.conflicts[1].state, ConflictState::Uncertain);
+        assert_eq!(after.conflicts[0].selection, Selection::PossiblySuperseded);
+        let mut revoked = all();
+        revoked.revoked = Some("ev-late-resolution".into());
+        let hidden = model.view(T6, T2, &revoked, &authority).unwrap();
+        assert_eq!(hidden.conflicts.len(), 1);
+        assert_eq!(hidden.conflicts[0].state, ConflictState::Uncertain);
+        assert_eq!(hidden.conflicts[0].selection, Selection::Candidate);
+        revoked.revoked = Some("ev-late-approval".into());
+        assert!(model
+            .view(T6, T2, &revoked, &authority)
+            .unwrap()
+            .conflicts
+            .is_empty());
+        assert!(model
+            .view(T6, T4, &all(), &authority)
+            .unwrap()
+            .conflicts
+            .iter()
+            .all(|c| c.state == ConflictState::Outside));
+    }
+}
+
+#[test]
+fn review_outside_or_unknown_resolution_does_not_erase_overlap_uncertainty() {
+    for (from, until, effective, expected_selection) in [
+        (Some(T2), Some(T3), T1, Selection::Candidate),
+        (None, Some(T3), T2, Selection::PossiblySuperseded),
+        (Some(T1), None, T2, Selection::PossiblySuperseded),
+    ] {
+        let mut e = timed_decisions();
+        decision_interval(&mut e, "decision-late-contender", Some(T1), None);
+        decision_interval(&mut e, "decision-late-resolution", from, until);
+        let authority = TestAuthority::fixture(&e);
+        let model = RegistryModel::record_authorized(e, &all(), &authority).unwrap();
+        let view = model.view(T6, effective, &all(), &authority).unwrap();
+        assert_eq!(view.conflicts[1].state, ConflictState::Uncertain);
+        assert_eq!(view.conflicts[0].selection, expected_selection);
+    }
+}
