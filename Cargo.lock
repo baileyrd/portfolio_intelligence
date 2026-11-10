@@ -265,6 +265,7 @@ dependencies = [
  "portfolio-domain",
  "roxmltree",
  "rusqlite",
+ "serde",
  "serde_json",
  "sha2",
  "zip",

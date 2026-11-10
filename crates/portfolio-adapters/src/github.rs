@@ -10,6 +10,8 @@ use std::{
     num::NonZeroU16,
 };
 
+mod incremental;
+
 const ORIGIN: &str = "https://api.github.com";
 const MAX_BODY: usize = 1_048_576;
 const MAX_PAGES: u32 = 100;
@@ -59,8 +61,12 @@ impl fmt::Debug for GitHubCredential {
 #[derive(Debug)]
 pub struct MetadataRequest {
     url: String,
+    if_none_match: Option<String>,
 }
 impl MetadataRequest {
+    pub fn if_none_match(&self) -> Option<&str> {
+        self.if_none_match.as_deref()
+    }
     pub fn url(&self) -> &str {
         &self.url
     }
@@ -79,6 +85,7 @@ impl MetadataRequest {
 /// before allocating, uses GET + TLS to the exact URL, disables all redirects,
 /// and never logs credentials or response/error bodies. No transport is supplied.
 pub struct MetadataResponse {
+    pub etag: Option<String>,
     pub status: u16,
     pub body: Vec<u8>,
     /// Combined Link header value; multiple next links are rejected.
@@ -189,6 +196,7 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock> GitHubAdapter<T, A, C>
             .get(
                 &MetadataRequest {
                     url: format!("{ORIGIN}{path}"),
+                    if_none_match: None,
                 },
                 &self.credential,
             )
