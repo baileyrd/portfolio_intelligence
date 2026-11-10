@@ -1,6 +1,10 @@
 //! Scoped REST metadata policy over an injected, trusted, single-request transport.
 //! No socket implementation, credential loading, persistence or source writes.
-use portfolio_app::{github::*, SourceReadPort};
+use portfolio_app::{
+    github::*,
+    sync::{FetchError, Interruption},
+    SourceReadPort,
+};
 use portfolio_domain::source::*;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -8,9 +12,12 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
     num::NonZeroU16,
+    time::Duration,
 };
 
 mod incremental;
+mod retry;
+pub use retry::{GitHubPacer, RateHeaders, RetryPolicy};
 
 const ORIGIN: &str = "https://api.github.com";
 const MAX_BODY: usize = 1_048_576;
@@ -83,22 +90,32 @@ impl MetadataRequest {
 
 /// Already-decoded HTTP response. The trusted transport enforces the body bound
 /// before allocating, uses GET + TLS to the exact URL, disables all redirects,
-/// and never logs credentials or response/error bodies. No transport is supplied.
+/// bounds each request's time, and never logs credentials, headers or
+/// response/error bodies. No transport is supplied.
 pub struct MetadataResponse {
     pub etag: Option<String>,
     pub status: u16,
     pub body: Vec<u8>,
     /// Combined Link header value; multiple next links are rejected.
     pub link: Option<String>,
+    pub rate: RateHeaders,
 }
-#[derive(Clone, Copy, Debug)]
-pub struct TransportUnavailable;
+/// A request that produced no HTTP response.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TransportError {
+    /// Timeout or dropped connection; the idempotent GET may be retried.
+    Transient,
+    /// Not worth retrying (TLS, oversized body, local failure).
+    Failed,
+    /// The caller's cancellation interrupted the request.
+    Cancelled,
+}
 pub trait GitHubTransport {
     fn get(
         &self,
         request: &MetadataRequest,
         credential: &GitHubCredential,
-    ) -> Result<MetadataResponse, TransportUnavailable>;
+    ) -> Result<MetadataResponse, TransportError>;
 }
 
 /// Trusted clock returning a credential-free RFC 3339 retrieval timestamp.
@@ -106,12 +123,14 @@ pub trait GitHubClock {
     fn now(&self) -> String;
 }
 
-pub struct GitHubAdapter<T, A, C> {
+pub struct GitHubAdapter<T, A, C, P> {
     policy: GitHubPolicy,
     credential: GitHubCredential,
     transport: T,
     access: A,
     clock: C,
+    retry: RetryPolicy,
+    pacer: P,
 }
 
 fn plain(s: &str) -> bool {
@@ -126,13 +145,19 @@ fn sha(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock> GitHubAdapter<T, A, C> {
+impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock, P: GitHubPacer>
+    GitHubAdapter<T, A, C, P>
+{
+    /// `retry` and `pacer` are not part of the sync binding: changing them
+    /// never invalidates cached evidence or checkpoints.
     pub fn new(
         policy: GitHubPolicy,
         credential: GitHubCredential,
         transport: T,
         access: A,
         clock: C,
+        retry: RetryPolicy,
+        pacer: P,
     ) -> Result<Self, SourceReadError> {
         if policy.scope.source != SourceKind::GitHub
             || policy.scope.id.is_empty()
@@ -175,6 +200,8 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock> GitHubAdapter<T, A, C>
             transport,
             access,
             clock,
+            retry,
+            pacer,
         })
     }
     fn revision(&self) -> Result<String, SourceReadError> {
@@ -189,19 +216,66 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock> GitHubAdapter<T, A, C>
         }
         Ok(())
     }
+    /// One logical GET with bounded retries. Access and cancellation are
+    /// rechecked before every attempt; the grant again after each response.
+    /// Final statuses (including 401, 403 without rate-limit evidence, 404)
+    /// are returned for the caller to classify.
+    fn send(
+        &self,
+        request: &MetadataRequest,
+        revision: &str,
+    ) -> Result<MetadataResponse, FetchError> {
+        let interrupted = FetchError::Interrupted;
+        let mut waited = Duration::ZERO;
+        for attempt in 1..=self.retry.max_attempts() {
+            if self.pacer.cancelled() {
+                return Err(interrupted(Interruption::Cancelled));
+            }
+            self.check_revision(revision)?;
+            let outcome = self.transport.get(request, &self.credential);
+            self.check_revision(revision)?;
+            let (delay, reason) = match outcome {
+                Err(TransportError::Cancelled) => return Err(interrupted(Interruption::Cancelled)),
+                Err(TransportError::Failed) => return Err(interrupted(Interruption::Unavailable)),
+                Err(TransportError::Transient) => {
+                    (self.retry.backoff(attempt), Interruption::Unavailable)
+                }
+                Ok(response) => {
+                    let now = self.pacer.epoch_seconds();
+                    match retry::classify(
+                        response.status,
+                        &response.rate,
+                        now,
+                        &self.retry,
+                        attempt,
+                    )
+                    .map_err(interrupted)?
+                    {
+                        retry::Next::Done => return Ok(response),
+                        retry::Next::Retry { delay, reason } => (delay, reason),
+                    }
+                }
+            };
+            if !retry::may_wait(&self.retry, attempt, waited, delay) {
+                return Err(interrupted(reason));
+            }
+            if !self.pacer.wait(delay) {
+                return Err(interrupted(Interruption::Cancelled));
+            }
+            waited += delay;
+        }
+        Err(interrupted(Interruption::Unavailable))
+    }
     fn get(&self, path: &str, revision: &str) -> Result<MetadataResponse, SourceReadError> {
-        self.check_revision(revision)?;
-        let response = self
-            .transport
-            .get(
-                &MetadataRequest {
-                    url: format!("{ORIGIN}{path}"),
-                    if_none_match: None,
-                },
-                &self.credential,
-            )
-            .map_err(|_| SourceReadError::Unavailable)?;
-        self.check_revision(revision)?;
+        let request = MetadataRequest {
+            url: format!("{ORIGIN}{path}"),
+            if_none_match: None,
+        };
+        // Discovery has no partial result: any interruption is unavailability.
+        let response = self.send(&request, revision).map_err(|e| match e {
+            FetchError::Fatal(error) => error,
+            FetchError::Interrupted(_) => SourceReadError::Unavailable,
+        })?;
         if response.body.len() > MAX_BODY
             || response
                 .body
@@ -399,15 +473,15 @@ fn has_next(link: Option<&str>, base: &str, page: u32) -> Result<bool, SourceRea
     }
     Ok(next)
 }
-impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock> GitHubMetadataPort
-    for GitHubAdapter<T, A, C>
+impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock, P: GitHubPacer> GitHubMetadataPort
+    for GitHubAdapter<T, A, C, P>
 {
     fn discover(&self) -> Result<GitHubDiscovery, SourceReadError> {
         self.collect(&self.revision()?)
     }
 }
-impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock> SourceReadPort
-    for GitHubAdapter<T, A, C>
+impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock, P: GitHubPacer> SourceReadPort
+    for GitHubAdapter<T, A, C, P>
 {
     fn capabilities(&self, scope: &SourceScope) -> Result<SourceCapabilities, SourceReadError> {
         if scope != &self.policy.scope {

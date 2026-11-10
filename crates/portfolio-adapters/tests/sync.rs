@@ -20,6 +20,22 @@ impl GitHubAccess for Access {
         (self.0.get() > 0).then(|| self.0.get().to_string())
     }
 }
+struct NoWait;
+impl GitHubPacer for NoWait {
+    fn epoch_seconds(&self) -> u64 {
+        0
+    }
+    fn cancelled(&self) -> bool {
+        false
+    }
+    fn wait(&self, _: std::time::Duration) -> bool {
+        panic!("single-attempt fixtures never wait")
+    }
+}
+fn once() -> RetryPolicy {
+    let zero = std::time::Duration::ZERO;
+    RetryPolicy::new(1, zero, zero, zero).unwrap()
+}
 struct Clock;
 impl GitHubClock for Clock {
     fn now(&self) -> String {
@@ -42,7 +58,7 @@ impl GitHubTransport for Transport {
         &self,
         r: &MetadataRequest,
         c: &GitHubCredential,
-    ) -> Result<MetadataResponse, TransportUnavailable> {
+    ) -> Result<MetadataResponse, TransportError> {
         let s = self
             .steps
             .borrow_mut()
@@ -62,7 +78,7 @@ impl GitHubTransport for Transport {
         if s.revoke {
             self.access.0.set(0);
         }
-        s.response.ok_or(TransportUnavailable)
+        s.response.ok_or(TransportError::Failed)
     }
 }
 fn row(id: u64, name: &str) -> Value {
@@ -83,6 +99,7 @@ fn response(page: u32, rows: Vec<Value>, next: bool, etag: Option<&str>) -> Step
                     page + 1
                 )
             }),
+            rate: RateHeaders::default(),
         }),
     }
 }
@@ -104,10 +121,23 @@ fn not_modified(page: u32, tag: &'static str) -> Step {
             body: vec![],
             link: None,
             etag: None,
+            rate: RateHeaders::default(),
         }),
     }
 }
-type Adapter = GitHubAdapter<Transport, Access, Clock>;
+/// The single configured endpoint stopped: reported stale, never complete.
+fn assert_stale(result: SyncResult<SyncProgress>, reason: Interruption) {
+    let progress = result.unwrap();
+    assert!(!progress.is_complete());
+    assert_eq!(
+        progress.endpoints,
+        vec![EndpointReport {
+            endpoint: ENDPOINT.into(),
+            status: EndpointStatus::Stale(reason),
+        }]
+    );
+}
+type Adapter = GitHubAdapter<Transport, Access, Clock, NoWait>;
 fn adapter(steps: Vec<Step>) -> (Adapter, Transport) {
     let access = Access(Rc::new(Cell::new(1)));
     let t = Transport {
@@ -121,6 +151,8 @@ fn adapter(steps: Vec<Step>) -> (Adapter, Transport) {
             t.clone(),
             access,
             Clock,
+            once(),
+            NoWait,
         )
         .unwrap(),
         t,
@@ -174,10 +206,7 @@ fn interruption_restart_overlap_and_replay_preserve_all_inputs() {
         fail(2),
     ]);
     let binding = a.binding().unwrap();
-    assert_eq!(
-        synchronize(&a, &mut db.open()).unwrap_err(),
-        SourceReadError::Unavailable
-    );
+    assert_stale(synchronize(&a, &mut db.open()), Interruption::Unavailable);
     assert_eq!(
         db.open().checkpoint(&binding, ENDPOINT).unwrap().next_page,
         2
@@ -241,7 +270,7 @@ fn failing_checkpoint_write_rolls_back_all_data_and_cache() {
         fail(2),
     ]);
     let mut s = db.open();
-    assert!(synchronize(&a, &mut s).is_err());
+    assert_stale(synchronize(&a, &mut s), Interruption::Unavailable);
     db.sql().execute_batch("CREATE TRIGGER fail_checkpoint BEFORE UPDATE ON checkpoints BEGIN SELECT RAISE(ABORT,'synthetic failure'); END;").unwrap();
     t.steps
         .borrow_mut()
@@ -339,6 +368,8 @@ fn policy_or_scope_change_starts_without_conditional_state() {
         t,
         access,
         Clock,
+        once(),
+        NoWait,
     )
     .unwrap();
     assert_ne!(a.binding().unwrap(), b.binding().unwrap());
@@ -437,12 +468,15 @@ fn unavailable_response_preserves_prior_data_and_checkpoint() {
                 body: vec![],
                 link: None,
                 etag: None,
+                rate: RateHeaders::default(),
             }),
         });
-        assert_eq!(
-            synchronize(&a, &mut s).unwrap_err(),
-            SourceReadError::Unavailable
-        );
+        let reason = match status {
+            429 => Interruption::RateLimited,
+            500 => Interruption::Unavailable,
+            _ => Interruption::Inaccessible,
+        };
+        assert_stale(synchronize(&a, &mut s), reason);
         assert_eq!(
             s.checkpoint(&a.binding().unwrap(), ENDPOINT).unwrap(),
             before
@@ -650,7 +684,7 @@ fn damaged_checkpoint_fails_before_request_or_data_loss() {
     let db = Db::new();
     let (a, _) = adapter(vec![response(1, vec![row(1, "one")], true, None), fail(2)]);
     let mut s = db.open();
-    assert!(synchronize(&a, &mut s).is_err());
+    assert_stale(synchronize(&a, &mut s), Interruption::Unavailable);
     db.sql()
         .execute("UPDATE checkpoints SET payload='{}'", [])
         .unwrap();
@@ -669,7 +703,7 @@ fn explicit_route_is_conditional_and_expected_identity_bound() {
             &self,
             r: &MetadataRequest,
             _: &GitHubCredential,
-        ) -> Result<MetadataResponse, TransportUnavailable> {
+        ) -> Result<MetadataResponse, TransportError> {
             assert_eq!(r.url(), "https://api.github.com/repos/acme/one");
             assert_eq!(
                 r.if_none_match(),
@@ -701,12 +735,14 @@ fn explicit_route_is_conditional_and_expected_identity_bound() {
                 body: serde_json::to_vec(&row(1, "one")).unwrap(),
                 link: None,
                 etag: Some("\"explicit\"".into()),
+                rate: RateHeaders::default(),
             },
             MetadataResponse {
                 status: 200,
                 body: serde_json::to_vec(&row(2, "reused-name")).unwrap(),
                 link: None,
                 etag: None,
+                rate: RateHeaders::default(),
             },
         ]
         .into(),
@@ -717,6 +753,8 @@ fn explicit_route_is_conditional_and_expected_identity_bound() {
         t,
         Access(Rc::new(Cell::new(1))),
         Clock,
+        once(),
+        NoWait,
     )
     .unwrap();
     let db = Db::new();

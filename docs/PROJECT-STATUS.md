@@ -97,6 +97,12 @@ Implemented the [bounded metadata port/adapter](../contracts/v1/GITHUB-METADATA.
 
 The transport, grant provider and clock are injected trusted boundaries; only a synthetic transport is exercised. No live source enumeration, credential loading/change, raw-response persistence, registry ingestion, ETag/checkpoint/retry synchronization, bulk clone, source execution or project classification is introduced. This is implementer evidence pending independent exact-head review and successful hosted CI, with #1023 still Planning; no self-approval, merge, Done transition or M2 closure.
 
+## M2.3 / #1025 API limits and access changes
+
+Base: main `d8899b1eb04b218d9c178348d7d6fce164f76a75` (PR #14, #1024 Done). Implemented by a Claude Code thread under owner decision D29 after the Codex workspace proved read-only; the abandoned Codex task produced no code. Branch `claude/project-thread-ms8b59`.
+
+[Bounded retry, cancellation and per-endpoint outcomes](../contracts/v1/GITHUB-SYNC.md#api-limits-and-access-changes): the adapter retries 5xx, timeouts and rate limits (Retry-After, then reset, then one minute) within a validated `RetryPolicy`, rechecking cancellation and the grant before each attempt. `synchronize` now reports each endpoint as complete, stale with a reason, or skipped, instead of failing the whole run for one inaccessible repository. Credential rejection, grant change, invalid pages and store faults still abort. Checkpoints, evidence, the `github-sync-v3` binding, source-read major 1 and the database schema are unchanged; no dependency is added. No live transport, scheduler or registry ingestion is added. See [validation](VALIDATION.md#m23--mill-board-1025-api-limits-and-access-changes). Pending independent review and exact-head CI.
+
 ## M2.2 / #1024 incremental sync and conditional refresh
 
 Base: verified live main `775cc044c8fb09480030127faf1e428c17327f6f`, tree `a59ad6b88c89814b1145978597adc81bf7bd6d66`; no open Portfolio PR at dispatch. Fresh prerequisite cards: #1023 Done revision 16 after independently reviewed PR #13 and exact-head CI 42750566673; #1020 Done revision 15 with accepted PR #10. Earlier pending language records implementation-time checkpoints. Separate checkout `portfolio-card1024`, branch `codex/card-1024-incremental-sync`. Shell fetch had no GitHub credentials; the exact signed main object was restored from connected GitHub API payload/signature and verified by SHA against the locally available identical tree.

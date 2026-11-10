@@ -34,6 +34,22 @@ impl GitHubAccess for Access {
         (self.0.get() > 0).then(|| self.0.get().to_string())
     }
 }
+struct NoWait;
+impl GitHubPacer for NoWait {
+    fn epoch_seconds(&self) -> u64 {
+        0
+    }
+    fn cancelled(&self) -> bool {
+        false
+    }
+    fn wait(&self, _: std::time::Duration) -> bool {
+        panic!("single-attempt fixtures never wait")
+    }
+}
+fn once() -> RetryPolicy {
+    let zero = std::time::Duration::ZERO;
+    RetryPolicy::new(1, zero, zero, zero).unwrap()
+}
 struct Clock;
 impl GitHubClock for Clock {
     fn now(&self) -> String {
@@ -58,7 +74,7 @@ impl GitHubTransport for Fake {
         &self,
         request: &MetadataRequest,
         credential: &GitHubCredential,
-    ) -> Result<MetadataResponse, TransportUnavailable> {
+    ) -> Result<MetadataResponse, TransportError> {
         assert_eq!(credential.bearer(), TOKEN);
         assert!(!format!("{credential:?} {request:?}").contains(TOKEN));
         assert!(!request.follow_redirects());
@@ -75,6 +91,7 @@ impl GitHubTransport for Fake {
             status: step.status,
             body: step.body,
             link: step.link,
+            rate: RateHeaders::default(),
         })
     }
 }
@@ -93,7 +110,10 @@ fn page(owner: &str, n: u32, rows: Vec<Value>, next: Option<&str>) -> Step {
 fn next(owner: &str, n: u32) -> String {
     format!("<{ORIGIN}/orgs/{owner}/repos?per_page=100&page={n}>; rel=\"next\"")
 }
-fn setup(p: GitHubPolicy, steps: Vec<Step>) -> (GitHubAdapter<Fake, Access, Clock>, Fake, Access) {
+fn setup(
+    p: GitHubPolicy,
+    steps: Vec<Step>,
+) -> (GitHubAdapter<Fake, Access, Clock, NoWait>, Fake, Access) {
     let access = Access(Rc::new(Cell::new(1)));
     let fake = Fake {
         steps: Rc::new(RefCell::new(steps)),
@@ -107,6 +127,8 @@ fn setup(p: GitHubPolicy, steps: Vec<Step>) -> (GitHubAdapter<Fake, Access, Cloc
         fake.clone(),
         access.clone(),
         Clock,
+        once(),
+        NoWait,
     )
     .unwrap();
     (adapter, fake, access)
@@ -261,8 +283,8 @@ fn redirects_rate_limits_and_transport_failures_are_not_empty_success() {
             &self,
             _: &MetadataRequest,
             _: &GitHubCredential,
-        ) -> Result<MetadataResponse, TransportUnavailable> {
-            Err(TransportUnavailable)
+        ) -> Result<MetadataResponse, TransportError> {
+            Err(TransportError::Failed)
         }
     }
     let adapter = GitHubAdapter::new(
@@ -271,6 +293,8 @@ fn redirects_rate_limits_and_transport_failures_are_not_empty_success() {
         Down,
         Access(Rc::new(Cell::new(1))),
         Clock,
+        once(),
+        NoWait,
     )
     .unwrap();
     assert_eq!(adapter.discover(), Err(SourceReadError::Unavailable));
@@ -395,7 +419,9 @@ fn invalid_operator_policy_rejects_paths_and_discovered_scope() {
             GitHubCredential::new(TOKEN.into()).unwrap(),
             fake,
             access,
-            Clock
+            Clock,
+            once(),
+            NoWait,
         )
         .is_err());
     }
