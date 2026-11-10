@@ -11,7 +11,7 @@ Questions the sources settle, each citing its source. `portfolio-intelligence-ex
 
 ## Architecture
 - **Q:** May the domain crate use rusqlite, HTTP or other I/O types? **A:** No; domain is deterministic types and rules (serde is allowed: crates/portfolio-domain/Cargo.toml). D7; AGENTS.md "Dependency direction".
-- **Q:** May discovery write a canonical classification or retire something? **A:** No. D9, D19; contracts/v2/README.md (decision authority denies by default).
+- **Q:** May discovery write a canonical classification or retire something? **A:** No. D9, D19; contracts/v2/README.md (`NoAuthority` denies every decision); D19.
 - **Q:** Is a repo with no recent pushes abandoned, or a shared label a duplicate? **A:** No: inactivity isn't abandonment and similarity isn't verified duplication. D10.
 - **Q:** A source returns 403/404 for a private repo. **A:** Unavailable metadata, never a deletion; grants are re-checked on every read. contracts/v1/GITHUB-METADATA.md (403/404); D20.
 - **Q:** Do I need a new dependency? **A:** Check Rusty Mill capabilities first, then justify the crate. D12, D14.

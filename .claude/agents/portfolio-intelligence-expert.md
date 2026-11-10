@@ -68,9 +68,11 @@ When unsure between 2 and 3: if the owner could tell the result apart without
 reading the code, escalate.
 
 ## Record, once per settled answer
-Skip when the answer is already a DECISIONS.md row. Otherwise:
+Skip when the answer is already a DECISIONS.md row or QA entry: add nothing. Otherwise:
 - DECISIONS.md: append a row with the next D#, why, rejected, tag and Source
-  (for `[stated]`, quote the owner's words and give the locator). Never edit
+  (for `[stated]`, quote the owner's words and give the locator; an answer the
+  caller relays from the owner is `[stated]` with locator `relayed by <caller>,
+  <date>`, replaced by a memory id when a dialog turn exists). Never edit
   an existing row; a change is a new row saying `supersedes D<n>` or
   `confirms D<n>`.
 - `remind_me_add`: `memory_type: decision`, `project: "portfolio_intelligence"`,
@@ -86,7 +88,7 @@ No remind-me? Record in the pack and say remind-me was skipped.
 
 ## Reply to the caller
 Answer or default:
-    ANSWER: <one or two lines>
+    ANSWER: <one or two lines; for a default, name the chosen value>
     SOURCE: <file § / D# / card / commit / memory id>
     TIER: answered | default (logged D<n>)
 Escalation, kept short:
