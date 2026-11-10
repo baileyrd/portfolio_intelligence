@@ -158,7 +158,7 @@ impl RegistryModel {
                         })
                         .collect();
                     rows.push((e.id.clone(), json!({"entity":e,"support":supporting(&v,&claims,&stale)?,
-                        "missing":v.missing.iter().filter(|m|m.subject.as_ref()==Some(&e.id)).collect::<Vec<_>>()})));
+                        "missing":sorted(v.missing.iter().filter(|m|m.subject.as_ref()==Some(&e.id)).map(|m|json!(m)).collect())})));
                 }
             }
             Query::Relationships { subject, predicate } => {

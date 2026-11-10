@@ -332,3 +332,64 @@ fn exact_decision_authority_is_rechecked_for_cached_queries_and_cursors() {
     assert!(r.cursor.is_some());
     assert!(model.query(&r, &Access(true), &NoAuthority).is_err());
 }
+
+#[test]
+fn shuffled_supporting_collections_preserve_complete_responses_and_cursor_pages() {
+    struct ExactAuthority(Envelope);
+    impl DecisionAuthority for ExactAuthority {
+        fn verify(&self, registry: &str, decision: &Decision, evidence: &[&Evidence]) -> bool {
+            registry == self.0.registry_id
+                && self.0.decisions.contains(decision)
+                && evidence.len() == decision.authorization_evidence_ids.len()
+                && evidence.iter().all(|e| self.0.evidence.contains(e))
+        }
+    }
+    for (name, root) in [
+        ("research", "prj-r"),
+        ("shared", "prj-a"),
+        ("conflict", "prj-c"),
+        ("decision", "cap-d"),
+    ] {
+        let mut original = input(name);
+        for d in &mut original.decisions {
+            d.illustrative = false;
+        }
+        let authority = ExactAuthority(original.clone());
+        let mut shuffled = original.clone();
+        shuffled.entities.reverse();
+        shuffled.evidence.reverse();
+        shuffled.claims.reverse();
+        shuffled.decisions.reverse();
+        shuffled.conflicts.reverse();
+        shuffled.missing.reverse();
+        let a = RegistryModel::query_snapshot(original).unwrap();
+        let b = RegistryModel::query_snapshot(shuffled).unwrap();
+        let mut requests = vec![
+            entities(),
+            graph(root),
+            request(Query::Relationships {
+                subject: None,
+                predicate: None,
+            }),
+            request(Query::ExternalLinks {
+                subject: root.into(),
+            }),
+        ];
+        let mut paginated = entities();
+        paginated.limit = 1;
+        requests.push(paginated);
+        for mut r in requests {
+            loop {
+                let expected = a.query(&r, &Access(true), &authority).unwrap();
+                let actual = b.query(&r, &Access(true), &authority).unwrap();
+                assert_eq!(expected["snapshot"], actual["snapshot"], "{name}");
+                assert_eq!(expected["next_cursor"], actual["next_cursor"], "{name}");
+                assert_eq!(expected, actual, "{name}: complete response");
+                r.cursor = expected["next_cursor"].as_str().map(str::to_owned);
+                if r.cursor.is_none() {
+                    break;
+                }
+            }
+        }
+    }
+}
