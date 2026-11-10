@@ -1,0 +1,136 @@
+{
+  "contract": "portfolio-registry-model-v2",
+  "illustrative": true,
+  "registry_id": "synthetic-examples-only",
+  "entities": [
+    {
+      "id": "ini-r",
+      "kind": "initiative",
+      "label": "Illustrative materials research"
+    },
+    {
+      "id": "prj-r",
+      "kind": "project",
+      "label": "Repositoryless research"
+    },
+    {
+      "id": "obj-r",
+      "kind": "objective",
+      "label": "Understand feasibility"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "ev-r",
+      "source": {
+        "source": "conversation_export",
+        "scope_id": "synthetic-private-fixture",
+        "record_id": "ev-r",
+        "revision": "synthetic-revision-1",
+        "locator": "example://identity-evidence/ev-r"
+      },
+      "retrieved_at": "2026-11-01T12:00:00Z",
+      "recorded_at": "2026-11-01T12:00:00Z",
+      "source_time": "2026-11-01T12:00:00Z",
+      "raw_content": "Synthetic research note: repositoryless research belongs to the materials initiative and pursues understanding feasibility. It is active research. No repository has been established.",
+      "sha256": "bc33d3e01b5b6685a01575e9dff085a0e3c3973493367e322618c4ba36d82a57"
+    }
+  ],
+  "claims": [
+    {
+      "id": "r-parent",
+      "subject": "prj-r",
+      "predicate": "part_of",
+      "value": {
+        "entity_id": "ini-r"
+      },
+      "basis": "observed",
+      "content_status": "observed",
+      "evidence_ids": [
+        "ev-r"
+      ],
+      "derived_from": [],
+      "analyzer": "synthetic-curator/1",
+      "decision_id": null,
+      "valid_from": null,
+      "valid_until": null,
+      "recorded_at": "2026-11-01T12:00:00Z",
+      "supersedes": []
+    },
+    {
+      "id": "r-goal",
+      "subject": "prj-r",
+      "predicate": "pursues",
+      "value": {
+        "entity_id": "obj-r"
+      },
+      "basis": "observed",
+      "content_status": "observed",
+      "evidence_ids": [
+        "ev-r"
+      ],
+      "derived_from": [],
+      "analyzer": "synthetic-curator/1",
+      "decision_id": null,
+      "valid_from": null,
+      "valid_until": null,
+      "recorded_at": "2026-11-01T12:00:00Z",
+      "supersedes": []
+    },
+    {
+      "id": "r-life",
+      "subject": "prj-r",
+      "predicate": "lifecycle",
+      "value": "active",
+      "basis": "observed",
+      "content_status": "observed",
+      "evidence_ids": [
+        "ev-r"
+      ],
+      "derived_from": [],
+      "analyzer": "synthetic-curator/1",
+      "decision_id": null,
+      "valid_from": null,
+      "valid_until": null,
+      "recorded_at": "2026-11-01T12:00:00Z",
+      "supersedes": []
+    },
+    {
+      "id": "r-maturity",
+      "subject": "prj-r",
+      "predicate": "maturity",
+      "value": "research",
+      "basis": "observed",
+      "content_status": "observed",
+      "evidence_ids": [
+        "ev-r"
+      ],
+      "derived_from": [],
+      "analyzer": "synthetic-curator/1",
+      "decision_id": null,
+      "valid_from": null,
+      "valid_until": null,
+      "recorded_at": "2026-11-01T12:00:00Z",
+      "supersedes": []
+    }
+  ],
+  "decisions": [],
+  "conflicts": [],
+  "missing": [
+    {
+      "subject": "prj-r",
+      "dimension": "activity",
+      "reason": "unknown"
+    },
+    {
+      "subject": "prj-r",
+      "dimension": "ownership",
+      "reason": "unknown"
+    },
+    {
+      "subject": null,
+      "dimension": "coverage outside synthetic notes",
+      "reason": "unsupported"
+    }
+  ]
+}

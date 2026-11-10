@@ -2,6 +2,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
+pub mod registry;
 pub mod source;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
