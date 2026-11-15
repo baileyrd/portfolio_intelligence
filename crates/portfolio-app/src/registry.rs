@@ -1,5 +1,6 @@
 //! In-memory, read-only registry acceptance and temporal views. No source mutations or storage.
 use portfolio_domain::{registry::*, Result, Status};
+use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 
 /// Implementations must consult the effective grant on each call, including cached/derived data.
@@ -19,6 +20,14 @@ impl DecisionAuthority for NoAuthority {
     fn verify(&self, _: &str, _: &Decision, _: &[&Evidence]) -> bool {
         false
     }
+}
+
+/// Head identity of `envelope`; see [`RegistryModel::digest`].
+pub fn envelope_digest(envelope: &Envelope) -> Result<String> {
+    Ok(format!(
+        "{:x}",
+        Sha256::digest(serde_json::to_vec(envelope)?)
+    ))
 }
 
 /// Accepted model is immutable. Appending requires revalidation and cannot edit old records.
@@ -43,6 +52,12 @@ impl RegistryModel {
             return Err("illustrative registry is not production authority".into());
         }
         Ok(Self { envelope })
+    }
+
+    /// Identity of this exact registry head: SHA-256 of the canonical serialization. Equal for
+    /// an envelope and the model restored from its published bytes.
+    pub fn digest(&self) -> Result<String> {
+        envelope_digest(&self.envelope)
     }
 
     pub fn discover(envelope: Envelope, access: &impl RegistryAccess) -> Result<Self> {
