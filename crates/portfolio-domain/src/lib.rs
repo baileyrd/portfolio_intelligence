@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 pub mod registry;
 pub mod source;
+pub mod taxonomy;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -22,7 +23,7 @@ pub enum Lifecycle {
     Completed,
     Superseded,
 }
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Status {
     Observed,

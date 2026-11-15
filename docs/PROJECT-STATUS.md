@@ -138,3 +138,9 @@ Only essential missing runtime card #1424 and bounded acceptance gate #1425 were
 ## First live slice — November 15, 2026
 
 Implements D39/D45 on `claude/project-thread-btgs2j`: `CurlTransport` (D45 wording), system clock and pacer, `portfolio-cli sync` and `repos`, and a read-only latest-version view over sync history. PRs #18 and #19 (D38–D45) are merged. No contract version, schema or dependency changes (the CLI now depends on the existing workspace `serde`). Live GitHub access has not been exercised; tests use a stand-in `curl`. See [live runtime](../contracts/v1/GITHUB-SYNC.md#live-runtime-first-connected-slice). Pending independent review and exact-head CI; no self-approval, merge or Done transition.
+
+## M3.1 / #1028 first increment — capability taxonomy (B1) — November 15, 2026
+
+Base: main `4fb5a3e`; no open Portfolio PR at start. Adds domain-only `taxonomy` over the existing v2 types ([D46](handoff/DECISIONS.md)): deterministic capability IDs from an explicit opaque `contract` identifier and implementation IDs from repository ID plus in-repository locator (labels are never inputs), and a pure `index` view grouping `provides` claims by capability with repositories, basis and observed/planned status kept distinct. It infers no equivalence, canonical choice or approval, and reads only the claims its caller may see (the registry view applies current access). No contract version, schema, CLI or dependency change; `Status` gained `Copy`. See [validation](VALIDATION.md#m31--mill-board-1028-capability-taxonomy-b1).
+
+**Residuals stay open on #1028 (D41):** reviewed versioned taxonomy contract/fixtures, compatibility analysis, any normative ID text in contracts/v2 (a contract change needing owner review), and a reviewed `contract` vocabulary (B2 supplies the evidence). Pending independent exact-head review and CI; no self-approval, merge or Done.
