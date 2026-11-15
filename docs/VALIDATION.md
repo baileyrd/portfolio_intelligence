@@ -372,3 +372,7 @@ Not covered: the curated four-repository oracle (needs the content adapter), sto
 | Incomplete sync and extraction gaps stay explicit `missing` records | same |
 
 Not covered: transactional publish, crash/stale-writer recovery, grant-filtered view, CLI, live data. Required checks pass locally on Rust 1.93.0.
+
+## M5.1b — #1475 transactional publish coordinator (local implementer evidence)
+
+`crates/portfolio-app/tests/publish_coordinator.rs` (10 tests, in-memory store and journal that enforce the real store's validation): ack and idempotent replay; crash before the write, after the write before the mark, and after the ack; an error after a landed write still acks; stale writer and stale recovery refused with no write; store failure, corrupt sync bytes and unsupported schema leave the accepted state byte-identical; grants rechecked on write and replay; provenance and gap labels append-only. Concurrency safety is not claimed (no compare-and-swap).
