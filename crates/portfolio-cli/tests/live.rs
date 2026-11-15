@@ -21,7 +21,7 @@ impl Env {
         let response = format!("HTTP/1.1 200 OK\r\nETag: \"v1\"\r\n\r\n{BODY}");
         std::fs::write(self.0.join("canned"), response).unwrap();
         let script = format!(
-            "#!/bin/sh\ncat > /dev/null\ncat '{d}/canned'\nexit {exit}\n",
+            "#!/bin/sh\nenv > '{d}/env'\ncat > '{d}/stdin'\ncat '{d}/canned'\nexit {exit}\n",
             d = self.0.display()
         );
         let path = self.0.join("curl");
@@ -71,6 +71,38 @@ fn sync_then_query_returns_only_allowlisted_repositories() {
     // A repeat refresh with an unchanged body adds no input versions.
     let (code, again, _) = env.run("sync", true);
     assert_eq!((code, again["new_inputs"].as_u64()), (0, Some(0)));
+}
+#[test]
+fn curl_child_inherits_neither_the_token_nor_other_environment() {
+    let env = Env::new("env");
+    env.curl(0);
+    let out = Command::new(env!("CARGO_BIN_EXE_portfolio-cli"))
+        .arg("sync")
+        .args([env.0.join("config.json"), env.0.join("db.sqlite")])
+        .env("PORTFOLIO_CURL", env.0.join("curl"))
+        .env("PI_TEST_TOKEN", TOKEN)
+        .env("PI_UNRELATED_SECRET", "unrelated-secret-value")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let child_env = std::fs::read_to_string(env.0.join("env")).unwrap();
+    for leaked in [
+        TOKEN,
+        "PI_TEST_TOKEN",
+        "PI_UNRELATED_SECRET",
+        "unrelated-secret-value",
+    ] {
+        assert!(
+            !child_env.contains(leaked),
+            "child environment leaked {leaked}"
+        );
+    }
+    assert!(
+        child_env.contains("PATH="),
+        "executable lookup variable is kept"
+    );
+    let stdin = std::fs::read_to_string(env.0.join("stdin")).unwrap();
+    assert!(stdin.contains(&format!("Authorization: Bearer {TOKEN}")));
 }
 #[test]
 fn interrupted_sync_exits_two_and_reports_stale() {

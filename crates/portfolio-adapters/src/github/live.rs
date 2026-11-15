@@ -17,6 +17,20 @@ const MAX_HEAD: usize = 64 * 1024;
 const CONNECT_TIMEOUT: &str = "10";
 const REQUEST_TIMEOUT: &str = "30";
 /// curl exits meaning "try again": resolve/connect/timeout/TLS-handshake/network.
+/// The only variables curl inherits: executable lookup, proxy and CA settings.
+/// Everything else, including the token variable, is withheld from the child.
+const CURL_ENV: [&str; 10] = [
+    "PATH",
+    "HTTPS_PROXY",
+    "https_proxy",
+    "ALL_PROXY",
+    "all_proxy",
+    "NO_PROXY",
+    "no_proxy",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "CURL_CA_BUNDLE",
+];
 const TRANSIENT_EXIT: [i32; 8] = [6, 7, 18, 28, 35, 52, 55, 56];
 
 /// GET-only transport over a `curl` subprocess. The token is written to curl's
@@ -55,6 +69,12 @@ impl GitHubTransport for CurlTransport {
             return Err(TransportError::Failed);
         }
         let mut command = Command::new(&self.program);
+        command.env_clear();
+        command.envs(
+            CURL_ENV
+                .iter()
+                .filter_map(|k| Some((k, std::env::var_os(k)?))),
+        );
         // `-q` must come first: never read a user .curlrc.
         command.args(["-q", "--silent", "--show-error", "--include"]);
         command.args(["--suppress-connect-headers", "--http1.1"]);
