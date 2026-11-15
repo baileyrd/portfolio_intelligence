@@ -1,6 +1,7 @@
 //! Deterministic read-only queries and the local snapshot persistence port.
 pub mod content;
 pub mod github;
+pub mod overlap;
 pub mod registry;
 pub mod registry_query;
 pub mod registry_store;

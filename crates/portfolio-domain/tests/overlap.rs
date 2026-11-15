@@ -1,0 +1,114 @@
+use portfolio_domain::content::*;
+use portfolio_domain::overlap::*;
+use portfolio_domain::Status;
+
+fn cands(repo: &str, text: &str) -> Vec<Candidate> {
+    extract(&ContentFile {
+        repository_id: repo.into(),
+        path: "README.md".into(),
+        commit: "c1".into(),
+        blob_id: "b".into(),
+        text: text.into(),
+    })
+    .0
+}
+fn run(all: &[Candidate]) -> Overlaps {
+    compare(all, &|_| false, 10)
+}
+fn pair(a: &str, b: &str) -> Vec<Candidate> {
+    let mut v = cands("repo-a", &format!("## Capabilities\n{a}\n"));
+    v.extend(cands("repo-b", &format!("## Capabilities\n{b}\n")));
+    v
+}
+#[test]
+fn differently_named_supported_overlap_cites_both_sides() {
+    let o = run(&pair(
+        "- `http-gateway`: Routes incoming HTTP requests to backend services",
+        "- `edge-router`: Routes incoming HTTP requests to backend services quickly",
+    ));
+    assert_eq!(o.items.len(), 1);
+    let i = &o.items[0];
+    assert_eq!(i.kind, Kind::SupportedOverlap);
+    assert_eq!(
+        (i.a.repository_id.as_str(), i.b.repository_id.as_str()),
+        ("repo-a", "repo-b")
+    );
+    assert!(i.a.evidence.line == 2 && i.b.evidence.sha256.len() == 64);
+    assert!(i.missing_comparisons[0].contains("Behavior not compared"));
+    assert!(!i.next_action.is_empty() && i.analyzer == "overlap/1");
+}
+#[test]
+fn same_name_alone_is_never_support() {
+    let o = run(&pair("- `gateway`", "- `gateway`"));
+    assert_eq!(o.items[0].kind, Kind::UnverifiedNameMatch);
+    let o = run(&pair(
+        "- `gateway`: Routes HTTP requests to services",
+        "- `gateway`: Streams recorded audio files",
+    ));
+    assert_eq!(o.items[0].kind, Kind::SameNameDifferentFunction);
+}
+#[test]
+fn unrelated_names_and_text_yield_nothing_and_same_repo_is_skipped() {
+    assert!(run(&pair(
+        "- `cache`: Stores recent results",
+        "- `auth`: Signs users in"
+    ))
+    .items
+    .is_empty());
+    let mut v = cands("repo-a", "## Capabilities\n- `x`: Routes HTTP requests to services\n- `y`: Routes HTTP requests to services\n");
+    assert!(run(&v).items.is_empty());
+    v.extend(cands(
+        "repo-b",
+        "## Capabilities\n- `z`: Routes HTTP requests to services\n",
+    ));
+    assert_eq!(run(&v).items.len(), 2);
+}
+#[test]
+fn planned_side_is_labelled_and_never_supported() {
+    let mut v = cands(
+        "repo-a",
+        "## Capabilities\n- `gw`: Routes incoming HTTP requests to services\n",
+    );
+    v.extend(cands(
+        "repo-b",
+        "## Planned capabilities\n- `rt`: Routes incoming HTTP requests to services\n",
+    ));
+    let o = run(&v);
+    assert_eq!(o.items[0].kind, Kind::PlannedOverlap);
+    assert!(o.items[0].b.flags.contains(&Flag::Planned) && o.items[0].b.status == Status::Planned);
+}
+#[test]
+fn stale_and_conflicting_inputs_stay_labelled() {
+    let mut v = pair(
+        "- `gw`: Routes incoming HTTP requests to services\n- `gw`: Totally different description here",
+        "- `rt`: Routes incoming HTTP requests to services",
+    );
+    v.retain(|c| c.label != "Totally different description here" || c.repository_id == "repo-a");
+    let o = compare(&v, &|c| c.repository_id == "repo-b", 10);
+    let i = o
+        .items
+        .iter()
+        .find(|i| i.kind == Kind::SupportedOverlap)
+        .unwrap();
+    assert!(i.b.flags.contains(&Flag::Stale));
+    assert!(i.a.flags.contains(&Flag::Conflicting));
+    assert!(i.missing_comparisons.iter().any(|m| m.contains("stale")));
+    assert!(i
+        .missing_comparisons
+        .iter()
+        .any(|m| m.contains("conflicting")));
+}
+#[test]
+fn output_is_bounded_and_independent_of_input_order() {
+    let mut v = pair(
+        "- `a1`: Routes incoming HTTP requests to services\n- `a2`: Stores recent query results in memory",
+        "- `b1`: Routes incoming HTTP requests to services\n- `b2`: Stores recent query results in memory",
+    );
+    let full = run(&v);
+    assert_eq!(full.items.len(), 2);
+    v.reverse();
+    assert_eq!(run(&v), full);
+    let one = compare(&v, &|_| false, 1);
+    assert!(one.truncated && one.items.len() == 1 && !full.truncated);
+    assert_eq!(one.items[0], full.items[0]);
+}
