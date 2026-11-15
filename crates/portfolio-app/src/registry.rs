@@ -396,6 +396,12 @@ impl RegistryModel {
                 entity_ids.insert(id);
             }
         }
+        // Whole-registry gaps (e.g. an incomplete sync) carry no subject. Show them only to a
+        // caller who can see something, so a caller with no access still learns nothing.
+        let registry_missing = match entity_ids.is_empty() {
+            true => Vec::new(),
+            false => env.missing.iter().filter(|m| m.subject.is_none()).collect(),
+        };
         Ok(RegistryView {
             registry_id: &env.registry_id,
             entities: env
@@ -421,6 +427,7 @@ impl RegistryModel {
                         .is_some_and(|id| entity_ids.contains(id))
                 })
                 .collect(),
+            registry_missing,
         })
     }
 }
@@ -458,7 +465,10 @@ pub struct RegistryView<'a> {
     pub claims: Vec<ClaimView<'a>>,
     pub decisions: Vec<&'a Decision>,
     pub conflicts: Vec<ConflictView<'a>>,
+    /// Declared gaps about visible entities.
     pub missing: Vec<&'a Missing>,
+    /// Subject-less (whole-registry) gaps; empty unless at least one entity is visible.
+    pub registry_missing: Vec<&'a Missing>,
 }
 
 impl<'a> RegistryView<'a> {

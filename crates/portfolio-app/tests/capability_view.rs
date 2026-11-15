@@ -52,6 +52,9 @@ fn cands(id: u64, path: &str, text: &str) -> Vec<Candidate> {
     .0
 }
 fn registry(repos: &[u64], gaps: &[(String, Gap)], retrieved: &str) -> RegistryModel {
+    build(repos, gaps, retrieved, true)
+}
+fn build(repos: &[u64], gaps: &[(String, Gap)], retrieved: &str, complete: bool) -> RegistryModel {
     let records: Vec<_> = repos
         .iter()
         .map(|&i| record(i, &format!("r{i}"), T1))
@@ -66,7 +69,7 @@ fn registry(repos: &[u64], gaps: &[(String, Gap)], retrieved: &str) -> RegistryM
             registry_id: "reg",
             scope_id: "scope",
             records: &records,
-            sync_complete: true,
+            sync_complete: complete,
             candidates: &candidates,
             gaps,
             retrieved_at: retrieved,
@@ -149,17 +152,54 @@ fn denied_and_nonexistent_lookups_are_indistinguishable() {
     assert!(ask(&target, &open()).contains(&target));
 }
 
+struct Nothing;
+impl RegistryAccess for Nothing {
+    fn can_read(&self, _: &SourceRef) -> bool {
+        false
+    }
+}
+
 #[test]
 fn no_grant_shows_nothing() {
     let m = registry(&[1], &[], T1);
-    struct Nothing;
-    impl RegistryAccess for Nothing {
-        fn can_read(&self, _: &SourceRef) -> bool {
-            false
-        }
-    }
     let v = capability_view(&m, &req(), &Nothing, &NoAuthority).unwrap();
     assert!(v.capabilities.is_empty() && v.missing.is_empty() && !v.truncated);
+}
+
+fn incomplete_inventory(v: &CapabilityView) -> bool {
+    v.missing
+        .iter()
+        .any(|m| m.subject.is_none() && m.dimension == "repository_inventory")
+}
+
+#[test]
+fn incomplete_sync_is_shown_to_a_caller_who_can_see_something() {
+    let partial = build(&[1, 2], &[], T1, false);
+    assert!(incomplete_inventory(&view(&partial, &open())));
+    // Still shown with one repository revoked, and to a lookup that matches nothing.
+    assert!(incomplete_inventory(&view(
+        &partial,
+        &Grant(vec!["2", "docs/r2.md"])
+    )));
+    let mut r = req();
+    r.capability = Some("cap-does-not-exist");
+    let v = capability_view(&partial, &r, &open(), &NoAuthority).unwrap();
+    assert!(v.capabilities.is_empty() && incomplete_inventory(&v));
+    // A complete sync declares no such gap.
+    assert!(!incomplete_inventory(&view(
+        &registry(&[1, 2], &[], T1),
+        &open()
+    )));
+}
+
+#[test]
+fn incomplete_sync_tells_a_caller_with_no_access_nothing() {
+    let partial = build(&[1], &[], T1, false);
+    let complete = registry(&[1], &[], T1);
+    let ask =
+        |m: &RegistryModel| json(&capability_view(m, &req(), &Nothing, &NoAuthority).unwrap());
+    assert_eq!(ask(&partial), ask(&complete));
+    assert!(!ask(&partial).contains("repository_inventory"));
 }
 
 #[test]
