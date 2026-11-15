@@ -128,3 +128,22 @@ fn output_is_bounded_and_independent_of_input_order() {
     assert!(one.truncated && one.items.len() == 1 && !full.truncated);
     assert_eq!(one.items[0], full.items[0]);
 }
+#[test]
+fn conflicting_descriptions_keep_one_order_for_every_input_order() {
+    // repo-a describes `gw` two ways; both agree fully with repo-b, so the two items tie on kind,
+    // similarity, contracts and repositories and differ only in their sides.
+    let v = pair(
+        "- `gw`: Routes incoming HTTP requests to services\n- `gw`: Services routes incoming HTTP requests",
+        "- `rt`: Routes incoming HTTP requests to services",
+    );
+    let want = run(&v);
+    assert_eq!(want.items.len(), 2);
+    assert!(want.items[0].a.flags.contains(&Flag::Conflicting));
+    for start in 0..v.len() {
+        let mut turned = v.clone();
+        turned.rotate_left(start);
+        assert_eq!(run(&turned), want, "rotated by {start}");
+        turned.reverse();
+        assert_eq!(run(&turned), want, "rotated by {start}, reversed");
+    }
+}

@@ -112,28 +112,31 @@ pub fn compare(
             }
         }
     }
-    items.sort_by(|p, q| {
-        (
-            p.kind,
-            100 - p.similarity_pct,
-            &p.a.contract,
-            &p.b.contract,
-            &p.a.repository_id,
-            &p.b.repository_id,
-        )
-            .cmp(&(
-                q.kind,
-                100 - q.similarity_pct,
-                &q.a.contract,
-                &q.b.contract,
-                &q.a.repository_id,
-                &q.b.repository_id,
-            ))
-    });
+    items.sort_by(|p, q| order_key(p).cmp(&order_key(q)));
     items.dedup_by(|p, q| (&p.a, &p.b) == (&q.a, &q.b));
     let truncated = items.len() > max;
     items.truncate(max);
     Overlaps { items, truncated }
+}
+
+/// Total order: kind, descending similarity, contracts, repositories, then each side's label and
+/// exact evidence, so ties (e.g. one contract described two ways) never fall back to input order.
+fn order_key(o: &Overlap) -> impl Ord + '_ {
+    (
+        (o.kind, 100 - o.similarity_pct),
+        (
+            &o.a.contract,
+            &o.b.contract,
+            &o.a.repository_id,
+            &o.b.repository_id,
+        ),
+        (side_key(&o.a), side_key(&o.b)),
+    )
+}
+
+fn side_key(s: &Side) -> (&str, &str, &str, u32) {
+    let e = &s.evidence;
+    (&s.label, &e.path, &e.commit, e.line)
 }
 
 fn conflicts(cs: &[Candidate]) -> BTreeSet<(&str, &str)> {
