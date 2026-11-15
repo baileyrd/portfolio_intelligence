@@ -376,3 +376,7 @@ Not covered: transactional publish, crash/stale-writer recovery, grant-filtered 
 ## M5.1b — #1475 transactional publish coordinator (local implementer evidence)
 
 `crates/portfolio-app/tests/publish_coordinator.rs` (10 tests, in-memory store and journal that enforce the real store's validation): ack and idempotent replay; crash before the write, after the write before the mark, and after the ack; an error after a landed write still acks; stale writer and stale recovery refused with no write; store failure, corrupt sync bytes and unsupported schema leave the accepted state byte-identical; grants rechecked on write and replay; provenance and gap labels append-only. Concurrency safety is not claimed (no compare-and-swap).
+
+## M5.1c — #1476 current-grant-filtered capability view (local implementer evidence)
+
+`crates/portfolio-app/tests/capability_view.rs` (6 tests, mapper-built registry): labels and no cross-repository equivalence; revocation (after publish, between calls, on a cached model) equals the never-existed dataset and leaks no ids; denied and nonexistent lookups are identical; no grant shows nothing; bounds and explicit truncation; stale evidence and declared gaps labelled. Not covered: CLI, query contract, live data.
