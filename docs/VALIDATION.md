@@ -337,6 +337,8 @@ Not covered: a reviewed `contract` vocabulary, versioned contract/fixtures, pers
 | Observed/planned candidates with exact commit, path, blob, SHA-256, line, excerpt, analyzer; deterministic | `portfolio-domain/tests/content.rs` |
 | Same name in two repositories gets distinct contracts | same |
 | Unsupported shapes are gaps; hostile text inert; excerpt and id bounded | same |
+| Fenced code is skipped: a `#` line inside a fence neither ends the section nor yields a candidate | same |
+| Bullets under sub-headings count; status inherits from the nearest heading; a sibling heading ends the section | same |
 | Selection: safe paths, README first, sorted, file cap | same |
 | Denied, unavailable, missing, truncated, unsupported, hash mismatch and wrong revision stay distinct; oversize file never parsed; no usable files invents nothing | `portfolio-app/tests/content.rs` |
 

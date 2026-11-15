@@ -125,30 +125,48 @@ fn gap(path: &str, line: Option<u32>, kind: GapKind) -> Gap {
     }
 }
 
-/// Extract candidates from one file. Bullets under a heading containing "capabilit" count; a heading
-/// that also contains "planned" or "roadmap" marks them planned. Each bullet must start with a
-/// backticked id. Anything else is reported as a gap, never guessed.
+/// Extract candidates from one file. Bullets in a section whose heading contains "capabilit" count,
+/// including under its deeper sub-headings; a heading containing "planned" or "roadmap" marks its
+/// bullets planned. Fenced code blocks are skipped. Each bullet must start with a backticked id.
+/// Anything else is reported as a gap, never guessed.
 pub fn extract(file: &ContentFile) -> (Vec<Candidate>, Vec<Gap>) {
     let sha = format!("{:x}", Sha256::digest(file.text.as_bytes()));
     let (mut found, mut gaps, mut seen_section) = (Vec::new(), Vec::new(), false);
-    let mut section: Option<Status> = None;
+    // Open headings of the current capability section, outermost first: (level, status).
+    let mut section: Vec<(usize, Status)> = Vec::new();
+    let mut open_fence: Option<(u8, usize)> = None;
     for (i, line) in file.text.lines().enumerate() {
         let n = (i + 1) as u32;
-        if line.starts_with('#') {
-            let h = line.to_ascii_lowercase();
-            section = h.contains("capabilit").then(|| {
-                seen_section = true;
-                if h.contains("planned") || h.contains("roadmap") {
-                    Status::Planned
-                } else {
-                    Status::Observed
-                }
-            });
+        if let Some((mark, run, bare)) = fence(line) {
+            open_fence = match open_fence {
+                None => Some((mark, run)),
+                Some((m, r)) if m == mark && run >= r && bare => None,
+                still_open => still_open,
+            };
             continue;
         }
-        let (Some(status), Some(item)) =
-            (section, line.strip_prefix("- ").or(line.strip_prefix("* ")))
-        else {
+        if open_fence.is_some() {
+            continue;
+        }
+        if let Some((level, text)) = heading(line) {
+            let h = text.to_ascii_lowercase();
+            let planned = h.contains("planned") || h.contains("roadmap");
+            section.retain(|&(l, _)| l < level);
+            let parent = match section.last() {
+                Some(&(_, s)) => s,
+                None if h.contains("capabilit") => {
+                    seen_section = true;
+                    Status::Observed
+                }
+                None => continue,
+            };
+            section.push((level, if planned { Status::Planned } else { parent }));
+            continue;
+        }
+        let (Some(&(_, status)), Some(item)) = (
+            section.last(),
+            line.strip_prefix("- ").or(line.strip_prefix("* ")),
+        ) else {
             continue;
         };
         let Some((id, label)) = split_item(item) else {
@@ -175,6 +193,24 @@ pub fn extract(file: &ContentFile) -> (Vec<Candidate>, Vec<Gap>) {
         gaps.push(gap(&file.path, None, GapKind::NoCapabilitySection));
     }
     (found, gaps)
+}
+
+/// ATX heading: 1-6 `#` followed by a space or end of line -> (level, text).
+fn heading(line: &str) -> Option<(usize, &str)> {
+    let level = line.bytes().take_while(|&b| b == b'#').count();
+    let rest = &line[level..];
+    ((1..=6).contains(&level) && (rest.is_empty() || rest.starts_with(' ')))
+        .then_some((level, rest))
+}
+
+/// Code fence line (up to 3 spaces of indent, then 3+ backticks or tildes)
+/// -> (marker, run length, nothing but whitespace after the run).
+fn fence(line: &str) -> Option<(u8, usize, bool)> {
+    let body = line.trim_start_matches(' ');
+    let mark = *body.as_bytes().first()?;
+    let run = body.bytes().take_while(|&b| b == mark).count();
+    let ok = line.len() - body.len() <= 3 && (mark == b'`' || mark == b'~') && run >= 3;
+    ok.then_some((mark, run, body[run..].trim().is_empty()))
 }
 
 /// "`id`: label" -> (id, label). The id is restricted so it is safe as an opaque identifier.

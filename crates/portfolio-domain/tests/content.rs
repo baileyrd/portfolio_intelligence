@@ -74,6 +74,33 @@ fn hostile_text_is_inert_and_bounded() {
     assert_eq!(g[0].kind, GapKind::InvalidContractId);
 }
 #[test]
+fn fenced_code_never_ends_the_section_or_yields_candidates() {
+    let f = file("## Capabilities\n- `before`\n```sh\n# a comment, not a heading\n- `in-fence`\n```\n- `after`\n~~~\n## Not a heading\n~~~\n- `last`\n");
+    let (c, g) = extract(&f);
+    assert!(g.is_empty());
+    let ids: Vec<_> = c.iter().map(|c| c.label.as_str()).collect();
+    assert_eq!(ids, ["before", "after", "last"]);
+    assert_eq!(c[1].evidence.line, 7);
+}
+#[test]
+fn sub_headings_stay_in_the_section_until_a_sibling_heading() {
+    let f = file("## Capabilities\n### Core\n- `core`\n### Roadmap\n- `next`\n#### Detail\n- `deep`\n### Also\n- `more`\n## Install\n- `not-a-capability`\n");
+    let (c, g) = extract(&f);
+    assert!(g.is_empty());
+    let got: Vec<_> = c.iter().map(|c| (c.label.as_str(), c.status)).collect();
+    assert_eq!(
+        got,
+        [
+            ("core", Status::Observed),
+            ("next", Status::Planned),
+            ("deep", Status::Planned),
+            ("more", Status::Observed)
+        ]
+    );
+    let (c, _) = extract(&file("# Planned capabilities\n## Auth\n- `sso`\n"));
+    assert_eq!(c[0].status, Status::Planned);
+}
+#[test]
 fn selection_is_safe_bounded_and_deterministic() {
     let all = paths(&[
         "docs/b.md",
