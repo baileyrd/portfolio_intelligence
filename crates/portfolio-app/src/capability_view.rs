@@ -29,7 +29,8 @@ pub struct CapabilityView {
     pub capabilities: Vec<CapabilityOut>,
     /// More visible capabilities exist than `max_capabilities`. Never a completeness claim.
     pub truncated: bool,
-    /// Declared gaps about visible entities.
+    /// Declared gaps about visible entities, plus whole-registry gaps (no subject, e.g. an
+    /// incomplete sync) when the caller can see at least one entity. No access shows none.
     pub missing: Vec<Missing>,
 }
 
@@ -123,7 +124,12 @@ pub fn capability_view(
                 .collect(),
         })
         .collect();
-    let mut missing: Vec<Missing> = view.missing.iter().map(|m| (*m).clone()).collect();
+    let mut missing: Vec<Missing> = view
+        .missing
+        .iter()
+        .chain(&view.registry_missing)
+        .map(|m| (*m).clone())
+        .collect();
     missing.sort_by(|a, b| (&a.subject, &a.dimension).cmp(&(&b.subject, &b.dimension)));
     Ok(CapabilityView {
         capabilities,
