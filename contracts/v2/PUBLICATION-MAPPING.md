@@ -20,3 +20,9 @@ All IDs are deterministic. Output is sorted, so input order does not matter.
 ## Not covered
 
 Transactional publish and recovery (crash, stale writer), the current-grant filtered view, CLI queries, the content-read network adapter (Q13), and package A (#1424). Sync history is not a current inventory: absence from it proves nothing. These stay open on #1046.
+
+## Determinism and provenance (review of #26)
+- Observation identity includes the exact commit: the same blob at two commits keeps both observations.
+- Candidates are processed in a total order, so output never depends on arrival order.
+- A capability label is the smallest label among the batch's candidates; once a capability exists its recorded label stays. Every differing description remains in its own evidence record.
+- `missing` records are sorted by subject and dimension.

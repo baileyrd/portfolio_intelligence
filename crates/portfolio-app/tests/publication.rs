@@ -228,3 +228,101 @@ fn incomplete_sync_and_extraction_gaps_stay_explicit() {
     let again = map(Some(&p.envelope), &input(&w, T3)).unwrap();
     assert!(!again.changed);
 }
+fn json(w: &World) -> Vec<u8> {
+    serde_json::to_vec(&map(None, &input(w, T2)).unwrap().envelope).unwrap()
+}
+#[test]
+fn same_blob_at_two_commits_keeps_both_observations() {
+    let mk = |commit: &str| {
+        let mut c = cands(1, "x", DOC);
+        for c in &mut c {
+            c.evidence.commit = commit.into();
+            c.evidence.blob_id = "same-blob".into();
+        }
+        c
+    };
+    let mut w = world();
+    w.candidates = mk("a");
+    let first = map(None, &input(&w, T2)).unwrap();
+    w.candidates = mk("b");
+    let next = map(Some(&first.envelope), &input(&w, T3)).unwrap();
+    assert!(next.changed);
+    first.envelope.validate_successor(&next.envelope).unwrap();
+    let revs = |e: &Envelope| -> Vec<String> {
+        e.evidence
+            .iter()
+            .filter_map(|e| e.source.revision.clone())
+            .collect()
+    };
+    assert!(revs(&next.envelope).contains(&"a".to_string()));
+    assert!(revs(&next.envelope).contains(&"b".to_string()));
+    let replay = map(Some(&next.envelope), &input(&w, "2026-11-13T10:00:00Z")).unwrap();
+    assert!(!replay.changed);
+    // Same batch in either order serializes identically.
+    let mut both = world();
+    both.candidates = mk("a");
+    both.candidates.extend(mk("b"));
+    let fwd = json(&both);
+    both.candidates.reverse();
+    assert_eq!(fwd, json(&both));
+}
+#[test]
+fn differing_descriptions_for_one_contract_are_order_independent() {
+    let mk = |path: &str, desc: &str| {
+        let mut c = cands(1, "c1", &format!("## Capabilities\n- `gw`: {desc}\n"));
+        for c in &mut c {
+            c.evidence.path = path.into();
+            c.contract = "docs-capabilities/1/repo-gh-1/gw".into();
+        }
+        c
+    };
+    let mut w = world();
+    w.candidates = mk("README.md", "Zeta routes");
+    w.candidates.extend(mk("docs/a.md", "Alpha routes"));
+    let fwd = json(&w);
+    w.candidates.reverse();
+    assert_eq!(fwd, json(&w));
+    let env = map(None, &input(&w, T2)).unwrap().envelope;
+    let caps: Vec<_> = env
+        .entities
+        .iter()
+        .filter(|e| e.kind == EntityKind::Capability)
+        .collect();
+    assert_eq!(caps.len(), 1);
+    assert_eq!(caps[0].label, "Alpha routes");
+    // Both assertions stay as evidence.
+    for t in ["Zeta routes", "Alpha routes"] {
+        assert!(env.evidence.iter().any(|e| e.raw_content.contains(t)));
+    }
+}
+#[test]
+fn gap_order_does_not_change_output() {
+    let gap = |p: &str, k| {
+        (
+            "repo-gh-1".to_string(),
+            Gap {
+                path: p.into(),
+                line: None,
+                kind: k,
+            },
+        )
+    };
+    let mut w = world();
+    w.complete = false;
+    w.gaps = vec![
+        gap("docs/a.md", GapKind::Denied),
+        gap("docs/b.md", GapKind::Truncated),
+    ];
+    let fwd = json(&w);
+    w.gaps.reverse();
+    assert_eq!(fwd, json(&w));
+    // Also on top of a previous envelope.
+    let base = map(None, &input(&world(), T2)).unwrap().envelope;
+    let a = map(Some(&base), &input(&w, T3)).unwrap().envelope;
+    w.gaps.reverse();
+    let b = map(Some(&base), &input(&w, T3)).unwrap().envelope;
+    assert_eq!(
+        serde_json::to_vec(&a).unwrap(),
+        serde_json::to_vec(&b).unwrap()
+    );
+}

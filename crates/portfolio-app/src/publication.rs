@@ -44,7 +44,10 @@ pub struct Publication {
 }
 
 /// Map inputs onto `previous` (or an empty registry). Records are only ever added, ordering is
-/// deterministic, and replaying the same inputs returns `previous` unchanged.
+/// deterministic (candidates, entities, evidence, claims and missing records are canonicalized),
+/// observation identity includes the exact commit, a capability label is the smallest label among
+/// the batch's candidates unless the capability already exists (then the recorded label stays;
+/// every differing description remains in its own evidence record), and replaying the same inputs returns `previous` unchanged.
 pub fn map(previous: Option<&Envelope>, input: &Input) -> Result<Publication> {
     let mut env = previous.cloned().unwrap_or_else(|| Envelope {
         contract: CONTRACT.into(),
@@ -74,7 +77,23 @@ pub fn map(previous: Option<&Envelope>, input: &Input) -> Result<Publication> {
         .map(|e| e.id.clone())
         .collect();
     let mut unmapped = BTreeSet::new();
-    for c in input.candidates {
+    // Total order: a capability label (first one recorded wins) never depends on arrival order.
+    let mut candidates: Vec<&Candidate> = input.candidates.iter().collect();
+    candidates.sort_by_cached_key(|c| {
+        let e = &c.evidence;
+        (
+            c.label.clone(),
+            c.repository_id.clone(),
+            c.contract.clone(),
+            c.name.clone(),
+            e.path.clone(),
+            e.commit.clone(),
+            e.blob_id.clone(),
+            e.line,
+            e.sha256.clone(),
+        )
+    });
+    for c in candidates {
         if repos.contains(&c.repository_id) {
             add_candidate(&mut env, input, c)?;
         } else {
@@ -111,6 +130,8 @@ pub fn map(previous: Option<&Envelope>, input: &Input) -> Result<Publication> {
     env.entities.sort_by(|a, b| a.id.cmp(&b.id));
     env.evidence.sort_by(|a, b| a.id.cmp(&b.id));
     env.claims.sort_by(|a, b| a.id.cmp(&b.id));
+    env.missing
+        .sort_by(|a, b| (&a.subject, &a.dimension).cmp(&(&b.subject, &b.dimension)));
     env.validate()?;
     match (changed, previous) {
         (false, Some(p)) => Ok(Publication {
@@ -198,6 +219,7 @@ fn add_candidate(env: &mut Envelope, input: &Input, c: &Candidate) -> Result<()>
             "doc",
             &c.repository_id,
             &c.evidence.path,
+            &c.evidence.commit,
             &c.evidence.blob_id,
             &c.evidence.line.to_string(),
             &c.evidence.sha256,
