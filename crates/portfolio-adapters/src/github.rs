@@ -16,7 +16,9 @@ use std::{
 };
 
 mod incremental;
+mod live;
 mod retry;
+pub use live::{parse_response, rfc3339, CurlTransport, SystemClock, SystemPacer, CURL_ENV};
 pub use retry::{GitHubPacer, RateHeaders, RetryPolicy};
 
 const ORIGIN: &str = "https://api.github.com";
