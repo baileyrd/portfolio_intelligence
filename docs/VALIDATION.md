@@ -329,3 +329,15 @@ Not covered: real TLS/network (separately authorized live smoke), a revoked toke
 | Revoked evidence leaves no capability, provision or count through the registry view | `portfolio-app/tests/registry_model.rs` |
 
 Not covered: a reviewed `contract` vocabulary, versioned contract/fixtures, persisted-ID compatibility (residuals of #1028). The five required checks and three Python capture tests pass locally on Rust 1.93.0.
+
+## M3.2a — Mill Board #1031 subset (#1470) content reads and extractor (B2)
+
+| Check | Evidence |
+| --- | --- |
+| Observed/planned candidates with exact commit, path, blob, SHA-256, line, excerpt, analyzer; deterministic | `portfolio-domain/tests/content.rs` |
+| Same name in two repositories gets distinct contracts | same |
+| Unsupported shapes are gaps; hostile text inert; excerpt and id bounded | same |
+| Selection: safe paths, README first, sorted, file cap | same |
+| Denied, unavailable, missing, truncated, unsupported, hash mismatch and wrong revision stay distinct; oversize file never parsed; no usable files invents nothing | `portfolio-app/tests/content.rs` |
+
+Not covered: live adapter, Cargo parsing, reanalysis skipping, durable publication, the non-disclosing denied/missing query marker, the four-repository golden oracle (needs the adapter). Required checks pass locally on Rust 1.93.0.
