@@ -73,6 +73,9 @@ pub struct Excerpt {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Candidate {
+    pub repository_id: String,
+    /// The documented id as written, without namespace.
+    pub name: String,
     pub contract: String,
     pub label: String,
     pub status: Status,
@@ -174,6 +177,8 @@ pub fn extract(file: &ContentFile) -> (Vec<Candidate>, Vec<Gap>) {
             continue;
         };
         found.push(Candidate {
+            repository_id: file.repository_id.clone(),
+            name: id.into(),
             // Repository-scoped: equal names in two repositories never share a capability (D10).
             contract: format!("{ANALYZER}/{}/{id}", file.repository_id),
             label: label.into(),

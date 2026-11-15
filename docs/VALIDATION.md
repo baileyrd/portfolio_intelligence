@@ -343,3 +343,18 @@ Not covered: a reviewed `contract` vocabulary, versioned contract/fixtures, pers
 | Denied, unavailable, missing, truncated, unsupported, hash mismatch and wrong revision stay distinct; oversize file never parsed; no usable files invents nothing | `portfolio-app/tests/content.rs` |
 
 Not covered: live adapter, Cargo parsing, reanalysis skipping, durable publication, the non-disclosing denied/missing query marker, the four-repository golden oracle (needs the adapter). Required checks pass locally on Rust 1.93.0.
+
+## M4.1a — Mill Board #1038 subset (#1472) overlap candidates (C)
+
+| Check | Evidence |
+| --- | --- |
+| Differently named supported overlap cites both sides, behavior-not-compared and a next action | `portfolio-domain/tests/overlap.rs` |
+| Same name alone never supported: unverified name match; same name with disagreeing text is a labelled negative | same |
+| Undescribed sides never agree, even with multi-word or reordered names | same |
+| Unrelated pairs yield nothing; same-repository pairs are skipped | same |
+| Planned side labelled and never supported | same |
+| Stale and conflicting inputs flagged with missing-comparison text | same |
+| Bounded, truncation reported, independent of input order | same |
+| Revoked source leaves no trace and equals a world where it never existed | `portfolio-app/tests/overlap.rs` |
+
+Not covered: the curated four-repository oracle (needs the content adapter), stored output, CLI query, threshold tuning. Required checks pass locally on Rust 1.93.0.

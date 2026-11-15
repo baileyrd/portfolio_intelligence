@@ -18,3 +18,7 @@ Questions the sources settle, each citing its source. `portfolio-intelligence-ex
 
 ## B2 / #1031 start (2026-11-15)
 - **Q:** Is B2 cleared to start? **A:** Not until a child card of #1031 exists (D41) with the reduced dependency set recorded; `card_trace 1014` shows no child yet, and the Board still lists #1029 as a dep of #1031. Once the child exists the first increment is D47. D40, D41, D47; MVP-V1-DELIVERY-PLAN §B2.
+
+## C / #1038 start (2026-11-15)
+- **Q:** Is C cleared, and which prerequisites does its child card list? **A:** Not until a child card of #1038 exists (D41 names #1038; D47 precedent). Prerequisites B1 (D46) and B2 (#1470, PR #22); not #1032/#1037. D48; MVP-V1-DELIVERY-PLAN §C.
+- **Q:** What matching basis is acceptable without semantic comparison? **A:** Name match is only `unverified_name_match`; `supported_overlap` needs deterministic documented-text agreement, both sides cited. D49; ACCEPTANCE C3.
