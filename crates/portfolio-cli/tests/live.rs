@@ -125,3 +125,30 @@ fn missing_token_or_database_fails_without_output() {
     assert_eq!((code, json), (1, Value::Null));
     assert!(stderr.contains("run sync first"));
 }
+
+#[test]
+fn token_variable_aliasing_a_forwarded_name_is_refused_before_spawn() {
+    let env = Env::new("alias");
+    env.curl(0);
+    for name in ["NO_PROXY", "no_proxy", "PATH", "Https_Proxy"] {
+        std::fs::write(
+            env.0.join("config.json"),
+            format!(
+                r#"{{"scope_id":"s","grant_revision":"1","token_env":"{name}","organizations":["acme"],"allowed_owners":["acme"],"repository_ids":[1]}}"#
+            ),
+        )
+        .unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_portfolio-cli"))
+            .arg("sync")
+            .args([env.0.join("config.json"), env.0.join("db.sqlite")])
+            .env("PORTFOLIO_CURL", env.0.join("curl"))
+            .env(name, TOKEN)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1), "{name}");
+        assert!(out.stdout.is_empty());
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.contains("dedicated variable") && !stderr.contains(TOKEN));
+        assert!(!env.0.join("env").exists(), "curl was spawned for {name}");
+    }
+}

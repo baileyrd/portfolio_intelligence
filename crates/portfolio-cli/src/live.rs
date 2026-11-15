@@ -4,7 +4,7 @@
 use portfolio_adapters::{
     github::{
         CurlTransport, GitHubAccess, GitHubAdapter, GitHubCredential, GitHubPolicy, RetryPolicy,
-        SystemClock, SystemPacer,
+        SystemClock, SystemPacer, CURL_ENV,
     },
     sync::SyncSqliteStore,
 };
@@ -60,6 +60,15 @@ fn transport() -> CurlTransport {
 }
 fn adapter(config_path: &Path) -> Result<Live> {
     let config: Config = serde_json::from_slice(&std::fs::read(config_path)?)?;
+    // Fail closed before reading the token: a name curl inherits would put the
+    // credential back into its environment. Case-insensitive for portability.
+    if config.token_env.is_empty()
+        || CURL_ENV
+            .iter()
+            .any(|name| name.eq_ignore_ascii_case(&config.token_env))
+    {
+        return Err("token_env must name a dedicated variable, not a forwarded runtime one".into());
+    }
     let token = std::env::var(&config.token_env)
         .map_err(|_| format!("environment variable {} is not set", config.token_env))?;
     let retry = RetryPolicy::new(

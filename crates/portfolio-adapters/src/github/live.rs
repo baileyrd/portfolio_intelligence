@@ -19,7 +19,7 @@ const REQUEST_TIMEOUT: &str = "30";
 /// curl exits meaning "try again": resolve/connect/timeout/TLS-handshake/network.
 /// The only variables curl inherits: executable lookup, proxy and CA settings.
 /// Everything else, including the token variable, is withheld from the child.
-const CURL_ENV: [&str; 10] = [
+pub const CURL_ENV: [&str; 10] = [
     "PATH",
     "HTTPS_PROXY",
     "https_proxy",
