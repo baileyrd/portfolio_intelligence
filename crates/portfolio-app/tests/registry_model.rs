@@ -546,3 +546,22 @@ fn review_outside_or_unknown_resolution_does_not_erase_overlap_uncertainty() {
         assert_eq!(view.conflicts[0].selection, expected_selection);
     }
 }
+#[test]
+fn taxonomy_index_follows_current_access_through_the_registry_view() {
+    use portfolio_domain::taxonomy::index;
+    let model = RegistryModel::discover(test_input("shared"), &all()).unwrap();
+    let count = |access: &Access| {
+        let v = model.view(T6, T6, access, &NoAuthority).unwrap();
+        index(v.entities.iter().copied(), v.claims.iter().map(|c| c.claim))
+            .iter()
+            .map(|e| e.provisions.len())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(count(&all()), [2]);
+    let revoked = Access {
+        allowed: true,
+        revoked: Some("ev-shared".into()),
+    };
+    // Revoked evidence leaves no capability, provision, repository or count behind.
+    assert!(count(&revoked).is_empty());
+}

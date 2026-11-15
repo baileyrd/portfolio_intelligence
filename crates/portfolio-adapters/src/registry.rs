@@ -550,7 +550,7 @@ fn project(tx: &Transaction<'_>, id: i64, e: &Envelope) -> Result<()> {
     for v in &e.claims {
         let p = serde_json::to_value(v.predicate)?;
         let b = serde_json::to_value(v.basis)?;
-        let s = serde_json::to_value(&v.content_status)?;
+        let s = serde_json::to_value(v.content_status)?;
         tx.execute(
             "INSERT INTO registry_claims VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
             params![

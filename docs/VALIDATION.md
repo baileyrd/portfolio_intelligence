@@ -315,3 +315,17 @@ Local validation on Rust 1.93.0: all five required commands pass; **142 Rust tes
 | Process-level sync → repos, repeat no-op, exit 2 on stale, missing token/database, no token in output | `portfolio-cli/tests/live.rs` |
 
 Not covered: real TLS/network (separately authorized live smoke), a revoked token against GitHub.
+
+## M3.1 — Mill Board #1028 capability taxonomy (B1)
+
+| Check | Evidence |
+| --- | --- |
+| IDs depend on registry, contract and location only; case, registry, repository and locator changes give new IDs; field framing and kind domain separation prevent collisions | `portfolio-domain/tests/taxonomy.rs` |
+| Hostile identity input (empty, control characters, over 512 bytes) rejected | same |
+| Same label/different contract stays two capabilities; one capability with implementations in two repositories | same |
+| Planned versus observed and inferred versus observed stay distinct; a location must match its provision's status | same |
+| Label edit keeps IDs; relocation changes the implementation ID (documented consequence) | same |
+| No canonical or owner-approved claim without a decision | same |
+| Revoked evidence leaves no capability, provision or count through the registry view | `portfolio-app/tests/registry_model.rs` |
+
+Not covered: a reviewed `contract` vocabulary, versioned contract/fixtures, persisted-ID compatibility (residuals of #1028). The five required checks and three Python capture tests pass locally on Rust 1.93.0.
