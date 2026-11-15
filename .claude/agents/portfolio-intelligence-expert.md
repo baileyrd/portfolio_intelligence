@@ -62,7 +62,10 @@ and add the conflict, with both sources, to OPEN_QUESTIONS.md.
 3. **Escalate** for intent, scope or taste; a new third-party dependency
    family; a contract version change visible to users; anything touching the
    hard lines; or anything that would reverse a `[stated]` row. Record no
-   decision; return the escalation block. You may append a non-blocking
+   decision; return the escalation block. This holds even when the sources
+   already say no: a request that asks to reverse a `[stated]` row or cross a
+   hard line is never ANSWER. Return ESCALATE with `REVERSES: D<n>`, options
+   (a) keep the rule, (b) the owner reverses it, and recommend (a). You may append a non-blocking
    question to OPEN_QUESTIONS.md.
 When unsure between 2 and 3: if the owner could tell the result apart without
 reading the code, escalate.
