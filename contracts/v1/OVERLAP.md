@@ -10,13 +10,13 @@ Input is the [`docs-capabilities/1`](CONTENT-READS.md) candidates. `CandidatePol
 
 ## Matching (deterministic, no model)
 
-Names compare after lowercasing and removing non-alphanumerics. Text is the description, or the name when none was written. Tokens are lowercase alphanumeric words of 3+ characters minus a fixed stopword list. Text **agrees** when two or more tokens are shared and the shared share of the union is at least 50%.
+Names compare after lowercasing and removing non-alphanumerics. Only descriptions are compared: a side with no description never agrees, so a name alone can at most give `unverified_name_match`. Tokens are lowercase alphanumeric words of 3+ characters minus a fixed stopword list. Text **agrees** when two or more tokens are shared and the shared share of the union is at least 50%.
 
 | Kind | When |
 | --- | --- |
-| `supported_overlap` | Text agrees and neither side is planned. The names may differ. |
+| `supported_overlap` | Both sides described, text agrees and neither side is planned. The names may differ. |
 | `planned_overlap` | Text agrees but a side is only planned. Never supported. |
-| `unverified_name_match` | Same name, text does not agree, and a side has no description. A name is not evidence. |
+| `unverified_name_match` | Same name and a side has no description (similarity 0). A name is not evidence. |
 | `same_name_different_function` | Same name, both described, text disagrees. A labelled negative. |
 
 A candidate carries both sides' exact excerpts, per-side flags (`planned`, `stale`, `conflicting` for differing descriptions of one contract in one repository), the similarity percentage, a rationale, the missing comparisons (behavior is never compared; only documentation text is read), a concrete next review action and the analyzer ID.

@@ -350,6 +350,7 @@ Not covered: live adapter, Cargo parsing, reanalysis skipping, durable publicati
 | --- | --- |
 | Differently named supported overlap cites both sides, behavior-not-compared and a next action | `portfolio-domain/tests/overlap.rs` |
 | Same name alone never supported: unverified name match; same name with disagreeing text is a labelled negative | same |
+| Undescribed sides never agree, even with multi-word or reordered names | same |
 | Unrelated pairs yield nothing; same-repository pairs are skipped | same |
 | Planned side labelled and never supported | same |
 | Stale and conflicting inputs flagged with missing-comparison text | same |

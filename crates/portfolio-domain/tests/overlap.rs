@@ -48,6 +48,22 @@ fn same_name_alone_is_never_support() {
     assert_eq!(o.items[0].kind, Kind::SameNameDifferentFunction);
 }
 #[test]
+fn multi_word_names_without_descriptions_are_never_support() {
+    let o = run(&pair("- `http-gateway`", "- `http-gateway`"));
+    assert_eq!(
+        (o.items[0].kind, o.items[0].similarity_pct),
+        (Kind::UnverifiedNameMatch, 0)
+    );
+    let o = run(&pair(
+        "- `http-gateway`",
+        "- `http-gateway`: Routes incoming HTTP requests to services",
+    ));
+    assert_eq!(o.items[0].kind, Kind::UnverifiedNameMatch);
+    assert!(run(&pair("- `auth-token-cache`", "- `token-cache-auth`"))
+        .items
+        .is_empty());
+}
+#[test]
 fn unrelated_names_and_text_yield_nothing_and_same_repo_is_skipped() {
     assert!(run(&pair(
         "- `cache`: Stores recent results",

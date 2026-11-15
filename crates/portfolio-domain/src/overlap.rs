@@ -151,12 +151,15 @@ fn conflicts(cs: &[Candidate]) -> BTreeSet<(&str, &str)> {
 
 fn classify(a: &Candidate, b: &Candidate) -> Option<(Kind, u8)> {
     let same_name = normalize(&a.name) == normalize(&b.name);
-    let (ta, tb) = (tokens(text(a)), tokens(text(b)));
-    let shared = ta.intersection(&tb).count();
-    let union = ta.union(&tb).count();
-    let pct = if union == 0 { 0 } else { shared * 100 / union };
-    let agrees = shared >= MIN_SHARED && pct >= THRESHOLD_PCT;
+    // The extractor sets label = name when no description was written. Only descriptions are
+    // compared, so a name alone can never make text agree (D49).
     let described = a.label != a.name && b.label != b.name;
+    let pct = if described {
+        similarity(&a.label, &b.label)
+    } else {
+        (0, 0)
+    };
+    let agrees = pct.0 >= MIN_SHARED && pct.1 >= THRESHOLD_PCT;
     let kind = match (agrees, same_name, described) {
         (true, _, _) if a.status == Status::Planned || b.status == Status::Planned => {
             Kind::PlannedOverlap
@@ -166,16 +169,15 @@ fn classify(a: &Candidate, b: &Candidate) -> Option<(Kind, u8)> {
         (false, true, false) => Kind::UnverifiedNameMatch,
         (false, false, _) => return None,
     };
-    Some((kind, pct as u8))
+    Some((kind, pct.1 as u8))
 }
 
-/// The description when the document gave one, else the name.
-fn text(c: &Candidate) -> &str {
-    if c.label.is_empty() {
-        &c.name
-    } else {
-        &c.label
-    }
+/// (shared significant words, shared share of the union in percent).
+fn similarity(a: &str, b: &str) -> (usize, usize) {
+    let (ta, tb) = (tokens(a), tokens(b));
+    let shared = ta.intersection(&tb).count();
+    let union = ta.union(&tb).count();
+    (shared, if union == 0 { 0 } else { shared * 100 / union })
 }
 
 fn normalize(s: &str) -> String {
