@@ -15,3 +15,6 @@ Questions the sources settle, each citing its source. `portfolio-intelligence-ex
 - **Q:** Is a repo with no recent pushes abandoned, or a shared label a duplicate? **A:** No: inactivity isn't abandonment and similarity isn't verified duplication. D10.
 - **Q:** A source returns 403/404 for a private repo. **A:** Unavailable metadata, never a deletion; grants are re-checked on every read. contracts/v1/GITHUB-METADATA.md (403/404); D20.
 - **Q:** Do I need a new dependency? **A:** Check Rusty Mill capabilities first, then justify the crate. D12, D14.
+
+## B2 / #1031 start (2026-11-15)
+- **Q:** Is B2 cleared to start? **A:** Not until a child card of #1031 exists (D41) with the reduced dependency set recorded; `card_trace 1014` shows no child yet, and the Board still lists #1029 as a dep of #1031. Once the child exists the first increment is D47. D40, D41, D47; MVP-V1-DELIVERY-PLAN §B2.

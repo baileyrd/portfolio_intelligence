@@ -1,0 +1,122 @@
+use portfolio_app::content::*;
+use portfolio_domain::content::*;
+use portfolio_domain::source::{SourceKind, SourceReadError, SourceScope};
+use std::collections::BTreeMap;
+
+struct Fake(BTreeMap<&'static str, Result<ContentOutcome, SourceReadError>>);
+impl ContentReadPort for Fake {
+    fn read(&self, r: &ContentRead) -> Result<ContentOutcome, SourceReadError> {
+        self.0
+            .get(r.path)
+            .cloned()
+            .unwrap_or(Ok(ContentOutcome::Missing))
+    }
+}
+fn found(path: &str, text: &str) -> Result<ContentOutcome, SourceReadError> {
+    Ok(ContentOutcome::Found {
+        file: ContentFile {
+            repository_id: "repo-a".into(),
+            path: path.into(),
+            commit: "c1".into(),
+            blob_id: "b".into(),
+            text: text.into(),
+        },
+    })
+}
+fn run(port: Fake, paths: &[&str], max_files: usize, max_bytes: usize) -> Extraction {
+    let scope = SourceScope {
+        source: SourceKind::GitHub,
+        id: "scope".into(),
+    };
+    let paths: Vec<String> = paths.iter().map(|s| s.to_string()).collect();
+    extract_repository(
+        &port,
+        &scope,
+        "repo-a",
+        "c1",
+        &paths,
+        Limits {
+            max_files,
+            max_bytes_per_file: max_bytes,
+        },
+    )
+}
+const DOC: &str = "## Capabilities\n- `gw`: Gateway\n";
+fn kinds(e: &Extraction) -> Vec<(&str, GapKind)> {
+    e.gaps.iter().map(|g| (g.path.as_str(), g.kind)).collect()
+}
+#[test]
+fn reads_selected_files_and_reports_every_non_success_distinctly() {
+    let port = Fake(BTreeMap::from([
+        ("README.md", found("README.md", DOC)),
+        ("docs/denied.md", Err(SourceReadError::Unauthorized)),
+        ("docs/down.md", Err(SourceReadError::Unavailable)),
+        ("docs/trunc.md", Ok(ContentOutcome::Truncated)),
+        ("docs/unsup.md", Ok(ContentOutcome::Unsupported)),
+        ("docs/hash.md", Ok(ContentOutcome::HashMismatch)),
+        ("docs/wrong.md", found("docs/other.md", DOC)),
+    ]));
+    let e = run(
+        port,
+        &[
+            "README.md",
+            "docs/denied.md",
+            "docs/down.md",
+            "docs/gone.md",
+            "docs/trunc.md",
+            "docs/unsup.md",
+            "docs/hash.md",
+            "docs/wrong.md",
+        ],
+        10,
+        4096,
+    );
+    assert_eq!(e.candidates.len(), 1);
+    assert_eq!(
+        kinds(&e),
+        [
+            ("docs/denied.md", GapKind::Denied),
+            ("docs/down.md", GapKind::Unavailable),
+            ("docs/gone.md", GapKind::Missing),
+            ("docs/hash.md", GapKind::HashMismatch),
+            ("docs/trunc.md", GapKind::Truncated),
+            ("docs/unsup.md", GapKind::Unsupported),
+            ("docs/wrong.md", GapKind::WrongRevision),
+        ]
+    );
+}
+#[test]
+fn oversize_file_and_file_count_are_bounded() {
+    let big = format!("{DOC}{}", "x".repeat(100));
+    let port = Fake(BTreeMap::from([
+        ("README.md", found("README.md", &big)),
+        ("docs/a.md", found("docs/a.md", DOC)),
+    ]));
+    let e = run(port, &["README.md", "docs/a.md", "docs/b.md"], 2, 50);
+    assert!(
+        e.candidates.iter().all(|c| c.evidence.path != "README.md"),
+        "oversize file is never parsed"
+    );
+    assert!(kinds(&e).contains(&("README.md", GapKind::Truncated)));
+    assert!(kinds(&e).contains(&("docs/b.md", GapKind::OverFileLimit)));
+}
+#[test]
+fn no_usable_files_yields_gaps_not_invented_capabilities() {
+    let e = run(
+        Fake(BTreeMap::new()),
+        &["src/lib.rs", "Cargo.toml"],
+        5,
+        4096,
+    );
+    assert!(e.candidates.is_empty() && e.gaps.is_empty());
+    let e = run(
+        Fake(BTreeMap::from([(
+            "README.md",
+            found("README.md", "# Just a title\n"),
+        )])),
+        &["README.md"],
+        5,
+        4096,
+    );
+    assert_eq!(kinds(&e), [("README.md", GapKind::NoCapabilitySection)]);
+}
