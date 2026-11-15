@@ -288,6 +288,7 @@ dependencies = [
  "portfolio-adapters",
  "portfolio-app",
  "portfolio-domain",
+ "serde",
  "serde_json",
 ]
 

@@ -15,15 +15,17 @@ impl RegistryAccess for LocalReadPolicy {
     }
 }
 use serde_json::json;
+mod live;
 use std::path::Path;
-fn run() -> Result<()> {
+fn run() -> Result<i32> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.is_empty() || args == ["--help"] {
         println!(
-            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON"
+            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE"
         );
-        return Ok(());
+        return Ok(0);
     }
+    let mut code = 0;
     let result = match args[0].as_str() {
         "registry-query" if args.len() == 5 => {
             let request: Request = serde_json::from_slice(&std::fs::read(&args[3])?)?;
@@ -32,6 +34,12 @@ fn run() -> Result<()> {
                 .query_snapshot(&args[2])?;
             model.query(&request, &policy, &NoAuthority)?
         }
+        "sync" if args.len() == 3 => {
+            let (report, complete) = live::sync(Path::new(&args[1]), Path::new(&args[2]))?;
+            code = if complete { 0 } else { 2 };
+            report
+        }
+        "repos" if args.len() == 3 => live::repos(Path::new(&args[1]), Path::new(&args[2]))?,
         "ingest" if args.len() == 3 => {
             let p = read_fixture(Path::new(&args[1]))?;
             let mut store = SqliteStore::open(Path::new(&args[2]))?;
@@ -48,11 +56,15 @@ fn run() -> Result<()> {
         _ => return Err("invalid arguments; run --help".into()),
     };
     println!("{}", serde_json::to_string_pretty(&result)?);
-    Ok(())
+    Ok(code)
 }
 fn main() {
-    if let Err(e) = run() {
-        eprintln!("error: {e}");
-        std::process::exit(1);
+    match run() {
+        Ok(0) => {}
+        Ok(code) => std::process::exit(code),
+        Err(e) => {
+            eprintln!("error: {e}");
+            std::process::exit(1);
+        }
     }
 }

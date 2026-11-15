@@ -300,3 +300,16 @@ Reserved-marker corrected local validation passes: focused sync **33/33**, full 
 | Bounds | Unit tests validate policy limits (1–10 attempts, ≤1h budget), exponential cap, header parsing and wait budgeting |
 
 Local validation on Rust 1.93.0: all five required commands pass; **142 Rust tests** (17 added), three Python tests, no failures or ignored tests. Existing sync and discovery fixtures were updated only for the new outcome type and constructor arguments. Independent review and exact-head hosted CI remain required.
+
+## First live slice (D39/D45)
+
+| Check | Evidence |
+| --- | --- |
+| Token never in argv; flags forbid redirects/non-HTTPS | `tests/curl.rs` stand-in curl records argv and stdin |
+| 304, redirect, 401, timeout/connect/other exits, oversize body, missing program | `tests/curl.rs` |
+| Header parser fails closed (duplicates, no terminator, HTTP/2, bad status, body bound) | `tests/curl.rs` |
+| RFC 3339 clock | known instants incl. a leap day |
+| Latest-version view: order, tie-break determinism, malformed rows | `portfolio-app/tests/sync_view.rs` |
+| Process-level sync → repos, repeat no-op, exit 2 on stale, missing token/database, no token in output | `portfolio-cli/tests/live.rs` |
+
+Not covered: real TLS/network (separately authorized live smoke), a revoked token against GitHub.

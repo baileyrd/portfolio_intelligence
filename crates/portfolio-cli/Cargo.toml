@@ -9,6 +9,7 @@ portfolio-domain.workspace = true
 portfolio-app.workspace = true
 portfolio-adapters.workspace = true
 serde_json.workspace = true
+serde.workspace = true
 
 [lints]
 workspace = true
