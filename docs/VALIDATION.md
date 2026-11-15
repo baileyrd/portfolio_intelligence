@@ -359,3 +359,16 @@ Not covered: live adapter, Cargo parsing, reanalysis skipping, durable publicati
 | Revoked source leaves no trace and equals a world where it never existed | `portfolio-app/tests/overlap.rs` |
 
 Not covered: the curated four-repository oracle (needs the content adapter), stored output, CLI query, threshold tuning. Required checks pass locally on Rust 1.93.0.
+
+## M5.1a — Mill Board #1046 subset (#1474) registry publication mapper (D)
+
+| Check | Evidence |
+| --- | --- |
+| Valid envelope; repository-scoped capabilities; observed/planned kept; raw sync bytes and exact excerpts retained; round trip through `taxonomy::index` | `portfolio-app/tests/publication.rs` |
+| Replay returns `previous` unchanged; output independent of input order and byte-identical | same |
+| Changed content appends, keeps every prior record, passes the successor check; backdating refused | same |
+| Rename keeps ID, updates label, adds a version | same |
+| Unmapped repository not attached; tampered sync bytes rejected before publication | same |
+| Incomplete sync and extraction gaps stay explicit `missing` records | same |
+
+Not covered: transactional publish, crash/stale-writer recovery, grant-filtered view, CLI, live data. Required checks pass locally on Rust 1.93.0.
