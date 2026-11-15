@@ -21,15 +21,15 @@ Stop re-building things already built across ~300 repos. Inventory projects and 
 | M0/M1 acceptance | docs/discovery/M0-ACCEPTANCE.md, M1-ACCEPTANCE.md | — | done |
 | GitHub metadata discovery (M2.1) | contracts/v1/GITHUB-METADATA.md | portfolio-adapters/src/github.rs, portfolio-app/src/github.rs | done |
 | Incremental sync (M2.2) | contracts/v1/GITHUB-SYNC.md | portfolio-adapters/src/github/incremental.rs, sync.rs | done |
-| API limits / access loss (M2.3, card #1025) | card #1025 prompt | — | **blocked** (Q4) |
-| M2.4–M7 | docs/roadmap/PLAN.md, Mill Board #1014 tree | — | planned |
+| API limits / access loss (M2.3, card #1025) | contracts/v1/GITHUB-SYNC.md §API limits and access changes | portfolio-adapters/src/github/retry.rs | done (PR #16; Claude thread, D29) |
+| M2.4–M7, MVP v1 | docs/roadmap/PLAN.md, docs/MVP-V1-DELIVERY-PLAN.md, Mill Board #1014 tree (MVP cards #1424, #1425) | capability taxonomy + README/docs extractor (#1028 B1, #1470) landed in PRs #21, #22 | in progress |
 | Status / traceability | docs/PROJECT-STATUS.md, docs/VALIDATION.md, docs/roadmap/MILL-BOARD.md | — | **stale after #1023** (Q1) |
 
-Owner: baileyrd (sole merged-PR author; agents act through this account, Q5). Activity: 14 PRs merged 2026-11-09 → 2026-11-10.
+Owner: baileyrd (sole merged-PR author; agents act through this account, Q5). Activity: continuous since 2026-11-09; latest merge PR #22 (2026-11-15).
 
 ## Current state (verify live before relying on it)
-- main `d8899b1` = PR #14 merge. 125 Rust tests pass on Rust 1.93.0 (rerun 2026-11-10 by this harvest).
-- Mill Board `portfolio_intelligence`, root #1014: M0 #996 and M1 #997 Done; M2 #998 2/5 (#1023, #1024 Done; #1025 Blocked; #1026, #1027 Backlog); M3–M7 (#999–#1003) Backlog, 23 leaf cards, each with a prompt.
+- main `f7619c9` (PR #22 merge, 2026-11-15). Last full test run by this harvest: 125 passing at `d8899b1`; rerun before quoting a count.
+- Mill Board `portfolio_intelligence`, root #1014: M0 #996 and M1 #997 Done; M2 #998 3/5 (#1023, #1024, #1025 Done; #1026, #1027 Backlog); M3–M7 Backlog apart from the #1028/#1470 first increments; MVP v1 cards #1424 and #1425 added.
 - Live state lives in git, GitHub and Mill Board (`card_trace 1014`). Repo status docs lag them.
 
 ## Shape
