@@ -82,6 +82,8 @@ fn curl_child_inherits_neither_the_token_nor_other_environment() {
         .env("PORTFOLIO_CURL", env.0.join("curl"))
         .env("PI_TEST_TOKEN", TOKEN)
         .env("PI_UNRELATED_SECRET", "unrelated-secret-value")
+        .env("SYSTEMROOT", "C:\\Windows")
+        .env("WINDIR", "C:\\Windows")
         .output()
         .unwrap();
     assert!(out.status.success());
@@ -101,6 +103,12 @@ fn curl_child_inherits_neither_the_token_nor_other_environment() {
         child_env.contains("PATH="),
         "executable lookup variable is kept"
     );
+    for kept in ["SYSTEMROOT=C:\\Windows", "WINDIR=C:\\Windows"] {
+        assert!(
+            child_env.lines().any(|l| l == kept),
+            "Windows networking variable {kept} is kept"
+        );
+    }
     let stdin = std::fs::read_to_string(env.0.join("stdin")).unwrap();
     assert!(stdin.contains(&format!("Authorization: Bearer {TOKEN}")));
 }
@@ -130,7 +138,7 @@ fn missing_token_or_database_fails_without_output() {
 fn token_variable_aliasing_a_forwarded_name_is_refused_before_spawn() {
     let env = Env::new("alias");
     env.curl(0);
-    for name in ["NO_PROXY", "no_proxy", "PATH", "Https_Proxy"] {
+    for name in ["NO_PROXY", "no_proxy", "PATH", "Https_Proxy", "SystemRoot"] {
         std::fs::write(
             env.0.join("config.json"),
             format!(

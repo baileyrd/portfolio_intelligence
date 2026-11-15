@@ -16,11 +16,15 @@ use std::{
 const MAX_HEAD: usize = 64 * 1024;
 const CONNECT_TIMEOUT: &str = "10";
 const REQUEST_TIMEOUT: &str = "30";
-/// curl exits meaning "try again": resolve/connect/timeout/TLS-handshake/network.
-/// The only variables curl inherits: executable lookup, proxy and CA settings.
-/// Everything else, including the token variable, is withheld from the child.
-pub const CURL_ENV: [&str; 10] = [
+/// The only variables curl inherits: executable lookup, Windows system
+/// location, proxy and CA settings. Everything else, including the token
+/// variable, is withheld from the child. `SYSTEMROOT` and `WINDIR` are needed
+/// by Windows child processes to initialise networking; elsewhere they are
+/// normally unset and so not forwarded.
+pub const CURL_ENV: [&str; 12] = [
     "PATH",
+    "SYSTEMROOT",
+    "WINDIR",
     "HTTPS_PROXY",
     "https_proxy",
     "ALL_PROXY",
@@ -31,6 +35,7 @@ pub const CURL_ENV: [&str; 10] = [
     "SSL_CERT_DIR",
     "CURL_CA_BUNDLE",
 ];
+/// curl exits meaning "try again": resolve/connect/timeout/TLS-handshake/network.
 const TRANSIENT_EXIT: [i32; 8] = [6, 7, 18, 28, 35, 52, 55, 56];
 
 /// GET-only transport over a `curl` subprocess. The token is written to curl's

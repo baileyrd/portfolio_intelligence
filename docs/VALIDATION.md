@@ -305,8 +305,8 @@ Local validation on Rust 1.93.0: all five required commands pass; **142 Rust tes
 
 | Check | Evidence |
 | --- | --- |
-| Child curl environment cleared (token variable and an unrelated secret absent, PATH kept, stdin auth intact) | `portfolio-cli/tests/live.rs` |
-| `token_env` aliasing a forwarded name (`NO_PROXY`, `no_proxy`, `PATH`, `Https_Proxy`) refused before spawn, token never printed | `portfolio-cli/tests/live.rs` |
+| Child curl environment cleared (token variable and an unrelated secret absent, PATH and Windows `SYSTEMROOT`/`WINDIR` kept, stdin auth intact) | `portfolio-cli/tests/live.rs` |
+| `token_env` aliasing a forwarded name (`NO_PROXY`, `no_proxy`, `PATH`, `Https_Proxy`, `SystemRoot`) refused before spawn, token never printed | `portfolio-cli/tests/live.rs` |
 | Token never in argv; flags forbid redirects/non-HTTPS | `tests/curl.rs` stand-in curl records argv and stdin |
 | 304, redirect, 401, timeout/connect/other exits, oversize body, missing program | `tests/curl.rs` |
 | Header parser fails closed (duplicates, no terminator, HTTP/2, bad status, body bound) | `tests/curl.rs` |
