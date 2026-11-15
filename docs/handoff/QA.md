@@ -22,3 +22,7 @@ Questions the sources settle, each citing its source. `portfolio-intelligence-ex
 ## C / #1038 start (2026-11-15)
 - **Q:** Is C cleared, and which prerequisites does its child card list? **A:** Not until a child card of #1038 exists (D41 names #1038; D47 precedent). Prerequisites B1 (D46) and B2 (#1470, PR #22); not #1032/#1037. D48; MVP-V1-DELIVERY-PLAN §C.
 - **Q:** What matching basis is acceptable without semantic comparison? **A:** Name match is only `unverified_name_match`; `supported_overlap` needs deterministic documented-text agreement, both sides cited. D49; ACCEPTANCE C3.
+
+## D / #1046 start (2026-11-15)
+- **Q:** Is D cleared, and is a content-read network adapter part of it? **A:** A child card of #1046 must exist first (D50, D41 precedent); `card_trace 1014` shows none. No network adapter for content reads exists on main (D47) and plan §A/§D scope does not include one; it is an unowned gap (Q13). Live smoke for E needs it, fixture-based D tests do not (fake `ContentReadPort`). Publication into v2 is D's own scope (plan §D), not yet built.
+- **Q:** Smallest safe first increment? **A:** The pure publication mapper without CLI or store (D50); store/ack/replay, then view, then CLI follow.

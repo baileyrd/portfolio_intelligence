@@ -12,15 +12,16 @@ const MAX_INPUT: usize = 512;
 
 /// Stable capability identity for `contract` within `registry_id`. The label is not an input.
 pub fn capability_id(registry_id: &str, contract: &str) -> Result<String> {
-    digest("cap", &[registry_id, contract])
+    stable_id("cap", &[registry_id, contract])
 }
 
 /// Stable implementation identity for `locator` (path or symbol) in `repository_id`.
 pub fn implementation_id(registry_id: &str, repository_id: &str, locator: &str) -> Result<String> {
-    digest("impl", &[registry_id, repository_id, locator])
+    stable_id("impl", &[registry_id, repository_id, locator])
 }
 
-fn digest(tag: &str, parts: &[&str]) -> Result<String> {
+/// Deterministic, length-prefixed, domain-separated ID from bounded non-empty parts.
+pub fn stable_id(tag: &str, parts: &[&str]) -> Result<String> {
     // Inputs are hostile evidence: bounded, no control characters, never trimmed or case-folded.
     if parts
         .iter()
