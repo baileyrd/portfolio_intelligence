@@ -20,6 +20,8 @@ pub struct Request<'a> {
     pub stale_before: &'a str,
     /// One capability by ID, or all visible ones.
     pub capability: Option<&'a str>,
+    /// Resume after this visible capability ID. A hidden or unknown ID is one invalid-cursor error.
+    pub after: Option<&'a str>,
     pub max_capabilities: usize,
     pub max_provisions: usize,
 }
@@ -29,6 +31,8 @@ pub struct CapabilityView {
     pub capabilities: Vec<CapabilityOut>,
     /// More visible capabilities exist than `max_capabilities`. Never a completeness claim.
     pub truncated: bool,
+    /// Pass as `after` for the next page. Present exactly when `truncated`.
+    pub next: Option<String>,
     /// Declared gaps about visible entities, plus whole-registry gaps (no subject, e.g. an
     /// incomplete sync) when the caller can see at least one entity. No access shows none.
     pub missing: Vec<Missing>,
@@ -87,12 +91,23 @@ pub fn capability_view(
         .iter()
         .filter(|v| v.applicability != Applicability::Outside)
         .map(|v| v.claim);
-    let mut entries: Vec<_> = index(view.entities.iter().copied(), claims)
+    let mut entries: Vec<_> = index(view.entities.iter().copied(), claims);
+    if let Some(after) = request.after {
+        let at = entries
+            .iter()
+            .position(|e| e.capability.id == after)
+            .ok_or("invalid cursor")?;
+        entries.drain(..=at);
+    }
+    let mut entries: Vec<_> = entries
         .into_iter()
         .filter(|e| request.capability.is_none_or(|id| e.capability.id == id))
         .collect();
     let truncated = entries.len() > request.max_capabilities;
     entries.truncate(request.max_capabilities);
+    let next = truncated
+        .then(|| entries.last().map(|e| e.capability.id.clone()))
+        .flatten();
     let capabilities = entries
         .into_iter()
         .map(|e| CapabilityOut {
@@ -134,6 +149,7 @@ pub fn capability_view(
     Ok(CapabilityView {
         capabilities,
         truncated,
+        next,
         missing,
     })
 }

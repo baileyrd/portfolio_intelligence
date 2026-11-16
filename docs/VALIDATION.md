@@ -380,3 +380,7 @@ Not covered: transactional publish, crash/stale-writer recovery, grant-filtered 
 ## M5.1c — #1476 current-grant-filtered capability view (local implementer evidence)
 
 `crates/portfolio-app/tests/capability_view.rs` (8 tests, mapper-built registry): labels and no cross-repository equivalence; revocation (after publish, between calls, on a cached model) equals the never-existed dataset and leaks no ids; denied and nonexistent lookups are identical; no grant shows nothing; bounds and explicit truncation; stale evidence and declared gaps labelled; an incomplete sync's whole-registry `repository_inventory` gap is shown to any caller who sees at least one entity (also on a lookup that matches nothing) and to a caller with no access the output equals a complete sync's. Not covered: CLI, query contract, live data.
+
+## M5.1d — #1478 capability-query CLI (local implementer evidence)
+
+`crates/portfolio-cli/tests/capability_query.rs` runs the real binary against temp SQLite registries populated through the library (6 tests): stable labelled JSON and byte-identical database after a query; pagination visits each capability once; a revoked grant equals a dataset that never had the records, and no grant gives an empty exit 0; a partial registry exits 2 with a valid body; bad bounds, wrong contract, bad cursor and a missing database exit 1 with no stdout and create nothing; help lists the command. `crates/portfolio-app/tests/capability_view.rs` adds the cursor test (hidden and unknown IDs give one error). Not covered: publish command (child 5), live data.
