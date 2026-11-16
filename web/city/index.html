@@ -71,7 +71,7 @@
 </aside>
 
 <aside id="right" aria-live="polite">
-  <p class="dim" id="hint">Select a building or a list row. Drag to orbit, shift-drag to pan, wheel to zoom.</p>
+  <p class="dim" id="hint">Select a building or a list row. Drag to orbit, shift-drag to pan, wheel to zoom toward the cursor. Names appear as you get close.</p>
   <div id="detail" hidden>
     <h2 id="d-name"></h2>
     <a id="d-link" class="dim" target="_blank" rel="noopener noreferrer">Open on GitHub</a>
@@ -164,9 +164,16 @@ function layout(repos) {
 // ---- scene: a night skyline ------------------------------------------------
 // Floors = open PRs, footprint = open issues, window colour = CI state,
 // share of lit windows = how recently the repository was pushed.
-const FLOOR = 1.7, PODIUM = 1.1, HORIZON = 0x1a2140;
-const renderer = new THREE.WebGLRenderer({ canvas: $("scene"), antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const FLOOR = 1.7, PODIUM = 1.1, HORIZON = 0x1a2140, LOBBY_COLOR = 0xffd9a0, PLATE_RANGE = 70;
+const renderer = new THREE.WebGLRenderer({ canvas: $("scene"), antialias: true, logarithmicDepthBuffer: true, powerPreference: "high-performance" });
+const ANISOTROPY = renderer.capabilities.getMaxAnisotropy();
+// Render above device resolution (supersampling) up to a pixel budget; the
+// budget shrinks if frames get slow, but never below native resolution.
+const quality = { budget: 16e6, slow: 0 };
+function renderScale() {
+  const native = innerWidth * innerHeight * devicePixelRatio ** 2;
+  return devicePixelRatio * Math.min(2, Math.max(1, Math.sqrt(quality.budget / native)));
+}
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
 renderer.shadowMap.enabled = true;
@@ -183,7 +190,7 @@ function canvasTexture(width, height, draw) {
 const css = (hex) => `#${hex.toString(16).padStart(6, "0")}`;
 
 const scene = new THREE.Scene();
-scene.background = canvasTexture(4, 512, (ctx, w, h) => {
+scene.background = canvasTexture(4, 2048, (ctx, w, h) => {
   const sky = ctx.createLinearGradient(0, 0, 0, h);
   sky.addColorStop(0, "#04060d"); sky.addColorStop(0.55, "#0b1024"); sky.addColorStop(1, css(HORIZON));
   ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
@@ -192,7 +199,8 @@ scene.fog = new THREE.FogExp2(HORIZON, 0.0028);
 scene.add(new THREE.HemisphereLight(0x9fb2ff, 0x10131c, 0.9));
 const moon = new THREE.DirectionalLight(0xc4d2ff, 1.5);
 moon.castShadow = true;
-moon.shadow.mapSize.set(2048, 2048);
+moon.shadow.mapSize.set(4096, 4096);
+moon.shadow.radius = 2;
 moon.shadow.bias = -0.0005;
 scene.add(moon, moon.target);
 const earth = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000),
@@ -201,7 +209,7 @@ earth.rotation.x = -Math.PI / 2;
 earth.position.y = -0.02;
 earth.receiveShadow = true;
 scene.add(earth);
-const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 4000);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 8000);
 const city = new THREE.Group();
 scene.add(city);
 const orbit = { target: new THREE.Vector3(), theta: 0.65, phi: 1.12, radius: 120, idle: true };
@@ -214,9 +222,11 @@ function placeCamera() {
     target.y + radius * Math.cos(phi),
     target.z + radius * Math.sin(phi) * Math.cos(theta));
   camera.lookAt(target);
+  updatePlates();
   dirty = true;
 }
 function resize() {
+  renderer.setPixelRatio(renderScale());
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -226,7 +236,14 @@ function resize() {
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 function frame() {
   if (orbit.idle && !calm && state.doc) { orbit.theta += 0.0008; placeCamera(); }
-  if (dirty) { renderer.render(scene, camera); dirty = false; }
+  if (dirty) {
+    const started = performance.now();
+    renderer.render(scene, camera);
+    dirty = false;
+    // Three slow frames in a row: give up some supersampling.
+    quality.slow = performance.now() - started > 40 ? quality.slow + 1 : 0;
+    if (quality.slow >= 3 && renderScale() > devicePixelRatio) { quality.budget *= 0.7; quality.slow = 0; resize(); }
+  }
   requestAnimationFrame(frame);
 }
 
@@ -242,31 +259,46 @@ function freshness(repo, now) {
   return days === null ? 0.5 : Math.max(0.06, 1 - days / FADE_DAYS);
 }
 
-/** Facade pair: a dark wall with window frames, and the light the windows give off. */
-function facade(repo, cols, rows, now) {
-  const random = seeded(repo.id), lit = freshness(repo, now), cell = 16, glow = css(ciColor(repo));
-  const windows = [];
-  for (let row = 0; row < rows; row++)
-    for (let col = 0; col < cols; col++) windows.push([col * cell + 4, row * cell + 4, random() < lit, 0.55 + random() * 0.45]);
-  const wall = canvasTexture(cols * cell, rows * cell, (ctx, w, h) => {
-    ctx.fillStyle = "#262e40"; ctx.fillRect(0, 0, w, h);
-    for (const [x, y, on] of windows) { ctx.fillStyle = on ? glow : "#0a0d14"; ctx.fillRect(x, y, cell - 8, cell - 6); }
-  });
-  const light = canvasTexture(cols * cell, rows * cell, (ctx, w, h) => {
-    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, w, h);
-    for (const [x, y, on, level] of windows) {
-      if (!on) continue;
-      ctx.globalAlpha = level; ctx.fillStyle = glow; ctx.fillRect(x, y, cell - 8, cell - 6);
-    }
-  });
-  return new THREE.MeshStandardMaterial({ map: wall, emissiveMap: light, emissive: 0xffffff, emissiveIntensity: 1.5, roughness: 0.55, metalness: 0.25 });
+// Windows are drawn by the shader from the face's UVs, so their edges stay
+// sharp at any zoom. A cols x rows texture only says which windows are lit.
+const WINDOW_GLSL = `
+  vec2 wg = vEmissiveMapUv * grid;
+  vec2 wf = fract(wg);
+  vec2 ww = max(fwidth(wg), vec2(1e-4));
+  vec2 lo = smoothstep(vec2(0.13, 0.2) - ww, vec2(0.13, 0.2) + ww, wf);
+  vec2 hi = 1.0 - smoothstep(vec2(0.87, 0.85) - ww, vec2(0.87, 0.85) + ww, wf);
+  float pane = lo.x * hi.x * lo.y * hi.y * smoothstep(0.012, 0.012 + ww.x, abs(wf.x - 0.5));
+  float distant = smoothstep(0.25, 0.9, max(ww.x, ww.y));
+  pane = mix(pane, 0.45, distant);
+  totalEmissiveRadiance *= pane * (0.8 + 0.2 * wf.y);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.016, 0.026), pane);
+  roughnessFactor = mix(roughnessFactor, 0.12, pane * (1.0 - distant));
+  metalnessFactor = mix(metalnessFactor, 0.6, pane * (1.0 - distant));
+`;
+/** Wall material for a face of cols x rows windows; `lit` is the share switched on. */
+function facade(seed, cols, rows, hex, lit) {
+  const random = seeded(seed), data = new Uint8Array(cols * rows * 4);
+  for (let i = 0; i < cols * rows; i++) {
+    const level = random() < lit ? 0.55 + random() * 0.45 : 0;
+    data.set([(hex >> 16 & 255) * level, (hex >> 8 & 255) * level, (hex & 255) * level, 255], i * 4);
+  }
+  const lights = new THREE.DataTexture(data, cols, rows);
+  Object.assign(lights, { colorSpace: THREE.SRGBColorSpace, magFilter: THREE.NearestFilter,
+    minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, needsUpdate: true });
+  const material = new THREE.MeshStandardMaterial({ color: 0x262e40, emissive: 0xffffff, emissiveMap: lights, emissiveIntensity: 1.5, roughness: 0.6, metalness: 0.2 });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.grid = { value: new THREE.Vector2(cols, rows) };
+    shader.fragmentShader = "uniform vec2 grid;\n" + shader.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>" + WINDOW_GLSL);
+  };
+  material.customProgramCacheKey = () => "windows";
+  return material;
 }
 const CONCRETE = new THREE.MeshStandardMaterial({ color: 0x3a4458, roughness: 0.85 });
 const ROOF = new THREE.MeshStandardMaterial({ color: 0x242b3a, roughness: 0.9 });
-const glowTexture = canvasTexture(64, 64, (ctx) => {
-  const halo = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+const glowTexture = canvasTexture(256, 256, (ctx) => {
+  const halo = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
   halo.addColorStop(0, "rgba(255,255,255,1)"); halo.addColorStop(0.25, "rgba(255,255,255,.45)"); halo.addColorStop(1, "rgba(255,255,255,0)");
-  ctx.fillStyle = halo; ctx.fillRect(0, 0, 64, 64);
+  ctx.fillStyle = halo; ctx.fillRect(0, 0, 256, 256);
 });
 function halo(color, size) {
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
@@ -291,9 +323,11 @@ function ghostLot(side) {
 /** Podium, one lit floor per open PR, a CI-coloured parapet, and a review beacon. */
 function tower(repo, side, now) {
   const floors = repo.open_pr_count, top = PODIUM + floors * FLOOR, parts = [];
-  parts.push(solid(new THREE.BoxGeometry(side + 0.6, PODIUM, side + 0.6), CONCRETE, PODIUM / 2));
+  const cols = Math.max(2, Math.round(side / 1.1)), lobby = facade(repo.id + 7, cols, 1, LOBBY_COLOR, 0.85);
+  lobby.emissiveIntensity = 0.7;
+  parts.push(solid(new THREE.BoxGeometry(side + 0.6, PODIUM, side + 0.6), [lobby, lobby, ROOF, ROOF, lobby, lobby], PODIUM / 2));
   if (floors > 0) {
-    const cols = Math.max(2, Math.round(side / 1.1)), wall = facade(repo, cols, floors, now);
+    const wall = facade(repo.id, cols, floors, ciColor(repo), freshness(repo, now));
     parts.push(solid(new THREE.BoxGeometry(side, floors * FLOOR, side), [wall, wall, ROOF, ROOF, wall, wall], PODIUM + (floors * FLOOR) / 2));
   }
   const rim = floors > 0 ? side : side + 0.6;
@@ -304,7 +338,7 @@ function tower(repo, side, now) {
   const waiting = repo.review?.awaiting_review ?? 0;
   if (waiting > 0) {
     const mast = 1.5 + Math.min(waiting, 8) * 0.45;
-    parts.push(solid(new THREE.CylinderGeometry(0.06, 0.09, mast, 6), CONCRETE, top + 0.7 + mast / 2));
+    parts.push(solid(new THREE.CylinderGeometry(0.06, 0.09, mast, 16), CONCRETE, top + 0.7 + mast / 2));
     const lamp = halo(REVIEW_COLOR, 2.4 + Math.sqrt(waiting));
     lamp.position.y = top + 0.7 + mast;
     parts.push(lamp);
@@ -320,16 +354,38 @@ function makeBuilding({ repo, x, z }, now) {
   return building;
 }
 
-function labelSprite(text) {
-  const map = canvasTexture(512, 64, (ctx) => {
-    ctx.font = "600 30px system-ui, sans-serif";
-    ctx.fillStyle = "#c9d4e6";
-    ctx.fillText(text.toUpperCase(), 4, 42, 504);
+/** Text as a sprite `height` world units tall, drawn at `px` pixels for close zoom. */
+function textSprite(text, px, height, color) {
+  const font = `600 ${px}px system-ui, "Segoe UI", sans-serif`, probe = document.createElement("canvas").getContext("2d");
+  probe.font = font;
+  const width = Math.min(Math.ceil(probe.measureText(text).width) + 24, 4096), tall = Math.ceil(px * 1.4);
+  const map = canvasTexture(width, tall, (ctx) => {
+    ctx.font = font; ctx.fillStyle = color; ctx.textBaseline = "middle";
+    ctx.fillText(text, 12, tall / 2, width - 24);
   });
+  map.anisotropy = ANISOTROPY;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false, fog: false }));
-  sprite.scale.set(34, 4.25, 1);
-  sprite.center.set(0, 0.5);
+  sprite.scale.set(height * width / tall, height, 1);
   return sprite;
+}
+/** Repository names appear over buildings within PLATE_RANGE of the camera. */
+function updatePlates() {
+  for (const building of city.children) {
+    const { repo, top, plate } = building.userData;
+    if (!repo) continue;
+    const near = camera.position.distanceTo(building.position) < PLATE_RANGE;
+    if (near === Boolean(plate)) continue;
+    if (near) {
+      const name = textSprite(repo.full_name.split("/").pop(), 96, 0.9, "#e6edf3");
+      name.position.y = top + 1.6;
+      building.add(name);
+      building.userData.plate = name;
+    } else {
+      building.remove(plate);
+      dispose(plate);
+      building.userData.plate = null;
+    }
+  }
 }
 /** District slab with a paved lot under each building; the gaps read as streets. */
 function district(plate, lots) {
@@ -345,7 +401,8 @@ function district(plate, lots) {
     pad.castShadow = false;
     group.add(pad);
   }
-  const label = labelSprite(plate.owner);
+  const label = textSprite(plate.owner.toUpperCase(), 160, 2.6, "#c9d4e6");
+  label.center.set(0, 0.5);
   label.position.set(plate.x, 0.4, plate.depth + 4);
   group.add(slab, label);
   return group;
@@ -377,7 +434,7 @@ function rebuild(doc, repos) {
   orbit.radius = span * 0.85 + 40;
   moon.target.position.copy(orbit.target);
   moon.position.set(width / 2 - span * 0.7, span * 0.9 + 40, depth / 2 + span * 0.5);
-  Object.assign(moon.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far: span * 4 + 200 });
+  Object.assign(moon.shadow.camera, { left: -span * 0.8, right: span * 0.8, top: span * 0.8, bottom: -span * 0.8, near: 1, far: span * 4 + 200 });
   moon.shadow.camera.updateProjectionMatrix();
   placeCamera();
 }
@@ -526,10 +583,19 @@ canvas.addEventListener("pointerup", (e) => {
   if (drag && !drag.moved && state.doc) select(pick(e));
   drag = null;
 });
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), aim = new THREE.Vector3();
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
   orbit.idle = false;
-  orbit.radius = Math.min(Math.max(orbit.radius * Math.exp(e.deltaY * 0.001), 15), 2000);
+  const next = Math.min(Math.max(orbit.radius * Math.exp(e.deltaY * 0.001), 5), 3000);
+  // Zooming in pulls the view toward what is under the cursor.
+  pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  if (next < orbit.radius && raycaster.ray.intersectPlane(groundPlane, aim)) {
+    aim.y = orbit.target.y;
+    orbit.target.lerp(aim, 1 - next / orbit.radius);
+  }
+  orbit.radius = next;
   placeCamera();
 }, { passive: false });
 
