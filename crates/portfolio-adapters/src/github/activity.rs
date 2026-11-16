@@ -76,7 +76,7 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock, P: GitHubPacer>
 
     /// `Ok(None)`: this repository cannot be read (denied, moved, malformed).
     /// `Err`: stop. 401 is `Unauthorized`; an interruption is `Unavailable`.
-    fn json(&self, path: &str, revision: &str) -> Result<Option<Value>, SourceReadError> {
+    fn observed_json(&self, path: &str, revision: &str) -> Result<Option<Value>, SourceReadError> {
         let response = self.get(path, revision)?;
         match response.status {
             200 => Ok(serde_json::from_slice(&response.body).ok()),
@@ -120,7 +120,7 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock, P: GitHubPacer>
         revision: &str,
     ) -> Result<Option<RepositoryActivity>, SourceReadError> {
         let base = format!("/repos/{}/{}", repo.owner, repo.name);
-        let Some(identity) = self.json(&base, revision)? else {
+        let Some(identity) = self.observed_json(&base, revision)? else {
             return Ok(None);
         };
         // A reused name must not attribute another repository's work to this ID.

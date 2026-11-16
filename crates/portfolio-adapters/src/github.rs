@@ -16,6 +16,8 @@ use std::{
 };
 
 mod activity;
+mod content;
+mod gitobject;
 mod incremental;
 mod live;
 mod retry;
