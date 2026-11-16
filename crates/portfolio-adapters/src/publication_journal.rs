@@ -5,7 +5,10 @@
 use portfolio_app::publish_coordinator::{Intent, PublicationJournal, State};
 use portfolio_domain::Result;
 use serde::{Deserialize, Serialize};
-use std::{io::Write, path::PathBuf};
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+};
 
 pub struct FileJournal {
     path: PathBuf,
@@ -62,10 +65,7 @@ impl FileJournal {
         f.write_all(&serde_json::to_vec(rows)?)?;
         f.sync_all()?;
         std::fs::rename(&tmp, &self.path)?;
-        if let Some(dir) = self.path.parent().filter(|d| !d.as_os_str().is_empty()) {
-            std::fs::File::open(dir)?.sync_all()?;
-        }
-        Ok(())
+        sync_dir(&self.path)
     }
 
     fn intent(row: &Row) -> Intent {
@@ -113,4 +113,18 @@ impl PublicationJournal for FileJournal {
         row.state = state_name(state).into();
         self.save(&rows)
     }
+}
+
+/// Make the rename durable by fsyncing its directory. Unix only: Windows cannot open a directory
+/// with `File::open` (access denied), so there the rename itself is the commit point.
+#[cfg(unix)]
+fn sync_dir(path: &Path) -> Result<()> {
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::File::open(dir)?.sync_all()?;
+    }
+    Ok(())
+}
+#[cfg(not(unix))]
+fn sync_dir(_: &Path) -> Result<()> {
+    Ok(())
 }
