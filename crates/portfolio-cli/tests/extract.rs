@@ -235,6 +235,20 @@ fn denied_repository_exits_two_and_still_writes_the_gap() {
     );
 }
 #[test]
+fn rejected_token_stops_the_run_with_no_output_file() {
+    let env = Env::new("rejected", content(&["README.md"]));
+    let mut routes = world();
+    routes[0] = ("".into(), 401, json!({}));
+    env.serve(routes);
+    let (code, _, err) = env.run();
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains("401"), "{err}");
+    assert!(!err.contains(TOKEN));
+    assert!(!env.0.join("extraction.json").exists());
+    assert!(!env.0.join("extraction.json.partial").exists());
+    assert_eq!(env.urls().lines().count(), 1, "no request after the 401");
+}
+#[test]
 fn unavailable_blob_exits_two() {
     let env = Env::new("unavail", content(&["README.md"]));
     let mut routes = world();
@@ -251,6 +265,17 @@ fn bad_configuration_fails_with_no_output_file() {
         (
             "route",
             json!({"acme/other": {"branch": "main", "paths": [], "max_files": 1, "max_bytes_per_file": 1}}),
+        ),
+        (
+            "mixed",
+            json!({
+                "acme/tool": {"branch": "main", "paths": ["README.md"], "max_files": 4, "max_bytes_per_file": 4096},
+                "zz/other": {"branch": "main", "paths": [], "max_files": 1, "max_bytes_per_file": 1},
+            }),
+        ),
+        (
+            "branch",
+            json!({"acme/tool": {"branch": "../main", "paths": [], "max_files": 1, "max_bytes_per_file": 1}}),
         ),
         (
             "nobound",

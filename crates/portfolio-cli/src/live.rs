@@ -3,8 +3,9 @@
 //! the operator-named environment variable and passed on to curl's stdin.
 use portfolio_adapters::{
     github::{
-        CurlTransport, GitHubAccess, GitHubAdapter, GitHubClock, GitHubCredential, GitHubPolicy,
-        RetryPolicy, SystemClock, SystemPacer, CURL_ENV,
+        safe_branch, CurlTransport, GitHubAccess, GitHubAdapter, GitHubClock, GitHubCredential,
+        GitHubPolicy, GitHubTransport, MetadataRequest, MetadataResponse, RetryPolicy, SystemClock,
+        SystemPacer, TransportError, CURL_ENV,
     },
     publication_journal::FileJournal,
     registry::{ExpectedHead, RegistrySqliteStore},
@@ -28,6 +29,7 @@ use portfolio_domain::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
+    cell::Cell,
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
     time::Duration,
@@ -81,6 +83,12 @@ fn transport() -> CurlTransport {
     }
 }
 fn adapter(config_path: &Path) -> Result<Live> {
+    adapter_with(config_path, transport())
+}
+fn adapter_with<T: GitHubTransport>(
+    config_path: &Path,
+    transport: T,
+) -> Result<GitHubAdapter<T, Grant, SystemClock, SystemPacer>> {
     let config: Config = serde_json::from_slice(&std::fs::read(config_path)?)?;
     // Fail closed before reading the token: a name curl inherits would put the
     // credential back into its environment. Case-insensitive for portability.
@@ -113,7 +121,7 @@ fn adapter(config_path: &Path) -> Result<Live> {
             repositories: config.repositories,
         },
         GitHubCredential::new(token).map_err(|e| format!("invalid token: {e:?}"))?,
-        transport(),
+        transport,
         Grant(config.grant_revision),
         SystemClock,
         retry,
@@ -310,6 +318,31 @@ pub fn publish(
     ))
 }
 
+const TOKEN_REJECTED: &str = "GitHub rejected the token (401); extract stopped and wrote no file";
+
+/// Run-scoped credential latch for `extract` (D72). The content adapter reports 401 and 403
+/// alike, so the transport records a 401 and refuses every later request with that token.
+struct Latch<'a> {
+    inner: CurlTransport,
+    rejected: &'a Cell<bool>,
+}
+impl GitHubTransport for Latch<'_> {
+    fn get(
+        &self,
+        request: &MetadataRequest,
+        credential: &GitHubCredential,
+    ) -> std::result::Result<MetadataResponse, TransportError> {
+        if self.rejected.get() {
+            return Err(TransportError::Failed);
+        }
+        let response = self.inner.get(request, credential)?;
+        if response.status == 401 {
+            self.rejected.set(true);
+        }
+        Ok(response)
+    }
+}
+
 /// Read the configured files of every configured repository through the content adapter and
 /// write the file `publish` reads. Per repository the branch is resolved once and the commit
 /// pinned for the whole read. The bool is false when a read was denied, unavailable or failed
@@ -319,7 +352,21 @@ pub fn extract(config: &Path, output: &Path) -> Result<(Value, bool)> {
     if parsed.content.is_empty() {
         return Err("config has no `content` section; nothing to extract".into());
     }
-    let source = adapter(config)?;
+    // A config error exits before any request (EXTRACT-CLI.md, D72), so check every route first.
+    for (route, content) in &parsed.content {
+        if !parsed.repositories.contains_key(route) {
+            return Err(format!("content route {route} is not in `repositories`").into());
+        }
+        if !safe_branch(&content.branch) {
+            return Err(format!("content route {route} has an unsafe branch name").into());
+        }
+    }
+    let rejected = Cell::new(false);
+    let latch = Latch {
+        inner: transport(),
+        rejected: &rejected,
+    };
+    let source = adapter_with(config, latch)?;
     let scope = SourceScope {
         source: SourceKind::GitHub,
         id: parsed.scope_id.clone(),
@@ -334,6 +381,7 @@ pub fn extract(config: &Path, output: &Path) -> Result<(Value, bool)> {
             .to_string();
         let commit = match source.resolve_branch(&id, &content.branch) {
             Ok(commit) => commit,
+            Err(_) if rejected.get() => return Err(TOKEN_REJECTED.into()),
             Err(error) => {
                 complete = false;
                 let kind = match error {
@@ -357,6 +405,9 @@ pub fn extract(config: &Path, output: &Path) -> Result<(Value, bool)> {
             max_bytes_per_file: content.max_bytes_per_file,
         };
         let found = extract_repository(&source, &scope, &id, &commit, &content.paths, limits);
+        if rejected.get() {
+            return Err(TOKEN_REJECTED.into());
+        }
         complete &= found.gaps.iter().all(|g| {
             !matches!(
                 g.kind,

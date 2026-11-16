@@ -34,6 +34,12 @@ fn str_at<'a>(v: &'a Value, key: &str) -> Result<&'a str> {
     v[key].as_str().ok_or(SourceReadError::Unavailable)
 }
 
+/// Whether `resolve_branch` will request `branch`: at most eight plain segments. Callers
+/// can reject an unsafe name as configuration before any request.
+pub fn safe_branch(branch: &str) -> bool {
+    branch.split('/').count() <= MAX_DEPTH && branch.split('/').all(plain)
+}
+
 impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock, P: GitHubPacer>
     GitHubAdapter<T, A, C, P>
 {
@@ -97,7 +103,7 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock, P: GitHubPacer>
     /// C0: resolve the configured branch to a full commit SHA, once per acquisition.
     /// The caller pins the result; a later branch move never changes that acquisition.
     pub fn resolve_branch(&self, repository_id: &str, branch: &str) -> Result<String> {
-        if branch.split('/').count() > MAX_DEPTH || !branch.split('/').all(plain) {
+        if !safe_branch(branch) {
             return Err(SourceReadError::Unauthorized);
         }
         let revision = self.revision()?;

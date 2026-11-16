@@ -10,7 +10,7 @@ Mill Board #1483 (child of #1031), scope default D71. `portfolio-cli extract CON
 "content": {"acme/tool": {"branch": "main", "paths": ["README.md", "docs/ARCH.md"], "max_files": 8, "max_bytes_per_file": 65536}}
 ```
 
-All four keys are required and unknown keys are rejected: a bound has no default, and the operator lists the exact files (no directory discovery, D63). `select_docs` still filters the list, so unsafe or surplus paths become gaps. A config with no `content` section, a route missing from `repositories`, or any other config error exits 1 before any request and writes nothing.
+All four keys are required and unknown keys are rejected: a bound has no default, and the operator lists the exact files (no directory discovery, D63). `select_docs` still filters the list, so unsafe or surplus paths become gaps. A config with no `content` section, a route missing from `repositories`, an unsafe branch name, or any other config error exits 1 before any request and writes nothing (D72).
 
 ## Behaviour
 
@@ -20,7 +20,7 @@ Stdout is `{schema_version, complete, pinned_commits, candidates, gaps}`; it nev
 
 ## Exit status
 
-0 when every read produced content or a benign gap (`missing`, `truncated`, `unsupported`, `unsafe_path`, `over_file_limit`, `no_capability_section`, `invalid_contract_id`). 2 when any gap is `denied`, `unavailable`, `hash_mismatch` or `wrong_revision`; the file is still written with every gap listed. 1 on error, with no output file.
+0 when every read produced content or a benign gap (`missing`, `truncated`, `unsupported`, `unsafe_path`, `over_file_limit`, `no_capability_section`, `invalid_contract_id`). 2 when any gap is `denied`, `unavailable`, `hash_mismatch` or `wrong_revision`; the file is still written with every gap listed. 1 on error, with no output file. A 401 is an error, not a gap: the token was rejected, so the run stops at once, sends no further request and writes no file (D45, D72). A 403, 404 or identity mismatch stays a per-route `denied` gap and the run continues.
 
 ## Not covered
 
