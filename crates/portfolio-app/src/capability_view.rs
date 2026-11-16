@@ -5,6 +5,7 @@
 //! inferred and planned stay separate; nothing here infers equivalence, a canonical choice or an
 //! approval. A denied capability and a nonexistent one give the same empty answer.
 use crate::registry::{DecisionAuthority, RegistryAccess, RegistryModel, Selection};
+use crate::registry_query::hash;
 use portfolio_domain::registry::{Applicability, Basis, Instant, Missing};
 use portfolio_domain::taxonomy::index;
 use portfolio_domain::{Result, Status};
@@ -12,6 +13,8 @@ use serde::Serialize;
 use std::collections::HashMap;
 
 const MAX_BOUND: usize = 1000;
+/// The one diagnostic for any unusable cursor: unknown, hidden, forged or stale alike.
+pub const INVALID_CURSOR: &str = "invalid or changed cursor";
 
 pub struct Request<'a> {
     pub knowledge: &'a str,
@@ -20,7 +23,7 @@ pub struct Request<'a> {
     pub stale_before: &'a str,
     /// One capability by ID, or all visible ones.
     pub capability: Option<&'a str>,
-    /// Resume after this visible capability ID. A hidden or unknown ID is one invalid-cursor error.
+    /// Resume after this visible capability ID. A hidden or unknown ID is one [`INVALID_CURSOR`] error.
     pub after: Option<&'a str>,
     pub max_capabilities: usize,
     pub max_provisions: usize,
@@ -28,6 +31,9 @@ pub struct Request<'a> {
 
 #[derive(Debug, Eq, PartialEq, Serialize)]
 pub struct CapabilityView {
+    /// SHA-256 of the complete visible answer for this request's filters, times and cutoff,
+    /// independent of paging. Hidden-only changes leave it unchanged.
+    pub snapshot: String,
     pub capabilities: Vec<CapabilityOut>,
     /// More visible capabilities exist than `max_capabilities`. Never a completeness claim.
     pub truncated: bool,
@@ -91,33 +97,17 @@ pub fn capability_view(
         .iter()
         .filter(|v| v.applicability != Applicability::Outside)
         .map(|v| v.claim);
-    let mut entries: Vec<_> = index(view.entities.iter().copied(), claims);
-    if let Some(after) = request.after {
-        let at = entries
-            .iter()
-            .position(|e| e.capability.id == after)
-            .ok_or("invalid cursor")?;
-        entries.drain(..=at);
-    }
-    let mut entries: Vec<_> = entries
+    // Map the complete visible answer first: the snapshot covers every page, never hidden data.
+    let mut capabilities: Vec<CapabilityOut> = index(view.entities.iter().copied(), claims)
         .into_iter()
         .filter(|e| request.capability.is_none_or(|id| e.capability.id == id))
-        .collect();
-    let truncated = entries.len() > request.max_capabilities;
-    entries.truncate(request.max_capabilities);
-    let next = truncated
-        .then(|| entries.last().map(|e| e.capability.id.clone()))
-        .flatten();
-    let capabilities = entries
-        .into_iter()
         .map(|e| CapabilityOut {
             id: e.capability.id.clone(),
             label: e.capability.label.clone(),
-            provisions_truncated: e.provisions.len() > request.max_provisions,
+            provisions_truncated: false,
             provisions: e
                 .provisions
                 .iter()
-                .take(request.max_provisions)
                 .map(|p| {
                     let (applicability, selection) = labels[p.claim_id];
                     ProvisionOut {
@@ -146,7 +136,25 @@ pub fn capability_view(
         .map(|m| (*m).clone())
         .collect();
     missing.sort_by(|a, b| (&a.subject, &a.dimension).cmp(&(&b.subject, &b.dimension)));
+    let snapshot = hash(&(&capabilities, &missing))?;
+    if let Some(after) = request.after {
+        let at = capabilities
+            .iter()
+            .position(|c| c.id == after)
+            .ok_or(INVALID_CURSOR)?;
+        capabilities.drain(..=at);
+    }
+    let truncated = capabilities.len() > request.max_capabilities;
+    capabilities.truncate(request.max_capabilities);
+    for c in &mut capabilities {
+        c.provisions_truncated = c.provisions.len() > request.max_provisions;
+        c.provisions.truncate(request.max_provisions);
+    }
+    let next = truncated
+        .then(|| capabilities.last().map(|c| c.id.clone()))
+        .flatten();
     Ok(CapabilityView {
+        snapshot,
         capabilities,
         truncated,
         next,
