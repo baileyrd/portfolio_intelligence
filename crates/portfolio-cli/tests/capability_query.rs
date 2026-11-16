@@ -7,7 +7,10 @@ use portfolio_domain::content::{extract, ContentFile};
 use portfolio_domain::registry::{Envelope, SourceRef};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::{path::PathBuf, process::Command};
+use std::{
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 const DOC: &str = "## Capabilities\n- `gw`: Routes HTTP requests\n\n## Planned capabilities\n- `sso`: Single sign-on\n";
 struct Open;
@@ -99,7 +102,7 @@ fn policy(dir: &Temp, name: &str, sources: &[SourceRef]) -> PathBuf {
     std::fs::write(&p, serde_json::to_vec(sources).unwrap()).unwrap();
     p
 }
-fn run(db: &PathBuf, req: &PathBuf, pol: &PathBuf) -> std::process::Output {
+fn run(db: &Path, req: &Path, pol: &Path) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_portfolio-cli"))
         .args([
             "capability-query".as_ref(),
