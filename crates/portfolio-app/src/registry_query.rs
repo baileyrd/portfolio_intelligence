@@ -47,7 +47,7 @@ pub enum Direction {
     Incoming,
     Both,
 }
-fn hash(v: &impl Serialize) -> Result<String> {
+pub(crate) fn hash(v: &impl Serialize) -> Result<String> {
     Ok(format!("{:x}", Sha256::digest(serde_json::to_vec(v)?)))
 }
 fn selection(v: Selection) -> &'static str {

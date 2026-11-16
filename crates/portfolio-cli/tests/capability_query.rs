@@ -91,7 +91,7 @@ fn database(dir: &Temp, name: &str, e: &Envelope) -> (PathBuf, Vec<SourceRef>) {
 fn request(dir: &Temp, limit: usize, cursor: Value) -> PathBuf {
     let p = dir
         .0
-        .join(format!("req-{limit}-{cursor}.json").replace('"', ""));
+        .join(format!("req-{limit}-{cursor}.json").replace(['"', ':'], "_"));
     std::fs::write(
         &p,
         json!({"contract":"portfolio-capability-query-v1","knowledge":"2026-11-12T00:00:00Z",
@@ -195,6 +195,47 @@ fn pagination_walks_every_capability_once() {
         ids.iter().collect::<std::collections::BTreeSet<_>>().len(),
         4
     );
+}
+
+#[test]
+fn a_cursor_is_rejected_when_the_request_grant_or_visible_data_changes() {
+    let dir = temp("stale");
+    let (db, sources) = database(&dir, "a", &registry(&[1, 2], true));
+    let pol = policy(&dir, "a", &sources);
+    let first = body(&run(&db, &request(&dir, 1, Value::Null), &pol));
+    assert_eq!(first["snapshot"].as_str().map(str::len), Some(64));
+    let next = first["next"].clone();
+    let rejected = |o: std::process::Output| {
+        assert_eq!(o.status.code(), Some(1));
+        assert!(o.stdout.is_empty());
+        String::from_utf8_lossy(&o.stderr).into_owned()
+    };
+    // Unchanged request, grant and data: accepted.
+    let second = run(&db, &request(&dir, 1, next.clone()), &pol);
+    assert_eq!(second.status.code(), Some(0));
+    assert_eq!(body(&second)["snapshot"], first["snapshot"]);
+    // Changed request (page size).
+    let changed_request = rejected(run(&db, &request(&dir, 2, next.clone()), &pol));
+    // Changed grant between pages: repository 2 revoked.
+    let revoked: Vec<_> = sources
+        .iter()
+        .filter(|s| s.record_id != "2" && !s.record_id.starts_with("docs/r2.md"))
+        .cloned()
+        .collect();
+    let rev = policy(&dir, "rev", &revoked);
+    let changed_grant = rejected(run(&db, &request(&dir, 1, next.clone()), &rev));
+    // Changed visible data: a registry with another repository.
+    let (other, other_sources) = database(&dir, "b", &registry(&[1, 2, 3], true));
+    let opol = policy(&dir, "b", &other_sources);
+    let changed_data = rejected(run(&other, &request(&dir, 1, next.clone()), &opol));
+    // Forged binding with a real capability ID.
+    let id = next.as_str().unwrap().split_once(':').unwrap().1;
+    let forged = json!(format!("{}:{id}", "0".repeat(64)));
+    let forged = rejected(run(&db, &request(&dir, 1, forged), &pol));
+    // One diagnostic for every case: nothing tells a hidden change from any other.
+    for e in [changed_grant, changed_data, forged] {
+        assert_eq!(e, changed_request);
+    }
 }
 
 #[test]

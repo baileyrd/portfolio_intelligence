@@ -383,7 +383,7 @@ Not covered: transactional publish, crash/stale-writer recovery, grant-filtered 
 
 ## M5.1d — #1478 capability-query CLI (local implementer evidence)
 
-`crates/portfolio-cli/tests/capability_query.rs` runs the real binary against temp SQLite registries populated through the library (6 tests): stable labelled JSON and byte-identical database after a query; pagination visits each capability once; a revoked grant equals a dataset that never had the records, and no grant gives an empty exit 0; a partial registry exits 2 with a valid body; bad bounds, wrong contract, bad cursor and a missing database exit 1 with no stdout and create nothing; help lists the command. `crates/portfolio-app/tests/capability_view.rs` adds the cursor test (hidden and unknown IDs give one error). Not covered: publish command (child 5), live data.
+`crates/portfolio-cli/tests/capability_query.rs` runs the real binary against temp SQLite registries populated through the library (7 tests): stable labelled JSON and byte-identical database after a query; pagination visits each capability once; a cursor is rejected with one diagnostic when the request, the grant or the visible data changed between pages, or its binding is forged; a revoked grant equals a dataset that never had the records, and no grant gives an empty exit 0; a partial registry exits 2 with a valid body; bad bounds, wrong contract, bad cursor and a missing database exit 1 with no stdout and create nothing; help lists the command. `crates/portfolio-app/tests/capability_view.rs` adds the cursor test (hidden and unknown IDs give one error). Not covered: publish command (child 5), live data.
 
 ## M5.1e — #1479 publish command (local implementer evidence)
 
