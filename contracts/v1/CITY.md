@@ -23,8 +23,8 @@ Each repository: `id`, `full_name`, `private`, `archived`, `fork`, `retrieved_at
 | `activity_retrieved_at` | string or null | when the activity snapshot read this repository (`retrieved_at` there); null exactly when `open_pr_count` is |
 | `open_pr_count` | integer or null | activity snapshot; null without one or when the repository was unavailable |
 | `open_issue_count` | integer or null | activity snapshot, as above |
-| `ci_state` | `passing`, `failing`, `pending` or null | not observed (GITHUB-ACTIVITY increment 2) |
-| `review` | `{awaiting_review, changes_requested, approved}` or null | not observed (increment 2) |
+| `ci_state` | `passing`, `failing`, `pending` or null | activity snapshot: check runs on the default branch head; null when there are none or they are unreadable or unknown |
+| `review` | `{awaiting_review, changes_requested, approved}` or null | activity snapshot: open pull requests by latest review, not GitHub's review decision |
 | `authors` | list of `{login, account_type, open_pr_count}` or null | activity snapshot |
 
 ## Rules
@@ -55,4 +55,4 @@ Encoding (a night skyline): one floor per open pull request; footprint = open is
 
 ## Not in this slice
 
-Ingestion of check/CI status and review state (GITHUB-ACTIVITY increment 2); live GitHub access; automated browser tests of the page (checked by hand in headless Chrome against the example); any write, classification or recommendation.
+Live GitHub access; automated browser tests of the page (checked by hand in headless Chrome against the example); any write, classification or recommendation.

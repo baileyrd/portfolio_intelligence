@@ -1,9 +1,9 @@
 //! Read-only `portfolio-city-v2` projection: one building per repository.
 //!
 //! Every activity field is `Option`: `None` means *not observed*, never zero.
-//! `pushed_at` comes from retained sync rows; pull request, issue and author
-//! fields come from an activity snapshot when one is supplied (D68). CI and
-//! review state are not ingested yet. Activity carries its own observation
+//! `pushed_at` comes from retained sync rows; pull request, issue,
+//! CI, review and author fields come from an activity snapshot when one is
+//! supplied (D68). Activity carries its own observation
 //! time, distinct from metadata sync and document generation (D10). See
 //! `contracts/v1/CITY.md`.
 use crate::{
@@ -63,7 +63,7 @@ pub struct Building {
     pub retrieved_at: String,
     /// Last push as GitHub reported it. Metadata only: not development activity.
     pub pushed_at: Option<String>,
-    /// When the pull request, issue and author fields were read; `None` with them.
+    /// When the activity fields below were read; `None` with them.
     pub activity_retrieved_at: Option<String>,
     pub open_pr_count: Option<u64>,
     /// Never GitHub's `open_issues_count`, which also counts pull requests.
@@ -122,7 +122,7 @@ pub fn city(records: &[SyncRecord], generated_at: &str) -> Result<City, SourceRe
     })
 }
 
-/// Fill pull request, issue and author fields, with their observation times,
+/// Fill pull request, issue, author, CI and review fields, with their observation times,
 /// from a verified snapshot. Repositories the snapshot did not observe keep `None`.
 pub fn with_activity(mut city: City, snapshot: &ActivitySnapshot) -> City {
     city.activity_generated_at = Some(snapshot.generated_at.clone());
@@ -135,6 +135,8 @@ pub fn with_activity(mut city: City, snapshot: &ActivitySnapshot) -> City {
         building.open_pr_count = Some(activity.open_pr_count);
         building.open_issue_count = Some(activity.open_issue_count);
         building.authors = Some(activity.authors.clone());
+        building.ci_state = activity.ci_state;
+        building.review = activity.review.clone();
     }
     city
 }

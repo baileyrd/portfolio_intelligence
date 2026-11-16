@@ -38,10 +38,13 @@ impl GitHubClock for Clock {
 }
 type Routes = BTreeMap<String, (u16, Vec<u8>)>;
 /// Answers by path; an unlisted path is a test failure, so every request is accounted for.
+/// Check and review reads default to 404 (not observed) and are kept out of `seen`,
+/// so the listing tests below stay about listing.
 #[derive(Clone, Default)]
 struct Fake {
     routes: Rc<RefCell<Routes>>,
     seen: Rc<RefCell<Vec<String>>>,
+    detail: Rc<RefCell<Vec<String>>>,
 }
 impl Fake {
     fn route(&self, path: &str, status: u16, body: &Value) {
@@ -68,6 +71,22 @@ impl GitHubTransport for Fake {
         assert_eq!(credential.bearer(), TOKEN);
         assert!(!request.follow_redirects());
         let path = request.url().strip_prefix(ORIGIN).unwrap().to_owned();
+        if path.contains("/check-runs?") || path.contains("/reviews?") {
+            self.detail.borrow_mut().push(path.clone());
+            let (status, body) = self
+                .routes
+                .borrow()
+                .get(&path)
+                .cloned()
+                .unwrap_or((404, b"{}".to_vec()));
+            return Ok(MetadataResponse {
+                etag: None,
+                status,
+                body,
+                link: None,
+                rate: RateHeaders::default(),
+            });
+        }
         self.seen.borrow_mut().push(path.clone());
         let (status, body) = self
             .routes
@@ -357,4 +376,250 @@ fn rejected_credential_aborts_and_token_echo_halts_the_run() {
     assert!(!report.complete && report.observed.is_empty());
     assert_eq!(report.unavailable, [1, 2]);
     assert_eq!(*fake.seen.borrow(), ["/repos/acme/a"]);
+}
+
+fn checks(name: &str) -> String {
+    format!("/repos/acme/{name}/commits/HEAD/check-runs?per_page=100")
+}
+fn reviews(name: &str, number: u64) -> String {
+    format!("/repos/acme/{name}/pulls/{number}/reviews?per_page=100")
+}
+fn runs(states: &[(&str, Option<&str>)]) -> Value {
+    let list: Vec<Value> = states
+        .iter()
+        .map(|(status, conclusion)| json!({"status": status, "conclusion": conclusion, "name": "ignored"}))
+        .collect();
+    json!({"total_count": list.len(), "check_runs": list})
+}
+fn review(reviewer: u64, state: &str) -> Value {
+    json!({"user": {"id": reviewer, "login": "ignored"}, "state": state, "body": "ignored"})
+}
+fn ci_of(body: Value) -> Option<portfolio_app::city_view::CiState> {
+    let fake = Fake::default();
+    fake.repo("a", 1, vec![]);
+    fake.route(&checks("a"), 200, &body);
+    adapter(&fake).activity(&[repo(1, "a")]).unwrap().observed[0].ci_state
+}
+
+#[test]
+fn check_runs_combine_to_failing_over_pending_over_passing() {
+    use portfolio_app::city_view::CiState::*;
+    let done = |c| ("completed", Some(c));
+    assert_eq!(
+        ci_of(runs(&[done("success"), done("skipped"), done("neutral")])),
+        Some(Passing)
+    );
+    assert_eq!(
+        ci_of(runs(&[done("success"), ("in_progress", None)])),
+        Some(Pending)
+    );
+    assert_eq!(
+        ci_of(runs(&[("queued", None), done("failure"), done("success")])),
+        Some(Failing)
+    );
+    assert_eq!(ci_of(runs(&[done("timed_out")])), Some(Failing));
+}
+
+#[test]
+fn absent_unknown_or_truncated_check_runs_are_not_observed_never_passing() {
+    assert_eq!(ci_of(runs(&[])), None);
+    assert_eq!(
+        ci_of(runs(&[
+            ("completed", Some("success")),
+            ("completed", Some("brand_new"))
+        ])),
+        None
+    );
+    assert_eq!(ci_of(runs(&[("teleporting", None)])), None);
+    assert_eq!(ci_of(runs(&[("completed", None)])), None);
+    // More runs exist than the one page read.
+    assert_eq!(
+        ci_of(
+            json!({"total_count": 101, "check_runs": [{"status": "completed", "conclusion": "success"}]})
+        ),
+        None
+    );
+    assert_eq!(ci_of(json!(["not", "an", "object"])), None);
+    // Unreadable checks (the fake's default 404) leave the counts intact.
+    let fake = Fake::default();
+    fake.repo("a", 1, vec![issue(1)]);
+    let report = adapter(&fake).activity(&[repo(1, "a")]).unwrap();
+    assert_eq!(
+        (
+            report.observed[0].open_issue_count,
+            report.observed[0].ci_state
+        ),
+        (1, None)
+    );
+    assert!(report.unavailable.is_empty());
+}
+
+#[test]
+fn reviews_count_each_pull_request_by_its_reviewers_latest_decisions() {
+    let fake = Fake::default();
+    fake.repo(
+        "a",
+        1,
+        vec![
+            pull(1, "octo-dev", "User"),
+            pull(2, "octo-dev", "User"),
+            pull(3, "octo-dev", "User"),
+            pull(4, "octo-dev", "User"),
+            issue(5),
+        ],
+    );
+    // 1: nothing decisive. 2: approved, then another reviewer asks for changes.
+    fake.route(
+        &reviews("a", 1),
+        200,
+        &json!([review(7, "COMMENTED"), review(7, "PENDING")]),
+    );
+    fake.route(
+        &reviews("a", 2),
+        200,
+        &json!([review(7, "APPROVED"), review(8, "CHANGES_REQUESTED")]),
+    );
+    // 3: changes requested, later approved by the same reviewer.
+    fake.route(
+        &reviews("a", 3),
+        200,
+        &json!([review(7, "CHANGES_REQUESTED"), review(7, "APPROVED")]),
+    );
+    // 4: approval dismissed, so it is awaiting review again.
+    fake.route(
+        &reviews("a", 4),
+        200,
+        &json!([review(7, "APPROVED"), review(7, "DISMISSED")]),
+    );
+    let report = adapter(&fake).activity(&[repo(1, "a")]).unwrap();
+    let counts = report.observed[0].review.clone().unwrap();
+    assert_eq!(
+        (
+            counts.awaiting_review,
+            counts.changes_requested,
+            counts.approved
+        ),
+        (2, 1, 1)
+    );
+    // One review read per pull request, none for the issue.
+    assert_eq!(
+        fake.detail
+            .borrow()
+            .iter()
+            .filter(|p| p.contains("/reviews?"))
+            .count(),
+        4
+    );
+}
+
+#[test]
+fn no_open_pull_requests_is_an_observed_zero_and_any_unreadable_review_is_not_observed() {
+    let fake = Fake::default();
+    fake.repo("a", 1, vec![issue(1)]);
+    fake.repo(
+        "b",
+        2,
+        vec![pull(1, "octo-dev", "User"), pull(2, "octo-dev", "User")],
+    );
+    fake.route(&reviews("b", 1), 200, &json!([review(7, "APPROVED")]));
+    // b's second pull request is unreadable (default 404): the whole split is unknown.
+    fake.repo("c", 3, vec![pull(1, "octo-dev", "User")]);
+    fake.route(&reviews("c", 1), 200, &json!([review(7, "SOMETHING_NEW")]));
+    let report = adapter(&fake)
+        .activity(&[repo(1, "a"), repo(2, "b"), repo(3, "c")])
+        .unwrap();
+    let [a, b, c] = &report.observed[..] else {
+        panic!("expected three observations");
+    };
+    let zero = a.review.clone().unwrap();
+    assert_eq!(
+        (zero.awaiting_review, zero.changes_requested, zero.approved),
+        (0, 0, 0)
+    );
+    assert_eq!((b.open_pr_count, &b.review), (2, &None));
+    assert_eq!((c.open_pr_count, &c.review), (1, &None));
+}
+
+fn verdict_of(list: Value) -> Option<(u64, u64, u64)> {
+    let fake = Fake::default();
+    fake.repo("a", 1, vec![pull(1, "octo-dev", "User")]);
+    fake.route(&reviews("a", 1), 200, &list);
+    let report = adapter(&fake).activity(&[repo(1, "a")]).unwrap();
+    report.observed[0]
+        .review
+        .as_ref()
+        .map(|c| (c.awaiting_review, c.changes_requested, c.approved))
+}
+
+#[test]
+fn a_decisive_review_without_an_identifiable_reviewer_is_not_observed() {
+    let ghost = |state: &str| json!({"user": null, "state": state});
+    // Two deleted accounts must not merge into one reviewer.
+    assert_eq!(
+        verdict_of(json!([ghost("CHANGES_REQUESTED"), ghost("APPROVED")])),
+        None
+    );
+    assert_eq!(
+        verdict_of(json!([ghost("CHANGES_REQUESTED"), ghost("DISMISSED")])),
+        None
+    );
+    for bad in [
+        json!({"state": "APPROVED"}),
+        json!({"user": {}, "state": "APPROVED"}),
+        json!({"user": {"id": "7"}, "state": "APPROVED"}),
+        json!({"user": {"id": 0}, "state": "CHANGES_REQUESTED"}),
+        json!({"user": {"id": -7}, "state": "APPROVED"}),
+    ] {
+        assert_eq!(verdict_of(json!([review(7, "APPROVED"), bad])), None);
+    }
+    // An unidentifiable comment decides nothing, so it is harmless.
+    assert_eq!(
+        verdict_of(json!([ghost("COMMENTED"), review(7, "APPROVED")])),
+        Some((0, 0, 1))
+    );
+}
+
+#[test]
+fn a_full_page_of_reviews_or_too_many_pull_requests_is_not_observed() {
+    let fake = Fake::default();
+    fake.repo("a", 1, vec![pull(1, "octo-dev", "User")]);
+    fake.route(
+        &reviews("a", 1),
+        200,
+        &Value::Array(vec![review(7, "APPROVED"); 100]),
+    );
+    let report = adapter(&fake).activity(&[repo(1, "a")]).unwrap();
+    assert_eq!(report.observed[0].review, None);
+
+    let fake = Fake::default();
+    fake.route(
+        "/repos/acme/a",
+        200,
+        &json!({"id": 1, "open_issues_count": 101}),
+    );
+    let many = |from: u64, to: u64| {
+        Value::Array((from..=to).map(|n| pull(n, "octo-dev", "User")).collect())
+    };
+    fake.route(&listing("a", 1), 200, &many(1, 100));
+    fake.route(&listing("a", 2), 200, &many(101, 101));
+    let report = adapter(&fake).activity(&[repo(1, "a")]).unwrap();
+    assert_eq!(
+        (report.observed[0].open_pr_count, &report.observed[0].review),
+        (101, &None)
+    );
+    assert!(
+        !fake.detail.borrow().iter().any(|p| p.contains("/reviews?")),
+        "no review is read past the bound"
+    );
+}
+
+#[test]
+fn a_rejected_credential_on_a_detail_read_still_aborts() {
+    let fake = Fake::default();
+    fake.repo("a", 1, vec![]);
+    fake.route(&checks("a"), 401, &json!({}));
+    assert_eq!(
+        adapter(&fake).activity(&[repo(1, "a")]),
+        Err(SourceReadError::Unauthorized)
+    );
 }

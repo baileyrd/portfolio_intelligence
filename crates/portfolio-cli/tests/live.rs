@@ -209,11 +209,20 @@ fn activity_snapshot_fills_the_city_and_is_bound_to_its_grant() {
             r#"[{"number":1,"user":{"login":"octo-dev","type":"User"}},
                 {"number":2,"user":{"login":"build-bot[bot]","type":"Bot"},"pull_request":{}}]"#,
         ),
+        (
+            "*/repos/acme/a/commits/HEAD/check-runs[?]per_page=100",
+            r#"{"total_count":2,"check_runs":[{"status":"completed","conclusion":"success"},
+                {"status":"in_progress","conclusion":null}]}"#,
+        ),
+        (
+            "*/repos/acme/a/pulls/2/reviews[?]per_page=100",
+            r#"[{"user":{"id":7},"state":"CHANGES_REQUESTED"}]"#,
+        ),
         ("*/repos/acme/a", r#"{"id":1,"open_issues_count":2}"#),
     ]);
     let (code, report, _) = env.run_with("activity", &["activity.json"], true);
     assert_eq!(code, 0);
-    assert_eq!(report["contract"], "portfolio-activity-v1");
+    assert_eq!(report["contract"], "portfolio-activity-v2");
     assert_eq!(
         (report["observed"].as_u64(), report["unavailable"].as_u64()),
         (Some(1), Some(0))
@@ -232,8 +241,15 @@ fn activity_snapshot_fills_the_city_and_is_bound_to_its_grant() {
     );
     assert_eq!(building["authors"][0]["login"], "build-bot[bot]");
     assert_eq!(building["authors"][0]["account_type"], "Bot");
-    // CI and review state are not ingested yet.
-    assert!(building["ci_state"].is_null() && building["review"].is_null());
+    assert_eq!(building["ci_state"], "pending");
+    assert_eq!(
+        (
+            building["review"]["awaiting_review"].as_u64(),
+            building["review"]["changes_requested"].as_u64(),
+            building["review"]["approved"].as_u64()
+        ),
+        (Some(0), Some(1), Some(0))
+    );
     // Activity keeps the time it was read, apart from metadata sync time.
     assert!(building["activity_retrieved_at"].is_string());
     assert!(city["activity_generated_at"].is_string());

@@ -162,7 +162,7 @@ fn history(config: &Path, database: &Path) -> Result<(Live, Vec<SyncRecord>)> {
 }
 
 /// Read open pull requests and issues for every retained, unarchived
-/// repository and write a `portfolio-activity-v1` snapshot (GITHUB-ACTIVITY.md).
+/// repository and write a `portfolio-activity-v2` snapshot (GITHUB-ACTIVITY.md).
 /// The bool is false when the run stopped early: the caller should exit non-zero.
 pub fn activity(config: &Path, database: &Path, output: &Path) -> Result<(Value, bool)> {
     let (source, records) = history(config, database)?;
@@ -176,7 +176,7 @@ pub fn activity(config: &Path, database: &Path, output: &Path) -> Result<(Value,
     std::fs::rename(&partial, output)?;
     Ok((
         json!({
-            "schema_version": 1,
+            "schema_version": activity::SCHEMA_VERSION,
             "contract": activity::CONTRACT,
             "complete": snapshot.complete,
             "observed": snapshot.repositories.len(),
