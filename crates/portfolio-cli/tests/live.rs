@@ -206,8 +206,8 @@ fn activity_snapshot_fills_the_city_and_is_bound_to_its_grant() {
     env.curl_routes(&[
         (
             "*/repos/acme/a/issues[?]state=open*page=1",
-            r#"[{"user":{"login":"octo-dev","type":"User"}},
-                {"user":{"login":"build-bot[bot]","type":"Bot"},"pull_request":{}}]"#,
+            r#"[{"number":1,"user":{"login":"octo-dev","type":"User"}},
+                {"number":2,"user":{"login":"build-bot[bot]","type":"Bot"},"pull_request":{}}]"#,
         ),
         ("*/repos/acme/a", r#"{"id":1,"open_issues_count":2}"#),
     ]);

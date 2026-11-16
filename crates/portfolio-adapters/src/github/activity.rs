@@ -23,12 +23,20 @@ fn account_type(s: &str) -> bool {
     !s.is_empty() && s.len() <= 40 && s.bytes().all(|b| b.is_ascii_alphabetic())
 }
 
-/// Count open items. `None` when any row is not shaped like an issue.
+/// Count open items. `None` when any row is not shaped like an issue, or an
+/// issue number is missing or repeats: page-number paging during concurrent
+/// opens and closes can repeat one item and skip another while the total
+/// still matches GitHub's count.
 fn tally(id: u64, items: &[Value], retrieved_at: String) -> Option<RepositoryActivity> {
     let mut authors: BTreeMap<(String, String), u64> = BTreeMap::new();
+    let mut numbers = BTreeSet::new();
     let (mut pulls, mut issues) = (0, 0);
     for item in items {
         let item = item.as_object()?;
+        let number = item.get("number")?.as_u64().filter(|n| *n > 0)?;
+        if !numbers.insert(number) {
+            return None;
+        }
         if item.get("pull_request").is_none_or(Value::is_null) {
             issues += 1;
             continue;

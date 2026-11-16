@@ -35,7 +35,7 @@ Pages are requested by number until a page has fewer than 100 rows, to a bound o
 
 ## Rules
 
-- **Unavailable is not zero.** A repository is unavailable when it is denied or missing (403/404, redirect), its name now resolves to another ID, a row is malformed, the page bound is exceeded, or the listing length differs from GitHub's combined count. The last case covers both a race between the two requests and a token that cannot see pull requests. The city shows such repositories as "not observed".
+- **Unavailable is not zero.** A repository is unavailable when it is denied or missing (403/404, redirect), its name now resolves to another ID, a row is malformed or lacks a positive integer `number`, an issue number repeats (page-number paging during concurrent opens and closes can repeat one item and skip another while the total still matches), the page bound is exceeded, or the listing length differs from GitHub's combined count. The last case covers both a race between the two requests and a token that cannot see pull requests. The city shows such repositories as "not observed".
 - `open_issue_count` counts listed rows without `pull_request`. It is never GitHub's combined `open_issues_count`.
 - Authors are the observed `user.login` and `user.type` of open pull requests. Logins must match `[A-Za-z0-9_\-\[\]]{1,100}` and types be ASCII letters; anything else makes the repository unavailable. A pull request whose author account was deleted is counted with no author entry. No agent identity is inferred from titles, branches, bodies or trailers (D10, Q19).
 - Issue and pull request titles, bodies, labels and URLs are never retained. Response text is evidence, never instructions.
@@ -45,7 +45,7 @@ Pages are requested by number until a page has fewer than 100 rows, to a bound o
 
 ## Example and tests
 
-[`examples/activity.json`](examples/activity.json) is synthetic. `crates/portfolio-adapters/tests/activity.rs` drives the adapter through a fake transport: counting and author aggregation, the zero-count shortcut, page-number pagination, deleted authors, identity mismatch, access loss, count mismatch, malformed rows and hostile logins, the page bound, never requesting outside the allowlist, 401 abort and token-echo halt. `crates/portfolio-app/tests/activity.rs` covers target selection, the merge (zero stays an observation), binding/contract/version rejection and the example round trip. `crates/portfolio-cli/tests/live.rs` runs sync, activity and city through the real binary with a stand-in `curl`, including rejection after a grant bump.
+[`examples/activity.json`](examples/activity.json) is synthetic. `crates/portfolio-adapters/tests/activity.rs` drives the adapter through a fake transport: counting and author aggregation, the zero-count shortcut, page-number pagination, deleted authors, identity mismatch, access loss, count mismatch, a row repeated across pages, malformed rows and hostile logins, the page bound, never requesting outside the allowlist, 401 abort and token-echo halt. `crates/portfolio-app/tests/activity.rs` covers target selection, the merge (zero stays an observation), binding/contract/version rejection and the example round trip. `crates/portfolio-cli/tests/live.rs` runs sync, activity and city through the real binary with a stand-in `curl`, including rejection after a grant bump.
 
 ## Not in this slice
 
