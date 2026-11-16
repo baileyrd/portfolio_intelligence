@@ -66,7 +66,7 @@ impl<'de> Visitor<'de> for UniqueKeys {
         Ok(())
     }
 }
-fn unambiguous_value(raw: &str) -> SyncResult<Value> {
+pub(super) fn unambiguous_value(raw: &str) -> SyncResult<Value> {
     let mut deserializer = serde_json::Deserializer::from_str(raw);
     UniqueKeys
         .deserialize(&mut deserializer)
