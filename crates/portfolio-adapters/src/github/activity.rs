@@ -54,8 +54,11 @@ enum Verdict {
     Approved,
 }
 /// Reviews arrive oldest first. Comments and pending drafts decide nothing;
-/// a dismissal withdraws that reviewer's earlier decision. This is the latest
-/// observed reviews, not GitHub's branch-protection review decision.
+/// a dismissal withdraws that reviewer's earlier decision. A decisive review
+/// without a positive reviewer ID (a deleted account, a missing or malformed
+/// `user`) makes the verdict unknown: it cannot be told apart from any other
+/// reviewer. This is the latest observed reviews, not GitHub's
+/// branch-protection review decision.
 fn verdict(reviews: &Value) -> Option<Verdict> {
     let reviews = reviews.as_array()?;
     // A full page may be followed by more: not observed, never guessed.
@@ -64,17 +67,17 @@ fn verdict(reviews: &Value) -> Option<Verdict> {
     }
     let mut latest: BTreeMap<u64, bool> = BTreeMap::new();
     for review in reviews {
-        // A deleted reviewer account shares the ID 0 slot.
-        let reviewer = match &review["user"] {
-            Value::Null => 0,
-            user => user["id"].as_u64()?,
-        };
-        match review["state"].as_str()? {
-            "APPROVED" => latest.insert(reviewer, true),
-            "CHANGES_REQUESTED" => latest.insert(reviewer, false),
-            "DISMISSED" => latest.remove(&reviewer),
-            "COMMENTED" | "PENDING" => None,
+        let approved = match review["state"].as_str()? {
+            "APPROVED" => Some(true),
+            "CHANGES_REQUESTED" => Some(false),
+            "DISMISSED" => None,
+            "COMMENTED" | "PENDING" => continue,
             _ => return None,
+        };
+        let reviewer = review["user"]["id"].as_u64().filter(|id| *id > 0)?;
+        match approved {
+            Some(approved) => latest.insert(reviewer, approved),
+            None => latest.remove(&reviewer),
         };
     }
     Some(if latest.values().any(|approved| !approved) {

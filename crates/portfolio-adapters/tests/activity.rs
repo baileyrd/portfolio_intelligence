@@ -540,6 +540,45 @@ fn no_open_pull_requests_is_an_observed_zero_and_any_unreadable_review_is_not_ob
     assert_eq!((c.open_pr_count, &c.review), (1, &None));
 }
 
+fn verdict_of(list: Value) -> Option<(u64, u64, u64)> {
+    let fake = Fake::default();
+    fake.repo("a", 1, vec![pull(1, "octo-dev", "User")]);
+    fake.route(&reviews("a", 1), 200, &list);
+    let report = adapter(&fake).activity(&[repo(1, "a")]).unwrap();
+    report.observed[0]
+        .review
+        .as_ref()
+        .map(|c| (c.awaiting_review, c.changes_requested, c.approved))
+}
+
+#[test]
+fn a_decisive_review_without_an_identifiable_reviewer_is_not_observed() {
+    let ghost = |state: &str| json!({"user": null, "state": state});
+    // Two deleted accounts must not merge into one reviewer.
+    assert_eq!(
+        verdict_of(json!([ghost("CHANGES_REQUESTED"), ghost("APPROVED")])),
+        None
+    );
+    assert_eq!(
+        verdict_of(json!([ghost("CHANGES_REQUESTED"), ghost("DISMISSED")])),
+        None
+    );
+    for bad in [
+        json!({"state": "APPROVED"}),
+        json!({"user": {}, "state": "APPROVED"}),
+        json!({"user": {"id": "7"}, "state": "APPROVED"}),
+        json!({"user": {"id": 0}, "state": "CHANGES_REQUESTED"}),
+        json!({"user": {"id": -7}, "state": "APPROVED"}),
+    ] {
+        assert_eq!(verdict_of(json!([review(7, "APPROVED"), bad])), None);
+    }
+    // An unidentifiable comment decides nothing, so it is harmless.
+    assert_eq!(
+        verdict_of(json!([ghost("COMMENTED"), review(7, "APPROVED")])),
+        Some((0, 0, 1))
+    );
+}
+
 #[test]
 fn a_full_page_of_reviews_or_too_many_pull_requests_is_not_observed() {
     let fake = Fake::default();
