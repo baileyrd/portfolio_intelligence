@@ -1,6 +1,6 @@
 # City view projection (`portfolio-city-v1`)
 
-Mill Board #1480 (child of #1048), decisions D57–D60, D62, D63. A read-only projection of retained GitHub sync history, drawn by the static page in `web/city/` as a 3D city: one building per repository. Additive: source-read major 1, `github-sync-v3`, the sync database schema and every existing contract are unchanged.
+Mill Board #1480 (child of #1048), decisions D62, D64–D67, D69. A read-only projection of retained GitHub sync history, drawn by the static page in `web/city/` as a 3D city: one building per repository. Additive: source-read major 1, `github-sync-v3`, the sync database schema and every existing contract are unchanged.
 
 ## Document
 
@@ -18,7 +18,7 @@ Each repository: `id`, `full_name`, `private`, `archived`, `fork`, `retrieved_at
 
 | Activity field | Type | Source today |
 |---|---|---|
-| `pushed_at` | string or null | `pushed_at` of the newest retained row; null when absent or not a string |
+| `pushed_at` | string or null | `pushed_at` of the newest retained row; null when absent, not a string or not an RFC 3339 time; the page also treats an unreadable time as not observed |
 | `open_pr_count` | integer or null | activity snapshot; null without one or when the repository was unavailable |
 | `open_issue_count` | integer or null | activity snapshot, as above |
 | `ci_state` | `passing`, `failing`, `pending` or null | not observed (GITHUB-ACTIVITY increment 2) |
@@ -30,7 +30,7 @@ Each repository: `id`, `full_name`, `private`, `archived`, `fork`, `retrieved_at
 - **null means not observed, never zero.** Every activity field is always present; consumers must not treat null as empty. The page draws such a repository as an outline and prints "not observed".
 - `open_issue_count` is never GitHub's `open_issues_count`, which also counts pull requests.
 - `pushed_at` is metadata, not evidence of development activity; age shown from it is observed inactivity, never abandonment or a lifecycle state (D10).
-- `authors` carries the observed login and account type only. No agent identity is inferred from branch names, trailers or bodies (Q17).
+- `authors` carries the observed login and account type only. No agent identity is inferred from branch names, trailers or bodies (Q19).
 - Like `repos`, this is authorized history under the current scope and grant, not a current inventory. A repository missing here may be unsynced, hidden or deleted.
 - Unknown fields and unknown `ci_state` values are rejected by the Rust types (`deny_unknown_fields`). A breaking change needs a new contract identifier.
 

@@ -2,14 +2,14 @@
 //!
 //! Every activity field is `Option`: `None` means *not observed*, never zero.
 //! `pushed_at` comes from retained sync rows; pull request, issue and author
-//! fields come from an activity snapshot when one is supplied (D61). CI and
+//! fields come from an activity snapshot when one is supplied (D68). CI and
 //! review state are not ingested yet. See `contracts/v1/CITY.md`.
 use crate::{
     activity::ActivitySnapshot,
     sync::SyncRecord,
     sync_view::{latest_repositories, RepositoryView},
 };
-use portfolio_domain::source::SourceReadError;
+use portfolio_domain::{registry::Instant, source::SourceReadError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -36,7 +36,7 @@ pub struct ReviewCounts {
 }
 
 /// Observed author of open pull requests. Login and account type only: no
-/// agent identity is inferred from branch names or trailers (D10, Q17).
+/// agent identity is inferred from branch names or trailers (D10, Q19).
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Author {
@@ -127,9 +127,11 @@ pub fn with_activity(mut city: City, snapshot: &ActivitySnapshot) -> City {
     city
 }
 
+/// Only an RFC 3339 time is copied; anything else is not observed.
 fn pushed_at(raw_json: &str) -> Option<String> {
     let row: Value = serde_json::from_str(raw_json).ok()?;
-    row["pushed_at"].as_str().map(str::to_owned)
+    let at = row["pushed_at"].as_str()?;
+    Instant::parse(at).ok().map(|_| at.to_owned())
 }
 
 fn building(view: RepositoryView, pushed_at: Option<String>) -> Building {
