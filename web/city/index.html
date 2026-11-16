@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portfolio City</title>
+<style>
+  :root {
+    --bg: #0e1117; --panel: #161b22; --line: #2a313c; --text: #e6edf3; --dim: #8b949e;
+    --pass: #45d48f; --fail: #ff5a52; --pend: #f2b53c; --none: #9aa7bd; --review: #58a6ff;
+    font: 14px/1.45 system-ui, "Segoe UI", sans-serif; color: var(--text);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); overflow: hidden; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  aside { position: fixed; top: 0; bottom: 0; width: 300px; background: var(--panel);
+          display: flex; flex-direction: column; }
+  #left { left: 0; border-right: 1px solid var(--line); }
+  #right { right: 0; border-left: 1px solid var(--line); padding: 16px; overflow: auto; }
+  header { padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 16px; margin: 0 0 2px; }
+  h2 { font-size: 15px; margin: 0 0 4px; overflow-wrap: anywhere; }
+  .dim { color: var(--dim); font-size: 12px; }
+  .controls { padding: 12px 16px; display: grid; gap: 8px; border-bottom: 1px solid var(--line); }
+  input[type=search] { width: 100%; padding: 6px 8px; background: var(--bg); color: var(--text);
+                       border: 1px solid var(--line); border-radius: 6px; }
+  label { display: flex; gap: 8px; align-items: center; }
+  button { font: inherit; color: var(--text); background: #21262d; border: 1px solid var(--line);
+           border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+  button:hover, button:focus-visible { border-color: var(--review); outline: none; }
+  #list { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; }
+  #list button { width: 100%; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
+                 background: none; display: grid; grid-template-columns: 10px 1fr auto; gap: 8px;
+                 align-items: center; text-align: left; padding: 8px 16px; }
+  #list button[aria-current=true] { background: #1f2a3a; }
+  #list .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dot { width: 10px; height: 10px; border-radius: 2px; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 12px 0; }
+  dt { color: var(--dim); } dd { margin: 0; overflow-wrap: anywhere; }
+  .unobserved { color: var(--dim); font-style: italic; }
+  #legend { position: fixed; left: 316px; bottom: 12px; background: rgba(22,27,34,.82);
+            border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px;
+            display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; max-width: calc(100% - 632px); }
+  #legend span { display: inline-flex; gap: 6px; align-items: center; }
+  #tip { position: fixed; pointer-events: none; background: var(--panel); border: 1px solid var(--line);
+         border-radius: 6px; padding: 4px 8px; font-size: 12px; }
+  #state { position: fixed; inset: 0 300px; display: grid; place-content: center; padding: 24px; }
+  #state > div { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+                 padding: 20px 28px; text-align: center; max-width: 560px; }
+  #state code { background: var(--bg); padding: 2px 6px; border-radius: 4px; }
+  #state.error #state-msg { color: var(--fail); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="3D city of repositories. The list on the left holds the same data."></canvas>
+
+<aside id="left">
+  <header>
+    <h1>Portfolio City</h1>
+    <div class="dim" id="meta">No data loaded</div>
+  </header>
+  <div class="controls">
+    <button id="open" type="button">Open city JSON…</button>
+    <input id="file" type="file" accept="application/json,.json" hidden>
+    <input id="search" type="search" placeholder="Filter by name" aria-label="Filter by name">
+    <label><input id="active" type="checkbox" checked> Active only (30 days)</label>
+    <label><input id="archived" type="checkbox"> Show archived</label>
+  </div>
+  <ul id="list" aria-label="Repositories, most open pull requests first"></ul>
+</aside>
+
+<aside id="right" aria-live="polite">
+  <p class="dim" id="hint">Select a building or a list row. Drag to orbit, shift-drag to pan, wheel to zoom toward the cursor. Names appear as you get close.</p>
+  <div id="detail" hidden>
+    <h2 id="d-name"></h2>
+    <a id="d-link" class="dim" target="_blank" rel="noopener noreferrer">Open on GitHub</a>
+    <dl id="d-fields"></dl>
+    <div class="dim">Authors are observed logins and account types. No agent identity is inferred.</div>
+  </div>
+</aside>
+
+<div id="legend" hidden>
+  <span><b>Floors</b> open PRs</span>
+  <span><b>Footprint</b> open issues</span>
+  <span><b>Windows</b></span>
+  <span><i class="dot" style="background:var(--pass)"></i>CI passing</span>
+  <span><i class="dot" style="background:var(--fail)"></i>CI failing</span>
+  <span><i class="dot" style="background:var(--pend)"></i>CI pending</span>
+  <span><i class="dot" style="background:var(--none)"></i>CI not observed</span>
+  <span><i class="dot" style="background:var(--review)"></i>Beacon: awaiting review</span>
+  <span>Fewer lit windows = longer since last push</span>
+  <span>Empty lot = activity not observed</span>
+</div>
+<div id="tip" hidden></div>
+
+<div id="state"><div>
+  <p id="state-msg">Open a <code>portfolio-city-v1</code> file, or drop one here.</p>
+  <p class="dim">Create one with <code>portfolio-cli city CONFIG DATABASE &gt; city.json</code>.<br>
+     A synthetic sample is at <code>contracts/v1/examples/city.json</code>.</p>
+</div></div>
+
+<script src="three.min.js"></script>
+<script>
+"use strict";
+// Portfolio City: renders one portfolio-city-v1 document (contracts/v1/CITY.md).
+// Read-only. No network access except an optional same-origin city.json.
+const CONTRACT = "portfolio-city-v1";
+const DAY_MS = 86400000, ACTIVE_DAYS = 30, FADE_DAYS = 120, CELL = 12;
+const CI_COLOR = { passing: 0x45d48f, failing: 0xff5a52, pending: 0xf2b53c };
+const NONE_COLOR = 0x9aa7bd, REVIEW_COLOR = 0x58a6ff;
+const $ = (id) => document.getElementById(id);
+
+const state = { doc: null, selected: null };
+
+// ---- data -----------------------------------------------------------------
+/** Returns the repositories of a valid document, or throws with a reason. */
+function parseCity(text) {
+  const doc = JSON.parse(text);
+  if (doc.schema_version !== 1 || doc.contract !== CONTRACT)
+    throw new Error(`Not a ${CONTRACT} version 1 document.`);
+  if (!Array.isArray(doc.repositories)) throw new Error("Document has no repositories list.");
+  return doc;
+}
+/** Days from the last push to the snapshot; null when either time is missing or unreadable. */
+function daysSincePush(repo, now) {
+  const pushed = typeof repo.pushed_at === "string" ? Date.parse(repo.pushed_at) : NaN;
+  return Number.isFinite(pushed) && Number.isFinite(now) ? Math.max(0, (now - pushed) / DAY_MS) : null;
+}
+
+/** Active = open work, or a recent push. Unknown activity stays visible. */
+function isActive(repo, now) {
+  if (repo.open_pr_count > 0 || repo.open_issue_count > 0) return true;
+  const days = daysSincePush(repo, now);
+  return days === null || days <= ACTIVE_DAYS;
+}
+function visible(doc, filter) {
+  const now = Date.parse(doc.generated_at), needle = filter.search.toLowerCase();
+  return doc.repositories
+    .filter((r) => filter.archived || !r.archived)
+    .filter((r) => !filter.active || isActive(r, now))
+    .filter((r) => r.full_name.toLowerCase().includes(needle))
+    .sort((a, b) => (b.open_pr_count ?? -1) - (a.open_pr_count ?? -1) || a.full_name.localeCompare(b.full_name));
+}
+
+// ---- layout: one square district per owner, laid out left to right --------
+function layout(repos) {
+  const districts = new Map();
+  for (const repo of repos) {
+    const owner = repo.full_name.split("/")[0];
+    if (!districts.has(owner)) districts.set(owner, []);
+    districts.get(owner).push(repo);
+  }
+  const lots = [], plates = [];
+  let x0 = 0;
+  for (const [owner, members] of [...districts].sort(([a], [b]) => a.localeCompare(b))) {
+    const cols = Math.ceil(Math.sqrt(members.length)), rows = Math.ceil(members.length / cols);
+    members.forEach((repo, i) =>
+      lots.push({ repo, x: x0 + (i % cols + 0.5) * CELL, z: (Math.floor(i / cols) + 0.5) * CELL }));
+    plates.push({ owner, x: x0, width: cols * CELL, depth: rows * CELL });
+    x0 += cols * CELL + CELL;
+  }
+  const width = Math.max(x0 - CELL, CELL), depth = Math.max(...plates.map((p) => p.depth), CELL);
+  return { lots, plates, width, depth };
+}
+
+// ---- scene: a night skyline ------------------------------------------------
+// Floors = open PRs, footprint = open issues, window colour = CI state,
+// share of lit windows = how recently the repository was pushed.
+const FLOOR = 1.7, PODIUM = 1.1, HORIZON = 0x1a2140, LOBBY_COLOR = 0xffd9a0, PLATE_RANGE = 70;
+const renderer = new THREE.WebGLRenderer({ canvas: $("scene"), antialias: true, logarithmicDepthBuffer: true, powerPreference: "high-performance" });
+const ANISOTROPY = renderer.capabilities.getMaxAnisotropy();
+// Render above device resolution (supersampling) up to a pixel budget; the
+// budget shrinks if frames get slow, but never below native resolution.
+const quality = { budget: 16e6, slow: 0 };
+function renderScale() {
+  const native = innerWidth * innerHeight * devicePixelRatio ** 2;
+  return devicePixelRatio * Math.min(2, Math.max(1, Math.sqrt(quality.budget / native)));
+}
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+function canvasTexture(width, height, draw) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width; canvas.height = height;
+  draw(canvas.getContext("2d"), width, height);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+const css = (hex) => `#${hex.toString(16).padStart(6, "0")}`;
+
+const scene = new THREE.Scene();
+scene.background = canvasTexture(4, 2048, (ctx, w, h) => {
+  const sky = ctx.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, "#04060d"); sky.addColorStop(0.55, "#0b1024"); sky.addColorStop(1, css(HORIZON));
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+});
+scene.fog = new THREE.FogExp2(HORIZON, 0.0028);
+scene.add(new THREE.HemisphereLight(0x9fb2ff, 0x10131c, 0.9));
+const moon = new THREE.DirectionalLight(0xc4d2ff, 1.5);
+moon.castShadow = true;
+moon.shadow.mapSize.set(4096, 4096);
+moon.shadow.radius = 2;
+moon.shadow.bias = -0.0005;
+scene.add(moon, moon.target);
+const earth = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000),
+  new THREE.MeshStandardMaterial({ color: 0x0b0f18, roughness: 1 }));
+earth.rotation.x = -Math.PI / 2;
+earth.position.y = -0.02;
+earth.receiveShadow = true;
+scene.add(earth);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 8000);
+const city = new THREE.Group();
+scene.add(city);
+const orbit = { target: new THREE.Vector3(), theta: 0.65, phi: 1.12, radius: 120, idle: true };
+let dirty = true;
+
+function placeCamera() {
+  const { target, theta, phi, radius } = orbit;
+  camera.position.set(
+    target.x + radius * Math.sin(phi) * Math.sin(theta),
+    target.y + radius * Math.cos(phi),
+    target.z + radius * Math.sin(phi) * Math.cos(theta));
+  camera.lookAt(target);
+  updatePlates();
+  dirty = true;
+}
+function resize() {
+  renderer.setPixelRatio(renderScale());
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  dirty = true;
+}
+// Slow orbit until the first interaction; never when reduced motion is asked for.
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function frame() {
+  if (orbit.idle && !calm && state.doc) { orbit.theta += 0.0008; placeCamera(); }
+  if (dirty) {
+    const started = performance.now();
+    renderer.render(scene, camera);
+    dirty = false;
+    // Three slow frames in a row: give up some supersampling.
+    quality.slow = performance.now() - started > 40 ? quality.slow + 1 : 0;
+    if (quality.slow >= 3 && renderScale() > devicePixelRatio) { quality.budget *= 0.7; quality.slow = 0; resize(); }
+  }
+  requestAnimationFrame(frame);
+}
+
+// Deterministic per-repository randomness, so a building looks the same every load.
+function seeded(seed) {
+  let s = seed >>> 0 || 1;
+  return () => ((s = Math.imul(s ^ (s >>> 15), 2246822507) ^ Math.imul(s ^ (s >>> 13), 3266489909), (s ^= s >>> 16) >>> 0) / 4294967296);
+}
+const ciColor = (repo) => CI_COLOR[repo.ci_state] ?? NONE_COLOR;
+/** 1 = pushed at snapshot time, 0.06 = long quiet. Unknown push time reads as half lit. */
+function freshness(repo, now) {
+  const days = daysSincePush(repo, now);
+  return days === null ? 0.5 : Math.max(0.06, 1 - days / FADE_DAYS);
+}
+
+// Windows are drawn by the shader from the face's UVs, so their edges stay
+// sharp at any zoom. A cols x rows texture only says which windows are lit.
+const WINDOW_GLSL = `
+  vec2 wg = vEmissiveMapUv * grid;
+  vec2 wf = fract(wg);
+  vec2 ww = max(fwidth(wg), vec2(1e-4));
+  vec2 lo = smoothstep(vec2(0.13, 0.2) - ww, vec2(0.13, 0.2) + ww, wf);
+  vec2 hi = 1.0 - smoothstep(vec2(0.87, 0.85) - ww, vec2(0.87, 0.85) + ww, wf);
+  float pane = lo.x * hi.x * lo.y * hi.y * smoothstep(0.012, 0.012 + ww.x, abs(wf.x - 0.5));
+  float distant = smoothstep(0.25, 0.9, max(ww.x, ww.y));
+  pane = mix(pane, 0.45, distant);
+  totalEmissiveRadiance *= pane * (0.8 + 0.2 * wf.y);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.016, 0.026), pane);
+  roughnessFactor = mix(roughnessFactor, 0.12, pane * (1.0 - distant));
+  metalnessFactor = mix(metalnessFactor, 0.6, pane * (1.0 - distant));
+`;
+/** Wall material for a face of cols x rows windows; `lit` is the share switched on. */
+function facade(seed, cols, rows, hex, lit) {
+  const random = seeded(seed), data = new Uint8Array(cols * rows * 4);
+  for (let i = 0; i < cols * rows; i++) {
+    const level = random() < lit ? 0.55 + random() * 0.45 : 0;
+    data.set([(hex >> 16 & 255) * level, (hex >> 8 & 255) * level, (hex & 255) * level, 255], i * 4);
+  }
+  const lights = new THREE.DataTexture(data, cols, rows);
+  Object.assign(lights, { colorSpace: THREE.SRGBColorSpace, magFilter: THREE.NearestFilter,
+    minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, needsUpdate: true });
+  const material = new THREE.MeshStandardMaterial({ color: 0x262e40, emissive: 0xffffff, emissiveMap: lights, emissiveIntensity: 1.5, roughness: 0.6, metalness: 0.2 });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.grid = { value: new THREE.Vector2(cols, rows) };
+    shader.fragmentShader = "uniform vec2 grid;\n" + shader.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>" + WINDOW_GLSL);
+  };
+  material.customProgramCacheKey = () => "windows";
+  return material;
+}
+const CONCRETE = new THREE.MeshStandardMaterial({ color: 0x3a4458, roughness: 0.85 });
+const ROOF = new THREE.MeshStandardMaterial({ color: 0x242b3a, roughness: 0.9 });
+const glowTexture = canvasTexture(256, 256, (ctx) => {
+  const halo = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  halo.addColorStop(0, "rgba(255,255,255,1)"); halo.addColorStop(0.25, "rgba(255,255,255,.45)"); halo.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = halo; ctx.fillRect(0, 0, 256, 256);
+});
+function halo(color, size) {
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  sprite.scale.setScalar(size);
+  return sprite;
+}
+function solid(geometry, material, y) {
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.y = y;
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** Plot whose activity was never observed: a surveyed but empty lot. */
+function ghostLot(side) {
+  const box = new THREE.BoxGeometry(side, 0.5, side);
+  const lot = new THREE.Mesh(box, new THREE.MeshStandardMaterial({ color: NONE_COLOR, transparent: true, opacity: 0.12 }));
+  lot.position.y = 0.25;
+  lot.add(new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineBasicMaterial({ color: 0x8b949e })));
+  return [lot];
+}
+/** Podium, one lit floor per open PR, a CI-coloured parapet, and a review beacon. */
+function tower(repo, side, now) {
+  const floors = repo.open_pr_count, top = PODIUM + floors * FLOOR, parts = [];
+  const cols = Math.max(2, Math.round(side / 1.1)), lobby = facade(repo.id + 7, cols, 1, LOBBY_COLOR, 0.85);
+  lobby.emissiveIntensity = 0.7;
+  parts.push(solid(new THREE.BoxGeometry(side + 0.6, PODIUM, side + 0.6), [lobby, lobby, ROOF, ROOF, lobby, lobby], PODIUM / 2));
+  if (floors > 0) {
+    const wall = facade(repo.id, cols, floors, ciColor(repo), freshness(repo, now));
+    parts.push(solid(new THREE.BoxGeometry(side, floors * FLOOR, side), [wall, wall, ROOF, ROOF, wall, wall], PODIUM + (floors * FLOOR) / 2));
+  }
+  const rim = floors > 0 ? side : side + 0.6;
+  const parapet = solid(new THREE.BoxGeometry(rim + 0.12, 0.22, rim + 0.12),
+    new THREE.MeshStandardMaterial({ color: 0x000000, emissive: ciColor(repo), emissiveIntensity: 0.25 + 0.6 * freshness(repo, now) }), top + 0.11);
+  parapet.castShadow = false;
+  parts.push(parapet, solid(new THREE.BoxGeometry(rim - 0.3, 0.3, rim - 0.3), ROOF, top + 0.15), solid(new THREE.BoxGeometry(rim * 0.4, 0.6, rim * 0.4), CONCRETE, top + 0.6));
+  const waiting = repo.review?.awaiting_review ?? 0;
+  if (waiting > 0) {
+    const mast = 1.5 + Math.min(waiting, 8) * 0.45;
+    parts.push(solid(new THREE.CylinderGeometry(0.06, 0.09, mast, 16), CONCRETE, top + 0.7 + mast / 2));
+    const lamp = halo(REVIEW_COLOR, 2.4 + Math.sqrt(waiting));
+    lamp.position.y = top + 0.7 + mast;
+    parts.push(lamp);
+  }
+  return parts;
+}
+function makeBuilding({ repo, x, z }, now) {
+  const side = repo.open_issue_count === null ? 4 : Math.min(3 + 1.2 * Math.sqrt(repo.open_issue_count), CELL - 3);
+  const building = new THREE.Group();
+  building.position.set(x, 0.3, z);
+  building.userData = { repo, side, top: repo.open_pr_count === null ? 0.5 : PODIUM + repo.open_pr_count * FLOOR + 0.7 };
+  building.add(...(repo.open_pr_count === null ? ghostLot(side) : tower(repo, side, now)));
+  return building;
+}
+
+/** Text as a sprite `height` world units tall, drawn at `px` pixels for close zoom. */
+function textSprite(text, px, height, color) {
+  const font = `600 ${px}px system-ui, "Segoe UI", sans-serif`, probe = document.createElement("canvas").getContext("2d");
+  probe.font = font;
+  const width = Math.min(Math.ceil(probe.measureText(text).width) + 24, 4096), tall = Math.ceil(px * 1.4);
+  const map = canvasTexture(width, tall, (ctx) => {
+    ctx.font = font; ctx.fillStyle = color; ctx.textBaseline = "middle";
+    ctx.fillText(text, 12, tall / 2, width - 24);
+  });
+  map.anisotropy = ANISOTROPY;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false, fog: false }));
+  sprite.scale.set(height * width / tall, height, 1);
+  return sprite;
+}
+/** Repository names appear over buildings within PLATE_RANGE of the camera. */
+function updatePlates() {
+  for (const building of city.children) {
+    const { repo, top, plate } = building.userData;
+    if (!repo) continue;
+    const near = camera.position.distanceTo(building.position) < PLATE_RANGE;
+    if (near === Boolean(plate)) continue;
+    if (near) {
+      const name = textSprite(repo.full_name.split("/").pop(), 96, 0.9, "#e6edf3");
+      name.position.y = top + 1.6;
+      building.add(name);
+      building.userData.plate = name;
+    } else {
+      building.remove(plate);
+      dispose(plate);
+      building.userData.plate = null;
+    }
+  }
+}
+/** District slab with a paved lot under each building; the gaps read as streets. */
+function district(plate, lots) {
+  const group = new THREE.Group();
+  const slab = solid(new THREE.BoxGeometry(plate.width + 2, 0.2, plate.depth + 2),
+    new THREE.MeshStandardMaterial({ color: 0x161c29, roughness: 0.95 }), 0.1);
+  slab.position.x = plate.x + plate.width / 2; slab.position.z = plate.depth / 2;
+  slab.castShadow = false;
+  const pavement = new THREE.MeshStandardMaterial({ color: 0x2a3344, roughness: 0.9 });
+  for (const lot of lots) {
+    const pad = solid(new THREE.BoxGeometry(CELL - 2.2, 0.1, CELL - 2.2), pavement, 0.25);
+    pad.position.x = lot.x; pad.position.z = lot.z;
+    pad.castShadow = false;
+    group.add(pad);
+  }
+  const label = textSprite(plate.owner.toUpperCase(), 160, 2.6, "#c9d4e6");
+  label.center.set(0, 0.5);
+  label.position.set(plate.x, 0.4, plate.depth + 4);
+  group.add(slab, label);
+  return group;
+}
+function dispose(object) {
+  object.traverse((o) => {
+    o.geometry?.dispose();
+    for (const material of [o.material].flat().filter(Boolean)) {
+      if (material === CONCRETE || material === ROOF) continue;
+      if (material.map !== glowTexture) material.map?.dispose();
+      material.emissiveMap?.dispose();
+      material.dispose();
+    }
+  });
+}
+const marker = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)),
+  new THREE.LineBasicMaterial({ color: 0xffffff, fog: false }));
+marker.visible = false;
+scene.add(marker);
+
+function rebuild(doc, repos) {
+  for (const child of [...city.children]) { city.remove(child); dispose(child); }
+  const { lots, plates, width, depth } = layout(repos), now = Date.parse(doc.generated_at);
+  for (const plate of plates)
+    city.add(district(plate, lots.filter((lot) => lot.x >= plate.x && lot.x <= plate.x + plate.width)));
+  for (const lot of lots) city.add(makeBuilding(lot, now));
+  const span = Math.max(width, depth);
+  orbit.target.set(width / 2, 4, depth / 2);
+  orbit.radius = span * 0.85 + 40;
+  moon.target.position.copy(orbit.target);
+  moon.position.set(width / 2 - span * 0.7, span * 0.9 + 40, depth / 2 + span * 0.5);
+  Object.assign(moon.shadow.camera, { left: -span * 0.8, right: span * 0.8, top: span * 0.8, bottom: -span * 0.8, near: 1, far: span * 4 + 200 });
+  moon.shadow.camera.updateProjectionMatrix();
+  placeCamera();
+}
+
+// ---- detail panel ---------------------------------------------------------
+const shown = (value, unit = "") =>
+  value === null || value === undefined ? null : `${value}${unit}`;
+function fields(repo, now) {
+  const days = daysSincePush(repo, now), review = repo.review;
+  return [
+    ["Open PRs", shown(repo.open_pr_count)],
+    ["Open issues", shown(repo.open_issue_count)],
+    ["CI", shown(repo.ci_state)],
+    ["Awaiting review", shown(review?.awaiting_review)],
+    ["Changes requested", shown(review?.changes_requested)],
+    ["Approved", shown(review?.approved)],
+    ["Last push", days === null ? null : `${repo.pushed_at.slice(0, 10)} (${Math.floor(days)} days before this snapshot)`],
+    ["PR authors", repo.authors === null ? null
+      : repo.authors.map((a) => `${a.login} (${a.account_type}): ${a.open_pr_count}`).join(", ") || "none"],
+    ["Flags", [repo.private && "private", repo.archived && "archived", repo.fork && "fork"].filter(Boolean).join(", ") || "none"],
+    ["Retrieved", repo.retrieved_at],
+  ];
+}
+function showDetail(repo, doc) {
+  $("hint").hidden = repo !== null;
+  $("detail").hidden = repo === null;
+  if (repo === null) return;
+  $("d-name").textContent = repo.full_name;
+  const link = $("d-link"), safe = /^[\w.-]+\/[\w.-]+$/.test(repo.full_name);
+  link.hidden = !safe;
+  if (safe) link.href = `https://github.com/${repo.full_name}`;
+  const list = $("d-fields");
+  list.replaceChildren();
+  for (const [name, value] of fields(repo, Date.parse(doc.generated_at))) {
+    const dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = name;
+    dd.textContent = value ?? "not observed";
+    dd.classList.toggle("unobserved", value === null);
+    list.append(dt, dd);
+  }
+}
+
+// ---- state and wiring -----------------------------------------------------
+const filter = () => ({ search: $("search").value, active: $("active").checked, archived: $("archived").checked });
+const meshOf = (repo) => city.children.find((m) => m.userData.repo === repo);
+
+function message(text, isError = false) {
+  $("state").hidden = text === null;
+  $("state").classList.toggle("error", isError);
+  if (text !== null) $("state-msg").textContent = text;
+}
+function select(repo, focus = false) {
+  state.selected = repo;
+  const mesh = repo && meshOf(repo);
+  marker.visible = Boolean(mesh);
+  if (mesh) {
+    const { side, top } = mesh.userData;
+    marker.scale.set(side + 1.6, top + 0.6, side + 1.6);
+    marker.position.set(mesh.position.x, mesh.position.y + (top + 0.6) / 2, mesh.position.z);
+  }
+  if (mesh && focus) { orbit.idle = false; orbit.target.set(mesh.position.x, 4, mesh.position.z); placeCamera(); }
+  for (const button of $("list").querySelectorAll("button"))
+    button.setAttribute("aria-current", String(button.repo === repo));
+  showDetail(repo, state.doc);
+  dirty = true;
+}
+function refresh() {
+  const { doc } = state;
+  if (!doc) return;
+  const repos = visible(doc, filter());
+  $("meta").textContent = `${repos.length} of ${doc.repositories.length} repositories · snapshot ${doc.generated_at.slice(0, 16).replace("T", " ")}`;
+  $("legend").hidden = false;
+  message(doc.repositories.length === 0 ? "This snapshot holds no repositories. Run sync first."
+        : repos.length === 0 ? "No repositories match the filters." : null);
+  rebuild(doc, repos);
+  $("list").replaceChildren(...repos.map((repo) => {
+    const item = document.createElement("li"), button = document.createElement("button");
+    const dot = document.createElement("i"), name = document.createElement("span"), count = document.createElement("span");
+    dot.className = "dot"; dot.style.background = css(ciColor(repo));
+    name.className = "name"; name.textContent = repo.full_name;
+    count.className = "dim";
+    count.textContent = repo.open_pr_count === null ? "not observed" : `${repo.open_pr_count} PR · ${repo.open_issue_count ?? "?"} iss`;
+    button.type = "button"; button.repo = repo;
+    button.append(dot, name, count);
+    button.addEventListener("click", () => select(repo, true));
+    item.append(button);
+    return item;
+  }));
+  select(repos.includes(state.selected) ? state.selected : null);
+}
+function load(text) {
+  try {
+    state.doc = parseCity(text);
+    state.selected = null;
+    refresh();
+  } catch (error) {
+    message(`Could not read that file: ${error.message}`, true);
+  }
+}
+
+$("open").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", (e) => e.target.files[0]?.text().then(load));
+addEventListener("dragover", (e) => e.preventDefault());
+addEventListener("drop", (e) => { e.preventDefault(); e.dataTransfer.files[0]?.text().then(load); });
+for (const id of ["search", "active", "archived"]) $(id).addEventListener("input", refresh);
+addEventListener("resize", resize);
+
+// Orbit: drag rotates, shift or right drag pans, wheel zooms.
+const canvas = $("scene"), raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
+let drag = null;
+function pick(e) {
+  pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  for (const { object } of raycaster.intersectObjects(city.children, true))
+    for (let node = object; node && node !== city; node = node.parent)
+      if (node.userData.repo) return node.userData.repo;
+  return null;
+}
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+canvas.addEventListener("pointerdown", (e) => {
+  orbit.idle = false;
+  drag = { x: e.clientX, y: e.clientY, pan: e.shiftKey || e.button === 2, moved: false };
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!drag) {
+    const repo = pick(e), tip = $("tip");
+    tip.hidden = repo === null;
+    if (repo) { tip.textContent = repo.full_name; tip.style.left = `${e.clientX + 12}px`; tip.style.top = `${e.clientY + 12}px`; }
+    return;
+  }
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  drag.moved ||= Math.abs(dx) + Math.abs(dy) > 3;
+  drag.x = e.clientX; drag.y = e.clientY;
+  if (drag.pan) {
+    const scale = orbit.radius / 600, sin = Math.sin(orbit.theta), cos = Math.cos(orbit.theta);
+    orbit.target.x -= (dx * cos + dy * sin) * scale;
+    orbit.target.z -= (dy * cos - dx * sin) * scale;
+  } else {
+    orbit.theta -= dx * 0.006;
+    orbit.phi = Math.min(Math.max(orbit.phi - dy * 0.006, 0.15), 1.52);
+  }
+  placeCamera();
+});
+canvas.addEventListener("pointerup", (e) => {
+  if (drag && !drag.moved && state.doc) select(pick(e));
+  drag = null;
+});
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), aim = new THREE.Vector3();
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  orbit.idle = false;
+  const next = Math.min(Math.max(orbit.radius * Math.exp(e.deltaY * 0.001), 5), 3000);
+  // Zooming in pulls the view toward what is under the cursor.
+  pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  if (next < orbit.radius && raycaster.ray.intersectPlane(groundPlane, aim)) {
+    aim.y = orbit.target.y;
+    orbit.target.lerp(aim, 1 - next / orbit.radius);
+  }
+  orbit.radius = next;
+  placeCamera();
+}, { passive: false });
+
+resize();
+placeCamera();
+frame();
+// Served over HTTP next to a city.json: load it. From file:// use the picker.
+if (location.protocol.startsWith("http"))
+  fetch("city.json").then((r) => (r.ok ? r.text().then(load) : null)).catch(() => {});
+</script>
+</body>
+</html>

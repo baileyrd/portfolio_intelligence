@@ -68,6 +68,16 @@ fn sync_then_query_returns_only_allowlisted_repositories() {
     assert_eq!(list.len(), 1);
     assert_eq!(list[0]["full_name"], "acme/a");
     assert_eq!(repos["view"], "sync_input_history");
+    let (code, city, _) = env.run("city", true);
+    assert_eq!(
+        (code, &city["contract"]),
+        (0, &Value::from("portfolio-city-v1"))
+    );
+    let building = &city["repositories"][0];
+    assert_eq!(city["repositories"].as_array().unwrap().len(), 1);
+    assert_eq!(building["full_name"], "acme/a");
+    // Nothing but repository metadata is synced yet, so activity is not observed.
+    assert!(building["open_pr_count"].is_null() && building["pushed_at"].is_null());
     // A repeat refresh with an unchanged body adds no input versions.
     let (code, again, _) = env.run("sync", true);
     assert_eq!((code, again["new_inputs"].as_u64()), (0, Some(0)));
@@ -129,9 +139,11 @@ fn missing_token_or_database_fails_without_output() {
     let (code, json, stderr) = env.run("sync", false);
     assert_eq!((code, json), (1, Value::Null));
     assert!(stderr.contains("PI_TEST_TOKEN"));
-    let (code, json, stderr) = env.run("repos", true);
-    assert_eq!((code, json), (1, Value::Null));
-    assert!(stderr.contains("run sync first"));
+    for command in ["repos", "city"] {
+        let (code, json, stderr) = env.run(command, true);
+        assert_eq!((code, json), (1, Value::Null));
+        assert!(stderr.contains("run sync first"));
+    }
 }
 
 #[test]
