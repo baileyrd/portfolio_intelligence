@@ -15,6 +15,8 @@ use std::{
     time::Duration,
 };
 
+mod content;
+mod gitobject;
 mod incremental;
 mod live;
 mod retry;

@@ -1,6 +1,6 @@
 # Content reads (version 1)
 
-Mill Board #1031 (MVP subset, child card #1470, D47). Additive: no existing v1 file, fixture or schema changes. The metadata port supplies no commits or blobs, so selected file content needs its own boundary. Types: [`portfolio_domain::content`](../../crates/portfolio-domain/src/content.rs); port and bounded extraction: [`portfolio_app::content`](../../crates/portfolio-app/src/content.rs). No network adapter exists yet.
+Mill Board #1031 (MVP subset, child card #1470, D47). Additive: no existing v1 file, fixture or schema changes. The metadata port supplies no commits or blobs, so selected file content needs its own boundary. Types: [`portfolio_domain::content`](../../crates/portfolio-domain/src/content.rs); port and bounded extraction: [`portfolio_app::content`](../../crates/portfolio-app/src/content.rs). The network adapter is [`github/content.rs`](../../crates/portfolio-adapters/src/github/content.rs) (child card #1482, D57, D63).
 
 ## Port
 
@@ -29,4 +29,23 @@ The candidate's `contract` is `docs-capabilities/1/<repository_id>/<id>`: opaque
 
 ## Not covered
 
-Network adapter, Cargo/manifest parsing (#1029), skipping reanalysis of unchanged evidence, durable analysis identity and registry publication, and the non-disclosing query marker for denied versus missing (a query-layer rule, C4). These stay open on #1031.
+Wiring the adapter into a CLI extraction command (`publish` still takes candidates from a file), Cargo/manifest parsing (#1029), skipping reanalysis of unchanged evidence, durable analysis identity and registry publication, and the non-disclosing query marker for denied versus missing (a query-layer rule, C4). These stay open on #1031.
+
+## Network adapter (C0-C3)
+
+`GitHubAdapter` implements `ContentReadPort` over the existing transport, credential, retry and grant fence. `repository_id` is the decimal stable ID of a configured `owner/name` route; any other ID, a different scope, a commit that is not 40 lowercase hex, or a path segment outside `A-Za-z0-9._-` (at most 8 segments) is refused before any request (the path as `unsupported`).
+
+Each read is `M2 -> C1 -> C2 -> C3 -> M2`, with the grant rechecked around every request:
+
+| Step | Request | Required |
+| --- | --- | --- |
+| M2 | `GET /repos/{owner}/{name}` | 200, numeric `id` equal to the configured ID, owner in the allowed set. A redirect is `unavailable`; 403/404 or a different ID/owner is `unauthorized` and nothing further is requested. |
+| C1 | `GET .../git/commits/{commit}` | 200 with the exact SHA and a 40-hex root tree. 404 is `missing`. |
+| C2 | `GET .../git/trees/{sha}` per path segment, never `recursive` | `truncated` exactly `false`, the tree's own SHA, one entry per name. Intermediate entries are mode 040000 trees (a blob in the way is `missing`); the file is mode 100644/100755. Mode 120000 or 160000 anywhere, or a directory at the path, is `unsupported`. |
+| C3 | `GET .../git/blobs/{sha}` | base64, declared `size` equal to the tree's and the decoded length, and the recomputed Git blob ID equal to the SHA, else `hash_mismatch`. Invalid UTF-8 is `unsupported`. A tree `size` over `max_bytes` is `truncated` and the blob is never fetched. |
+
+The final M2 is a fresh request, never a cached result; a mismatch discards the file (the identity fence). `resolve_branch` (C0) is `M2 -> GET .../git/ref/heads/{branch} -> M2`: the singular route, the exact `refs/heads/{branch}` ref, `object.type` `commit` and a full SHA; no default-branch, tag or prefix fallback. Callers pin the returned commit for the whole acquisition.
+
+Response JSON is parsed with duplicate keys rejected, and a body that echoes the credential is `unavailable`. No `/contents`, raw, archive or clone route is used. Git object IDs are SHA-1 (D63 baseline profile); the SHA-1 and base64 code is local, with known-answer tests, so no dependency is added.
+
+**Limits (documented, not hidden).** The race between the final M2 and the caller's use of the result, and an identity change-and-restore between two checks, are outside the observable guarantee, as for remote revoke/restore. Requests per read are bounded by the path depth (at most 8 trees) plus four. The #1424 rev 11 per-slot budgets, the 400-attempt aggregate and support manifests belong to the callers that schedule reads and are not implemented here.
