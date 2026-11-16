@@ -13,6 +13,7 @@ use portfolio_adapters::{
 use portfolio_app::{
     activity::{self, ActivitySnapshot, GitHubActivityPort},
     city_view,
+    content::{extract_repository, Limits},
     publication::{map, Input},
     publish_coordinator::{Coordinator, Outcome, PublicationJournal},
     registry::{envelope_digest, NoAuthority, RegistryAccess},
@@ -20,11 +21,11 @@ use portfolio_app::{
     sync_view::latest_repositories,
 };
 use portfolio_domain::{
-    content::{Candidate, Gap},
+    content::{Candidate, Gap, GapKind},
     source::{SourceKind, SourceReadError, SourceScope},
     Result,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -50,6 +51,19 @@ struct Config {
     repository_ids: BTreeSet<u64>,
     #[serde(default)]
     repositories: BTreeMap<String, u64>,
+    /// Per `owner/name` route: what `extract` reads. Absent means no content reads.
+    #[serde(default)]
+    content: BTreeMap<String, ContentConfig>,
+}
+/// Operator-chosen content scope for one repository (D63, D71): the branch to pin, the exact
+/// files to read and the bounds. There is no directory discovery and no default for a bound.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ContentConfig {
+    branch: String,
+    paths: Vec<String>,
+    max_files: usize,
+    max_bytes_per_file: usize,
 }
 struct Grant(String);
 impl GitHubAccess for Grant {
@@ -214,9 +228,8 @@ pub fn repos(config: &Path, database: &Path) -> Result<Value> {
     }))
 }
 
-/// Operator-supplied extraction result. File-backed on purpose: the network content reader is
-/// a separate card (Q13), so this proves the registry write path, not live extraction.
-#[derive(Deserialize)]
+/// Extraction result: written by `extract` from live content reads, or supplied by the operator.
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Extraction {
     /// When the content was read (RFC3339).
@@ -292,6 +305,87 @@ pub fn publish(
             "sync_complete": complete,
             "unmapped_repositories": unmapped,
             "note": "Registry write path only. Candidates came from a file, not live extraction; sync history is not a current inventory.",
+        }),
+        complete,
+    ))
+}
+
+/// Read the configured files of every configured repository through the content adapter and
+/// write the file `publish` reads. Per repository the branch is resolved once and the commit
+/// pinned for the whole read. The bool is false when a read was denied, unavailable or failed
+/// its hash check: the gaps are in the file either way and the caller should exit 2.
+pub fn extract(config: &Path, output: &Path) -> Result<(Value, bool)> {
+    let parsed: Config = serde_json::from_slice(&std::fs::read(config)?)?;
+    if parsed.content.is_empty() {
+        return Err("config has no `content` section; nothing to extract".into());
+    }
+    let source = adapter(config)?;
+    let scope = SourceScope {
+        source: SourceKind::GitHub,
+        id: parsed.scope_id.clone(),
+    };
+    let (mut candidates, mut gaps, mut pinned) = (Vec::new(), Vec::new(), BTreeMap::new());
+    let mut complete = true;
+    for (route, content) in &parsed.content {
+        let id = parsed
+            .repositories
+            .get(route)
+            .ok_or_else(|| format!("content route {route} is not in `repositories`"))?
+            .to_string();
+        let commit = match source.resolve_branch(&id, &content.branch) {
+            Ok(commit) => commit,
+            Err(error) => {
+                complete = false;
+                let kind = match error {
+                    SourceReadError::Unauthorized => GapKind::Denied,
+                    _ => GapKind::Unavailable,
+                };
+                let path = format!("refs/heads/{}", content.branch);
+                gaps.push((
+                    id,
+                    Gap {
+                        path,
+                        line: None,
+                        kind,
+                    },
+                ));
+                continue;
+            }
+        };
+        let limits = Limits {
+            max_files: content.max_files,
+            max_bytes_per_file: content.max_bytes_per_file,
+        };
+        let found = extract_repository(&source, &scope, &id, &commit, &content.paths, limits);
+        complete &= found.gaps.iter().all(|g| {
+            !matches!(
+                g.kind,
+                GapKind::Denied
+                    | GapKind::Unavailable
+                    | GapKind::HashMismatch
+                    | GapKind::WrongRevision
+            )
+        });
+        candidates.extend(found.candidates);
+        gaps.extend(found.gaps.into_iter().map(|g| (id.clone(), g)));
+        pinned.insert(route.clone(), commit);
+    }
+    let extraction = Extraction {
+        retrieved_at: SystemClock.now(),
+        candidates,
+        gaps,
+    };
+    // Write beside the target, then rename: `publish` never reads a partial file.
+    let partial = PathBuf::from(format!("{}.partial", output.display()));
+    std::fs::write(&partial, serde_json::to_vec_pretty(&extraction)?)?;
+    std::fs::rename(&partial, output)?;
+    Ok((
+        json!({
+            "schema_version": 1,
+            "complete": complete,
+            "pinned_commits": pinned,
+            "candidates": extraction.candidates.len(),
+            "gaps": extraction.gaps.len(),
         }),
         complete,
     ))
