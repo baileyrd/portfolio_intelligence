@@ -36,7 +36,12 @@ fn record(id: u64) -> SyncRecord {
     );
     SyncRecord {
         id,
-        content_sha256: format!("{:x}", Sha256::digest(raw.as_bytes())),
+        content_sha256: format!(
+            "{:x}",
+            Sha256::digest(
+                serde_json::to_vec(&serde_json::from_str::<Value>(&raw).unwrap()).unwrap()
+            )
+        ),
         raw_json: raw,
         response_sha256: "r".into(),
         response_url: "https://api.github.com/x".into(),

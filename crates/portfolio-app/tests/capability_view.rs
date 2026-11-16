@@ -25,16 +25,19 @@ impl RegistryAccess for Grant {
 fn open() -> Grant {
     Grant(vec![])
 }
-fn sha(s: &str) -> String {
-    format!("{:x}", Sha256::digest(s.as_bytes()))
-}
 fn record(id: u64, name: &str, at: &str) -> SyncRecord {
     let raw = format!(
         r#"{{"id":{id},"name":"{name}","owner":{{"login":"o"}},"private":true,"archived":false,"fork":false}}"#
     );
     SyncRecord {
         id,
-        content_sha256: sha(&raw),
+        content_sha256: format!(
+            "{:x}",
+            Sha256::digest(
+                serde_json::to_vec(&serde_json::from_str::<serde_json::Value>(&raw).unwrap())
+                    .unwrap()
+            )
+        ),
         raw_json: raw,
         response_sha256: "r".into(),
         response_url: "https://api.github.com/x".into(),

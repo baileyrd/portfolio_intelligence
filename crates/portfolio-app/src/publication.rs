@@ -172,7 +172,11 @@ fn add_repositories(env: &mut Envelope, input: &Input) -> Result<bool> {
         }
     }
     for rec in input.records {
-        if sha(&rec.raw_json) != rec.content_sha256 {
+        // `content_sha256` is the analysis identity: the hash of the row's canonical serialization
+        // (what the sync adapter computes), while `raw_json` keeps the exact wire bytes.
+        let canonical =
+            serde_json::to_vec(&serde_json::from_str::<serde_json::Value>(&rec.raw_json)?)?;
+        if format!("{:x}", Sha256::digest(&canonical)) != rec.content_sha256 {
             return Err("sync record bytes do not match their content hash".into());
         }
         let id = stable_id(
@@ -200,7 +204,8 @@ fn add_repositories(env: &mut Envelope, input: &Input) -> Result<bool> {
                 recorded_at: input.recorded_at.into(),
                 source_time: None,
                 raw_content: rec.raw_json.clone(),
-                sha256: rec.content_sha256.clone(),
+                // Evidence digests cover the exact retained bytes.
+                sha256: sha(&rec.raw_json),
             },
         );
     }

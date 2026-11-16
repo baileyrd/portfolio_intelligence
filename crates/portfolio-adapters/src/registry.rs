@@ -2,7 +2,7 @@
 //! Projections are rebuildable indexes, not grants, authority, or canonical selections.
 use crate::read_fixture;
 use portfolio_app::{
-    registry::{DecisionAuthority, RegistryAccess, RegistryModel},
+    registry::{envelope_digest, DecisionAuthority, RegistryAccess, RegistryModel},
     registry_store::RegistryStore,
     registry_transition::V1Transition,
 };
@@ -253,6 +253,96 @@ impl RegistrySqliteStore {
         Ok(inserted)
     }
 }
+impl RegistrySqliteStore {
+    /// Latest envelope of `registry`, rechecked against the caller's current grant (D43).
+    /// `None` when the registry does not exist yet. For the write path only.
+    pub fn head_envelope(
+        &self,
+        registry: &str,
+        access: &impl RegistryAccess,
+        authority: &impl DecisionAuthority,
+    ) -> Result<Option<Envelope>> {
+        let tx = self.connection.unchecked_transaction()?;
+        let history = validated_history(&tx)?;
+        verify_legacy(&tx)?;
+        let head = history
+            .into_iter()
+            .rev()
+            .find(|(_, e)| e.registry_id == registry)
+            .map(|(_, e)| e);
+        if let Some(e) = &head {
+            RegistryModel::record_authorized(e.clone(), access, authority)?;
+        }
+        tx.commit()?;
+        Ok(head)
+    }
+
+    /// Compare-and-swap publish: inside the one immediate transaction, the registry head must
+    /// be exactly `expected` (an `envelope_digest`, `None` = no registry yet) or nothing is
+    /// written. `publish` alone only refuses snapshots that do not extend the head.
+    pub fn publish_if_head(
+        &mut self,
+        raw: &[u8],
+        expected: Option<&str>,
+        access: &impl RegistryAccess,
+        authority: &impl DecisionAuthority,
+    ) -> Result<bool> {
+        let registry = serde_json::from_slice::<Envelope>(raw)?.registry_id;
+        let tx = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let head = validated_history(&tx)?
+            .into_iter()
+            .rev()
+            .find(|(_, e)| e.registry_id == registry)
+            .map(|(_, e)| envelope_digest(&e))
+            .transpose()?;
+        if head.as_deref() != expected {
+            return Err("stale writer: registry head moved".into());
+        }
+        let (_, inserted) = publish(&tx, raw, access, authority)?;
+        tx.commit()?;
+        Ok(inserted)
+    }
+}
+
+/// A `RegistryStore` whose writes are compare-and-swap against `expected`. The trait is
+/// unchanged; set `expected` to the head digest the caller built on before each use.
+pub struct ExpectedHead<'a> {
+    pub store: &'a mut RegistrySqliteStore,
+    pub expected: Option<String>,
+}
+impl RegistryStore for ExpectedHead<'_> {
+    fn publish(
+        &mut self,
+        raw: &[u8],
+        access: &impl RegistryAccess,
+        authority: &impl DecisionAuthority,
+    ) -> Result<bool> {
+        self.store
+            .publish_if_head(raw, self.expected.as_deref(), access, authority)
+    }
+    fn restore(
+        &self,
+        registry: &str,
+        digest: Option<&str>,
+        access: &impl RegistryAccess,
+        authority: &impl DecisionAuthority,
+    ) -> Result<RegistryModel> {
+        self.store.restore(registry, digest, access, authority)
+    }
+    fn query_snapshot(&self, registry: &str) -> Result<RegistryModel> {
+        self.store.query_snapshot(registry)
+    }
+    fn rebuild(
+        &mut self,
+        access: &impl RegistryAccess,
+        authority: &impl DecisionAuthority,
+    ) -> Result<()> {
+        self.store.rebuild(access, authority)
+    }
+}
+
 impl RegistryStore for RegistrySqliteStore {
     fn publish(
         &mut self,

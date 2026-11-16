@@ -19,7 +19,13 @@ fn record(id: u64, name: &str, at: &str) -> SyncRecord {
     );
     SyncRecord {
         id,
-        content_sha256: sha(&raw),
+        content_sha256: format!(
+            "{:x}",
+            Sha256::digest(
+                serde_json::to_vec(&serde_json::from_str::<serde_json::Value>(&raw).unwrap())
+                    .unwrap()
+            )
+        ),
         raw_json: raw,
         response_sha256: "r".into(),
         response_url: "https://api.github.com/x".into(),
@@ -180,7 +186,7 @@ fn unmapped_repository_and_tampered_bytes_are_not_published() {
     assert_eq!(p.unmapped, ["repo-gh-9"]);
     assert!(!p.envelope.entities.iter().any(|e| e.id == "repo-gh-9"));
     let mut bad = world();
-    bad.records[0].raw_json.push(' ');
+    bad.records[0].raw_json = bad.records[0].raw_json.replace("alpha", "alphx");
     assert!(map(None, &input(&bad, T2)).is_err());
 }
 #[test]
@@ -325,4 +331,28 @@ fn gap_order_does_not_change_output() {
         serde_json::to_vec(&a).unwrap(),
         serde_json::to_vec(&b).unwrap()
     );
+}
+
+#[test]
+fn wire_bytes_may_differ_from_the_canonical_hash_but_content_may_not() {
+    // Real sync rows keep the exact wire bytes; content_sha256 hashes the canonical form.
+    let mut w = world();
+    let wire = "{ \"name\": \"alpha\",\n \"id\": 1, \"owner\": {\"login\": \"o\"}, \"private\": true, \"archived\": false, \"fork\": false }";
+    w.records[0].raw_json = wire.into();
+    let p = map(None, &input(&w, T2)).unwrap();
+    let ev = p
+        .envelope
+        .evidence
+        .iter()
+        .find(|e| e.raw_content == wire)
+        .unwrap();
+    assert_eq!(
+        ev.sha256,
+        sha(wire),
+        "evidence digest covers the exact bytes"
+    );
+    p.envelope.validate().unwrap();
+    // A changed value is rejected even when the bytes parse.
+    w.records[0].raw_json = wire.replace("alpha", "alphx");
+    assert!(map(None, &input(&w, T2)).is_err());
 }
