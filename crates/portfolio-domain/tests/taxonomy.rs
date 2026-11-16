@@ -68,6 +68,16 @@ fn hostile_identity_input_is_rejected() {
     assert!(capability_id(REG, &"x".repeat(513)).is_err());
     assert!(implementation_id(REG, "r", "p\0").is_err());
 }
+#[test]
+fn length_and_empty_boundaries_and_format_characters() {
+    assert!(capability_id(REG, &"x".repeat(512)).is_ok());
+    assert!(capability_id("", "c").is_err());
+    assert!(implementation_id(REG, "", "p").is_err());
+    // Documents current behaviour (D46, no normalization): Cf characters are accepted and distinct.
+    let plain = capability_id(REG, "gateway").unwrap();
+    assert_ne!(plain, capability_id(REG, "gate\u{200b}way").unwrap());
+    assert!(capability_id(REG, "\u{202e}gateway").is_ok());
+}
 fn registry() -> (Vec<Entity>, Vec<Claim>) {
     let gw1 = capability_id(REG, "gateway/v1").unwrap();
     let gw2 = capability_id(REG, "gateway/v2").unwrap();
@@ -207,4 +217,46 @@ fn taxonomy_cannot_produce_canonical_or_owner_approved_claims() {
     canon.evidence_ids.clear();
     env.claims.push(canon);
     assert!(env.validate().is_err());
+}
+#[test]
+fn provides_needs_an_implementation_and_locations_need_a_visible_repository() {
+    let (mut e, mut c) = registry();
+    let gw1 = capability_id(REG, "gateway/v1").unwrap();
+    let ia = implementation_id(REG, "repo-a", "src/gw.rs").unwrap();
+    let provisions = |e: &[Entity], c: &[Claim]| -> Vec<(String, Vec<String>)> {
+        index(e, c)
+            .iter()
+            .flat_map(|x| &x.provisions)
+            .filter(|p| p.implementation.id == ia)
+            .map(|p| {
+                (
+                    p.claim_id.into(),
+                    p.repositories.iter().map(|r| r.to_string()).collect(),
+                )
+            })
+            .collect()
+    };
+    // A repository outside the visible set is not listed.
+    c.push(claim(
+        "l9",
+        &ia,
+        Predicate::LocatedIn,
+        "hidden",
+        Status::Observed,
+        Basis::Observed,
+    ));
+    assert_eq!(provisions(&e, &c), [("p1".into(), vec!["repo-a".into()])]);
+    // A located_in target that is not a repository is not listed either.
+    c.push(claim(
+        "l8",
+        &ia,
+        Predicate::LocatedIn,
+        &gw1,
+        Status::Observed,
+        Basis::Observed,
+    ));
+    assert_eq!(provisions(&e, &c)[0].1, ["repo-a"]);
+    // A non-implementation subject yields no provision.
+    e.iter_mut().find(|x| x.id == ia).unwrap().kind = EntityKind::Component;
+    assert!(provisions(&e, &c).is_empty());
 }

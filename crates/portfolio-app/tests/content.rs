@@ -49,7 +49,6 @@ fn kinds(e: &Extraction) -> Vec<(&str, GapKind)> {
 fn reads_selected_files_and_reports_every_non_success_distinctly() {
     let port = Fake(BTreeMap::from([
         ("README.md", found("README.md", DOC)),
-        ("docs/denied.md", Err(SourceReadError::Unauthorized)),
         ("docs/down.md", Err(SourceReadError::Unavailable)),
         ("docs/trunc.md", Ok(ContentOutcome::Truncated)),
         ("docs/unsup.md", Ok(ContentOutcome::Unsupported)),
@@ -60,7 +59,6 @@ fn reads_selected_files_and_reports_every_non_success_distinctly() {
         port,
         &[
             "README.md",
-            "docs/denied.md",
             "docs/down.md",
             "docs/gone.md",
             "docs/trunc.md",
@@ -75,7 +73,6 @@ fn reads_selected_files_and_reports_every_non_success_distinctly() {
     assert_eq!(
         kinds(&e),
         [
-            ("docs/denied.md", GapKind::Denied),
             ("docs/down.md", GapKind::Unavailable),
             ("docs/gone.md", GapKind::Missing),
             ("docs/hash.md", GapKind::HashMismatch),
@@ -119,4 +116,15 @@ fn no_usable_files_yields_gaps_not_invented_capabilities() {
         4096,
     );
     assert_eq!(kinds(&e), [("README.md", GapKind::NoCapabilitySection)]);
+}
+#[test]
+fn denied_read_stops_further_reads() {
+    let port = Fake(BTreeMap::from([
+        ("README.md", found("README.md", DOC)),
+        ("docs/a.md", Err(SourceReadError::Unauthorized)),
+        ("docs/b.md", found("docs/b.md", DOC)),
+    ]));
+    let e = run(port, &["README.md", "docs/a.md", "docs/b.md"], 5, 4096);
+    assert_eq!(e.candidates.len(), 1);
+    assert_eq!(kinds(&e), [("docs/a.md", GapKind::Denied)]);
 }

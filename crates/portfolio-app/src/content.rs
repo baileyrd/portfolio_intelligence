@@ -81,6 +81,10 @@ pub fn extract_repository(
             line: None,
             kind,
         });
+        // Credentials are refused: further reads would only repeat the refusal.
+        if kind == GapKind::Denied {
+            break;
+        }
     }
     Extraction { candidates, gaps }
 }
