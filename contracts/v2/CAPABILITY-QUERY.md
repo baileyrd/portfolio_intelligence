@@ -27,7 +27,7 @@ The database is opened read-only: it is never created, migrated or modified. `PO
 
 ## Response
 
-`contract`, `schema_version` (1), `partial`, `capabilities`, `truncated`, `next`, `missing`. Each capability has `id`, `label`, `provisions_truncated` and `provisions` with `implementation_id`, `implementation_label`, `repositories`, `status` (`observed`/`planned`), `basis` (`observed`/`inferred`/`owner_approved`), `applicability`, `selection`, `claim_id`, `evidence_ids` and `stale` (any cited evidence retrieved before `stale_before`). The same documented name in two repositories is two capabilities; nothing infers equivalence, a canonical choice or approval. There are no totals or denied counts.
+`contract`, `schema_version` (1), `snapshot`, `partial`, `capabilities`, `truncated`, `next`, `missing`. `snapshot` is the SHA-256 of the complete visible answer for the request's filters, times and cutoff, across all pages; it is not a persistence digest, and hidden-only changes leave it unchanged. Each capability has `id`, `label`, `provisions_truncated` and `provisions` with `implementation_id`, `implementation_label`, `repositories`, `status` (`observed`/`planned`), `basis` (`observed`/`inferred`/`owner_approved`), `applicability`, `selection`, `claim_id`, `evidence_ids` and `stale` (any cited evidence retrieved before `stale_before`). The same documented name in two repositories is two capabilities; nothing infers equivalence, a canonical choice or approval. There are no totals or denied counts.
 
 ## Outcomes
 
@@ -36,8 +36,8 @@ The database is opened read-only: it is never created, migrated or modified. `PO
 | Results, empty result, or no readable records | 0 | Valid JSON; an empty `capabilities` list |
 | Denied capability vs nonexistent capability | 0 | Identical empty result |
 | Valid but partial: a whole-registry gap (for example an incomplete sync) is visible | 2 | Valid JSON with `partial: true`. Never read as complete or current |
-| Invalid request or contract, bounds outside 1–100, bad cursor, missing or unsupported database, unreadable registry | 1 | Diagnostic on stderr, no JSON on stdout |
+| Invalid request or contract, bounds outside 1–100, invalid or stale cursor, missing or unsupported database, unreadable registry | 1 | Diagnostic on stderr, no JSON on stdout |
 
-A cursor is a stateless "after this capability ID" marker and is checked against the caller's visible results only. A cursor naming a hidden record gives the same error as an unknown one. `truncated` is true exactly when `next` is set.
+A cursor is opaque: copy `next` unchanged into the same request. It is bound to the complete request (every field but `cursor`) and to `snapshot`, as in `portfolio-registry-query-v1`. If the request, the grant, decision authority or the visible data changed between pages, or the cursor is forged or names a hidden or unknown record, the call fails with one generic diagnostic; restart without a cursor. A cursor is a consistency token, not a credential. `truncated` is true exactly when `next` is set.
 
 Not covered: publishing a registry (a separate command), live sync, overlap or evidence-retrieval queries.
