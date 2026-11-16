@@ -1,11 +1,12 @@
 use portfolio_adapters::registry::RegistrySqliteStore;
 use portfolio_adapters::{read_fixture, SqliteStore};
-use portfolio_app::{identify_overlaps, project_context, PortfolioStore};
 use portfolio_app::{
+    capability_query::{self, WireRequest},
     registry::{NoAuthority, RegistryAccess},
     registry_query::Request,
     registry_store::RegistryStore,
 };
+use portfolio_app::{identify_overlaps, project_context, PortfolioStore};
 use portfolio_domain::{registry::SourceRef, Result};
 // Explicit operator-supplied local read policy, separate from discovery/request data.
 struct LocalReadPolicy(Vec<SourceRef>);
@@ -21,7 +22,7 @@ fn run() -> Result<i32> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.is_empty() || args == ["--help"] {
         println!(
-            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE"
+            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE"
         );
         return Ok(0);
     }
@@ -33,6 +34,16 @@ fn run() -> Result<i32> {
             let model = RegistrySqliteStore::open_read_only(Path::new(&args[1]))?
                 .query_snapshot(&args[2])?;
             model.query(&request, &policy, &NoAuthority)?
+        }
+        "capability-query" if args.len() == 5 => {
+            let request: WireRequest = serde_json::from_slice(&std::fs::read(&args[3])?)?;
+            let policy = LocalReadPolicy(serde_json::from_slice(&std::fs::read(&args[4])?)?);
+            let model = RegistrySqliteStore::open_read_only(Path::new(&args[1]))?
+                .query_snapshot(&args[2])?;
+            let response = capability_query::query(&model, &request, &policy, &NoAuthority)?;
+            // Valid but partial output has its own exit status, like a partial sync.
+            code = if response.partial { 2 } else { 0 };
+            serde_json::to_value(response)?
         }
         "sync" if args.len() == 3 => {
             let (report, complete) = live::sync(Path::new(&args[1]), Path::new(&args[2]))?;

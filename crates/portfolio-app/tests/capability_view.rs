@@ -86,6 +86,7 @@ fn req<'a>() -> Request<'a> {
         effective: NOW,
         stale_before: T1,
         capability: None,
+        after: None,
         max_capabilities: 50,
         max_provisions: 50,
     }
@@ -241,4 +242,52 @@ fn stale_evidence_and_declared_gaps_are_labelled() {
         .iter()
         .flat_map(|c| &c.provisions)
         .all(|p| !p.stale));
+}
+
+#[test]
+fn cursor_pages_through_visible_capabilities_and_rejects_hidden_and_unknown_alike() {
+    let m = registry(&[1, 2], &[], T1);
+    let all: Vec<String> = view(&m, &open())
+        .capabilities
+        .into_iter()
+        .map(|c| c.id)
+        .collect();
+    let mut seen = vec![];
+    let mut after: Option<String> = None;
+    loop {
+        let mut r = req();
+        r.max_capabilities = 1;
+        r.after = after.as_deref();
+        let v = capability_view(&m, &r, &open(), &NoAuthority).unwrap();
+        seen.extend(v.capabilities.iter().map(|c| c.id.clone()));
+        assert_eq!(v.truncated, v.next.is_some());
+        match v.next {
+            Some(n) => after = Some(n),
+            None => break,
+        }
+    }
+    assert_eq!(seen, all);
+    // A cursor naming a record the grant hides is the same error as an unknown one.
+    let hidden_id = all
+        .iter()
+        .find(|id| {
+            let mut r = req();
+            r.capability = Some(id);
+            capability_view(&m, &r, &open(), &NoAuthority)
+                .unwrap()
+                .capabilities[0]
+                .provisions
+                .iter()
+                .any(|p| p.repositories == ["repo-gh-2"])
+        })
+        .unwrap()
+        .clone();
+    let ask = |id: &str| {
+        let mut r = req();
+        r.after = Some(id);
+        capability_view(&m, &r, &Grant(vec!["2", "docs/r2.md"]), &NoAuthority)
+            .unwrap_err()
+            .to_string()
+    };
+    assert_eq!(ask(&hidden_id), ask("cap-does-not-exist"));
 }
