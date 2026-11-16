@@ -408,17 +408,7 @@ pub fn extract(config: &Path, output: &Path) -> Result<(Value, bool)> {
         if rejected.get() {
             return Err(TOKEN_REJECTED.into());
         }
-        complete &= found.gaps.iter().all(|g| {
-            !matches!(
-                g.kind,
-                GapKind::Denied
-                    | GapKind::Unavailable
-                    | GapKind::HashMismatch
-                    | GapKind::WrongRevision
-                    // Overflow dropped gaps we can't inspect: assume the worst.
-                    | GapKind::TooManyGaps
-            )
-        });
+        complete &= !found.gaps.iter().any(|g| g.kind.is_failure());
         candidates.extend(found.candidates);
         gaps.extend(found.gaps.into_iter().map(|g| (id.clone(), g)));
         pinned.insert(route.clone(), commit);

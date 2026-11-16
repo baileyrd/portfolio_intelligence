@@ -133,13 +133,37 @@ fn gap_list_is_bounded_and_paths_sanitised() {
     assert!(e
         .gaps
         .iter()
-        .all(|g| g.path.chars().count() <= 80 && !g.path.chars().any(char::is_control)));
+        .all(|g| g.path.chars().count() <= 256 && !g.path.chars().any(char::is_control)));
 }
 #[test]
-fn long_selected_path_is_capped_in_read_failure_gaps() {
-    let long = format!("docs/{}.md", "a".repeat(200));
+fn long_selected_path_is_kept_whole_in_read_failure_gaps() {
+    let long = format!("docs/{}.md", "a".repeat(240));
     let e = run(Fake(BTreeMap::new()), &[long.as_str()], 5, 4096);
-    assert_eq!(e.gaps.len(), 1);
-    assert_eq!(e.gaps[0].kind, GapKind::Missing);
-    assert_eq!(e.gaps[0].path.chars().count(), 80);
+    assert_eq!(kinds(&e), [(long.as_str(), GapKind::Missing)]);
+}
+#[test]
+fn gap_overflow_never_drops_a_later_failure() {
+    let bad: String = (0..150).map(|i| format!("- `bad id {i}`\n")).collect();
+    let readme: &'static str = Box::leak(format!("## Capabilities\n{bad}").into_boxed_str());
+    let port = Fake(BTreeMap::from([
+        ("README.md", found("README.md", readme)),
+        ("docs/denied.md", Err(SourceReadError::Unauthorized)),
+        ("docs/down.md", Err(SourceReadError::Unavailable)),
+    ]));
+    let e = run(
+        port,
+        &["README.md", "docs/denied.md", "docs/down.md"],
+        5,
+        1 << 16,
+    );
+    let k = kinds(&e);
+    assert_eq!(k.len(), MAX_GAPS + 2);
+    assert_eq!(
+        k[MAX_GAPS - 1..],
+        [
+            ("docs/denied.md", GapKind::Denied),
+            ("docs/down.md", GapKind::Unavailable),
+            ("", GapKind::TooManyGaps),
+        ]
+    );
 }

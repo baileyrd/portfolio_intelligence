@@ -149,3 +149,24 @@ fn label_and_excerpt_are_capped_and_stripped_of_control_chars() {
     assert!(!c[0].evidence.text.chars().any(char::is_control));
     assert!(c[0].evidence.text.chars().count() <= 240);
 }
+#[test]
+fn bound_gaps_caps_only_benign_gaps_and_marks_the_cut() {
+    let g = |kind| Gap {
+        path: "p".into(),
+        line: None,
+        kind,
+    };
+    let mut gaps: Vec<_> = (0..MAX_GAPS).map(|_| g(GapKind::Missing)).collect();
+    assert_eq!(bound_gaps(gaps.clone()), gaps, "at the cap nothing is cut");
+    gaps.insert(0, g(GapKind::HashMismatch));
+    gaps.push(g(GapKind::Truncated));
+    gaps.push(g(GapKind::WrongRevision));
+    let kinds: Vec<_> = bound_gaps(gaps).iter().map(|g| g.kind).collect();
+    assert_eq!(kinds.len(), MAX_GAPS + 2);
+    assert_eq!(kinds[0], GapKind::HashMismatch);
+    assert_eq!(
+        kinds[MAX_GAPS..],
+        [GapKind::WrongRevision, GapKind::TooManyGaps]
+    );
+    assert_eq!(kinds.iter().filter(|k| !k.is_failure()).count(), MAX_GAPS);
+}
