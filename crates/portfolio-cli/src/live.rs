@@ -11,10 +11,11 @@ use portfolio_adapters::{
     sync::SyncSqliteStore,
 };
 use portfolio_app::{
+    city_view,
     publication::{map, Input},
     publish_coordinator::{Coordinator, Outcome, PublicationJournal},
     registry::{envelope_digest, NoAuthority, RegistryAccess},
-    sync::{synchronize, EndpointStatus, Interruption, SyncSource, SyncStore},
+    sync::{synchronize, EndpointStatus, Interruption, SyncRecord, SyncSource, SyncStore},
     sync_view::latest_repositories,
 };
 use portfolio_domain::{
@@ -148,14 +149,26 @@ fn reason(why: Interruption) -> &'static str {
     }
 }
 
-/// Latest authorized metadata per repository from sync history.
-pub fn repos(config: &Path, database: &Path) -> Result<Value> {
+/// Retained inputs under the current scope and grant. Read-only.
+fn history(config: &Path, database: &Path) -> Result<Vec<SyncRecord>> {
     if !database.exists() {
         return Err("sync database not found; run sync first".into());
     }
     let source = adapter(config)?;
     let store = SyncSqliteStore::open(database).map_err(failed)?;
-    let records = store.inputs(&source).map_err(failed)?;
+    store.inputs(&source).map_err(failed)
+}
+
+/// `portfolio-city-v1` document for `web/city/` (contracts/v1/CITY.md).
+pub fn city(config: &Path, database: &Path) -> Result<Value> {
+    let records = history(config, database)?;
+    let city = city_view::city(&records, &SystemClock.now()).map_err(failed)?;
+    Ok(serde_json::to_value(city)?)
+}
+
+/// Latest authorized metadata per repository from sync history.
+pub fn repos(config: &Path, database: &Path) -> Result<Value> {
+    let records = history(config, database)?;
     Ok(json!({
         "schema_version": 1,
         "view": "sync_input_history",
