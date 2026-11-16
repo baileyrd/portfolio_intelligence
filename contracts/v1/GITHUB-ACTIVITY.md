@@ -45,7 +45,7 @@ Pages are requested by number until a page has fewer than 100 rows, to a bound o
 
 ## Example and tests
 
-[`examples/activity.json`](examples/activity.json) is synthetic. `crates/portfolio-adapters/tests/activity.rs` drives the adapter through a fake transport: counting and author aggregation, the zero-count shortcut, page-number pagination, deleted authors, identity mismatch, access loss, count mismatch, a row repeated across pages, malformed rows and hostile logins, the page bound, never requesting outside the allowlist, 401 abort and token-echo halt. `crates/portfolio-app/tests/activity.rs` covers target selection, the merge (zero stays an observation), binding/contract/version rejection and the example round trip. `crates/portfolio-cli/tests/live.rs` runs sync, activity and city through the real binary with a stand-in `curl`, including rejection after a grant bump.
+[`examples/activity.json`](examples/activity.json) is synthetic. `crates/portfolio-adapters/tests/activity.rs` drives the adapter through a fake transport: counting and author aggregation, the zero-count shortcut, page-number pagination, deleted authors, identity mismatch, access loss, count mismatch, a row repeated across pages, malformed rows and hostile logins, the page bound, never requesting outside the allowlist, 401 abort and token-echo halt. `crates/portfolio-app/tests/activity.rs` covers target selection, the merge (zero stays an observation; activity keeps its own observation times), binding/contract/version rejection and the example round trip. `crates/portfolio-cli/tests/live.rs` runs sync, activity and city through the real binary with a stand-in `curl`, including rejection after a grant bump.
 
 ## Not in this slice
 

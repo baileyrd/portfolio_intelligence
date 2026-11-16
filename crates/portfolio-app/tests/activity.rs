@@ -72,6 +72,30 @@ fn merge_fills_observed_repositories_and_leaves_the_rest_not_observed() {
 }
 
 #[test]
+fn merged_activity_keeps_its_own_observation_times() {
+    // Metadata synced at "t", activity read at "t2" in a snapshot made at
+    // "snap", document generated at "doc": four distinct times survive.
+    let base = city(&[record(1, false), record(2, false)], "doc").unwrap();
+    let mut snap = snapshot(vec![observed(1)], vec![2]);
+    snap.generated_at = "snap".into();
+    let merged = with_activity(base, &snap);
+    assert_eq!(merged.generated_at, "doc");
+    assert_eq!(merged.activity_generated_at.as_deref(), Some("snap"));
+    let [a, b] = &merged.repositories[..] else {
+        panic!("expected two repositories");
+    };
+    assert_eq!(
+        (a.retrieved_at.as_str(), a.activity_retrieved_at.as_deref()),
+        ("t", Some("t2"))
+    );
+    // Unavailable in the snapshot: no activity time, as with no counts.
+    assert_eq!(
+        (b.retrieved_at.as_str(), &b.activity_retrieved_at),
+        ("t", &None)
+    );
+}
+
+#[test]
 fn snapshot_is_rejected_under_another_binding_contract_or_version() {
     let good = snapshot(vec![], vec![]);
     assert_eq!(good.verify("binding"), Ok(()));

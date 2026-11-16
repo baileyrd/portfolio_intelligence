@@ -92,7 +92,7 @@ fn sync_then_query_returns_only_allowlisted_repositories() {
     let (code, city, _) = env.run("city", true);
     assert_eq!(
         (code, &city["contract"]),
-        (0, &Value::from("portfolio-city-v1"))
+        (0, &Value::from("portfolio-city-v2"))
     );
     let building = &city["repositories"][0];
     assert_eq!(city["repositories"].as_array().unwrap().len(), 1);
@@ -234,6 +234,9 @@ fn activity_snapshot_fills_the_city_and_is_bound_to_its_grant() {
     assert_eq!(building["authors"][0]["account_type"], "Bot");
     // CI and review state are not ingested yet.
     assert!(building["ci_state"].is_null() && building["review"].is_null());
+    // Activity keeps the time it was read, apart from metadata sync time.
+    assert!(building["activity_retrieved_at"].is_string());
+    assert!(city["activity_generated_at"].is_string());
 
     // A grant change makes the old snapshot unusable rather than silently shown.
     let config = env.0.join("config.json");

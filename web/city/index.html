@@ -95,7 +95,7 @@
 <div id="tip" hidden></div>
 
 <div id="state"><div>
-  <p id="state-msg">Open a <code>portfolio-city-v1</code> file, or drop one here.</p>
+  <p id="state-msg">Open a <code>portfolio-city-v2</code> file, or drop one here.</p>
   <p class="dim">Create one with <code>portfolio-cli city CONFIG DATABASE ACTIVITY &gt; city.json</code>.<br>
      A synthetic sample is at <code>contracts/v1/examples/city.json</code>.</p>
 </div></div>
@@ -103,9 +103,10 @@
 <script src="three.min.js"></script>
 <script>
 "use strict";
-// Portfolio City: renders one portfolio-city-v1 document (contracts/v1/CITY.md).
+// Portfolio City: renders one portfolio-city-v2 document (contracts/v1/CITY.md).
+// A v1 document still opens; it has no activity times, so they show as not observed.
 // Read-only. No network access except an optional same-origin city.json.
-const CONTRACT = "portfolio-city-v1";
+const CONTRACTS = { 1: "portfolio-city-v1", 2: "portfolio-city-v2" };
 const DAY_MS = 86400000, ACTIVE_DAYS = 30, FADE_DAYS = 120, CELL = 12;
 const CI_COLOR = { passing: 0x45d48f, failing: 0xff5a52, pending: 0xf2b53c };
 const NONE_COLOR = 0x9aa7bd, REVIEW_COLOR = 0x58a6ff;
@@ -117,8 +118,8 @@ const state = { doc: null, selected: null };
 /** Returns the repositories of a valid document, or throws with a reason. */
 function parseCity(text) {
   const doc = JSON.parse(text);
-  if (doc.schema_version !== 1 || doc.contract !== CONTRACT)
-    throw new Error(`Not a ${CONTRACT} version 1 document.`);
+  if (doc.contract !== CONTRACTS[doc.schema_version])
+    throw new Error(`Not a ${CONTRACTS[2]} document.`);
   if (!Array.isArray(doc.repositories)) throw new Error("Document has no repositories list.");
   return doc;
 }
@@ -458,7 +459,8 @@ function fields(repo, now) {
     ["PR authors", repo.authors === null ? null
       : repo.authors.map((a) => `${a.login} (${a.account_type}): ${a.open_pr_count}`).join(", ") || "none"],
     ["Flags", [repo.private && "private", repo.archived && "archived", repo.fork && "fork"].filter(Boolean).join(", ") || "none"],
-    ["Retrieved", repo.retrieved_at],
+    ["Activity read", shown(repo.activity_retrieved_at)],
+    ["Metadata synced", repo.retrieved_at],
   ];
 }
 function showDetail(repo, doc) {
@@ -508,7 +510,8 @@ function refresh() {
   const { doc } = state;
   if (!doc) return;
   const repos = visible(doc, filter());
-  $("meta").textContent = `${repos.length} of ${doc.repositories.length} repositories · snapshot ${doc.generated_at.slice(0, 16).replace("T", " ")}`;
+  const stamp = (at) => typeof at === "string" ? at.slice(0, 16).replace("T", " ") : "not observed";
+  $("meta").textContent = `${repos.length} of ${doc.repositories.length} repositories · generated ${stamp(doc.generated_at)} · activity ${stamp(doc.activity_generated_at)}`;
   $("legend").hidden = false;
   message(doc.repositories.length === 0 ? "This snapshot holds no repositories. Run sync first."
         : repos.length === 0 ? "No repositories match the filters." : null);

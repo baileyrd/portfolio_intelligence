@@ -1,9 +1,11 @@
-//! Read-only `portfolio-city-v1` projection: one building per repository.
+//! Read-only `portfolio-city-v2` projection: one building per repository.
 //!
 //! Every activity field is `Option`: `None` means *not observed*, never zero.
 //! `pushed_at` comes from retained sync rows; pull request, issue and author
 //! fields come from an activity snapshot when one is supplied (D68). CI and
-//! review state are not ingested yet. See `contracts/v1/CITY.md`.
+//! review state are not ingested yet. Activity carries its own observation
+//! time, distinct from metadata sync and document generation (D10). See
+//! `contracts/v1/CITY.md`.
 use crate::{
     activity::ActivitySnapshot,
     sync::SyncRecord,
@@ -15,7 +17,9 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 /// Contract identifier carried in every document.
-pub const CONTRACT: &str = "portfolio-city-v1";
+pub const CONTRACT: &str = "portfolio-city-v2";
+/// `schema_version` carried with [`CONTRACT`].
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// Observed combined check state of the default branch.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -55,9 +59,12 @@ pub struct Building {
     pub private: bool,
     pub archived: bool,
     pub fork: bool,
+    /// When the repository metadata was synced.
     pub retrieved_at: String,
     /// Last push as GitHub reported it. Metadata only: not development activity.
     pub pushed_at: Option<String>,
+    /// When the pull request, issue and author fields were read; `None` with them.
+    pub activity_retrieved_at: Option<String>,
     pub open_pr_count: Option<u64>,
     /// Never GitHub's `open_issues_count`, which also counts pull requests.
     pub open_issue_count: Option<u64>,
@@ -73,6 +80,8 @@ pub struct City {
     pub schema_version: u32,
     pub contract: String,
     pub generated_at: String,
+    /// `generated_at` of the merged activity snapshot; `None` without one.
+    pub activity_generated_at: Option<String>,
     pub note: String,
     pub repositories: Vec<Building>,
 }
@@ -102,9 +111,10 @@ pub fn city(records: &[SyncRecord], generated_at: &str) -> Result<City, SourceRe
         })
         .collect();
     Ok(City {
-        schema_version: 1,
+        schema_version: SCHEMA_VERSION,
         contract: CONTRACT.into(),
         generated_at: generated_at.into(),
+        activity_generated_at: None,
         note: "Latest retained metadata per repository under the current scope and grant. \
                null means not observed, never zero. History, not a current inventory."
             .into(),
@@ -112,14 +122,16 @@ pub fn city(records: &[SyncRecord], generated_at: &str) -> Result<City, SourceRe
     })
 }
 
-/// Fill pull request, issue and author fields from a verified snapshot.
-/// Repositories the snapshot did not observe keep `None`.
+/// Fill pull request, issue and author fields, with their observation times,
+/// from a verified snapshot. Repositories the snapshot did not observe keep `None`.
 pub fn with_activity(mut city: City, snapshot: &ActivitySnapshot) -> City {
+    city.activity_generated_at = Some(snapshot.generated_at.clone());
     let observed: BTreeMap<_, _> = snapshot.repositories.iter().map(|a| (a.id, a)).collect();
     for building in &mut city.repositories {
         let Some(activity) = observed.get(&building.id) else {
             continue;
         };
+        building.activity_retrieved_at = Some(activity.retrieved_at.clone());
         building.open_pr_count = Some(activity.open_pr_count);
         building.open_issue_count = Some(activity.open_issue_count);
         building.authors = Some(activity.authors.clone());
@@ -143,6 +155,7 @@ fn building(view: RepositoryView, pushed_at: Option<String>) -> Building {
         fork: view.fork,
         retrieved_at: view.retrieved_at,
         pushed_at,
+        activity_retrieved_at: None,
         open_pr_count: None,
         open_issue_count: None,
         ci_state: None,
