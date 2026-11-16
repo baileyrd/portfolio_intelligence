@@ -23,7 +23,7 @@ const BODY: &str = r#"[{"id":1,"owner":{"login":"acme"},"name":"a","private":tru
 /// 3 = redirect, 4 = body over the 1 MiB bound, 5 = 401, 6 = stalls past
 /// the client's patience (never answered).
 const SERVER: &str = r#"
-import http.server, ssl, sys, urllib.parse
+import http.server, ssl, sys, time, urllib.parse
 log = open(sys.argv[3], "a", buffering=1)
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -43,6 +43,8 @@ class H(http.server.BaseHTTPRequestHandler):
             body = b"x" * 1300000; self.send_response(200)
         elif page == "5":
             body = b"{}"; self.send_response(401)
+        elif page == "6":
+            time.sleep(60); return
         else:
             return self.send_error(500)
         self.send_header("Content-Length", str(len(body))); self.end_headers()
@@ -103,15 +105,20 @@ impl Fixture {
             .read_line(&mut port)
             .unwrap();
         let port: u16 = port.trim().parse().expect("server did not report a port");
-        // Two wrappers: one trusting the fixture CA, one with no extra trust.
-        for (name, ca) in [("curl", true), ("curl-untrusted", false)] {
+        // Wrappers: trusting the fixture CA, no extra trust, and trusting with a
+        // 2 s total bound (a later `--max-time` wins) so the real stall test is quick.
+        for (name, ca, extra) in [
+            ("curl", true, ""),
+            ("curl-untrusted", false, ""),
+            ("curl-short", true, " --max-time 2"),
+        ] {
             let trust = if ca {
                 format!(" --cacert '{}'", cert.display())
             } else {
                 String::new()
             };
             let script =
-                format!("#!/bin/sh\nexec curl \"$@\" --noproxy '*' --connect-to api.github.com:443:127.0.0.1:{port}{trust}\n");
+                format!("#!/bin/sh\nexec curl \"$@\" --noproxy '*' --connect-to api.github.com:443:127.0.0.1:{port}{trust}{extra}\n");
             let path = dir.join(name);
             std::fs::write(&path, script).unwrap();
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -210,5 +217,22 @@ fn untrusted_certificate_never_reaches_the_server() {
     assert!(
         f.requests().is_empty(),
         "token was sent over unverified TLS"
+    );
+}
+#[test]
+fn real_stalled_server_times_out_as_unavailable() {
+    let f = Fixture::new();
+    let started = std::time::Instant::now();
+    assert!(matches!(
+        f.fetch("curl-short", 6, None),
+        Err(FetchError::Interrupted(Interruption::Unavailable))
+    ));
+    assert!(
+        started.elapsed() < Duration::from_secs(30),
+        "stall was not cut off by the request bound"
+    );
+    assert!(
+        f.requests().contains("page=6"),
+        "request never reached the server"
     );
 }
