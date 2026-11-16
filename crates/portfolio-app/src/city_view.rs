@@ -7,7 +7,7 @@ use crate::{
     sync::SyncRecord,
     sync_view::{latest_repositories, RepositoryView},
 };
-use portfolio_domain::source::SourceReadError;
+use portfolio_domain::{registry::Instant, source::SourceReadError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -110,9 +110,11 @@ pub fn city(records: &[SyncRecord], generated_at: &str) -> Result<City, SourceRe
     })
 }
 
+/// Only an RFC 3339 time is copied; anything else is not observed.
 fn pushed_at(raw_json: &str) -> Option<String> {
     let row: Value = serde_json::from_str(raw_json).ok()?;
-    row["pushed_at"].as_str().map(str::to_owned)
+    let at = row["pushed_at"].as_str()?;
+    Instant::parse(at).ok().map(|_| at.to_owned())
 }
 
 fn building(view: RepositoryView, pushed_at: Option<String>) -> Building {

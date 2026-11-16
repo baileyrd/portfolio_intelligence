@@ -122,8 +122,11 @@ function parseCity(text) {
   if (!Array.isArray(doc.repositories)) throw new Error("Document has no repositories list.");
   return doc;
 }
-const daysSincePush = (repo, now) =>
-  repo.pushed_at === null ? null : Math.max(0, (now - Date.parse(repo.pushed_at)) / DAY_MS);
+/** Days from the last push to the snapshot; null when either time is missing or unreadable. */
+function daysSincePush(repo, now) {
+  const pushed = typeof repo.pushed_at === "string" ? Date.parse(repo.pushed_at) : NaN;
+  return Number.isFinite(pushed) && Number.isFinite(now) ? Math.max(0, (now - pushed) / DAY_MS) : null;
+}
 
 /** Active = open work, or a recent push. Unknown activity stays visible. */
 function isActive(repo, now) {

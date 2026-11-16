@@ -63,6 +63,21 @@ fn combined_issue_count_and_non_string_push_time_are_never_copied() {
 }
 
 #[test]
+fn an_unreadable_push_time_is_not_observed() {
+    let rows: Vec<_> = ["yesterday", "2026-13-01T00:00:00Z", "2026-11-01", ""]
+        .iter()
+        .enumerate()
+        .map(|(i, at)| {
+            let extra = format!(r#","pushed_at":"{at}""#);
+            record(i as u64 + 1, &extra, "t", "h")
+        })
+        .collect();
+    let view = city(&rows, "now").unwrap();
+    assert_eq!(view.repositories.len(), 4);
+    assert!(view.repositories.iter().all(|r| r.pushed_at.is_none()));
+}
+
+#[test]
 fn malformed_rows_fail_closed_and_empty_history_is_an_empty_city() {
     let mut bad = record(1, "", "t", "h");
     bad.raw_json = r#"{"id":1,"name":"a"}"#.into();

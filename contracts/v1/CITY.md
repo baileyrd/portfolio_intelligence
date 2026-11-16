@@ -18,7 +18,7 @@ Each repository: `id`, `full_name`, `private`, `archived`, `fork`, `retrieved_at
 
 | Activity field | Type | Source today |
 |---|---|---|
-| `pushed_at` | string or null | `pushed_at` of the newest retained row; null when absent or not a string |
+| `pushed_at` | string or null | `pushed_at` of the newest retained row; null when absent, not a string or not an RFC 3339 time; the page also treats an unreadable time as not observed |
 | `open_pr_count` | integer or null | not observed (GITHUB-ACTIVITY, #1481) |
 | `open_issue_count` | integer or null | not observed (#1481) |
 | `ci_state` | `passing`, `failing`, `pending` or null | not observed (#1481) |
