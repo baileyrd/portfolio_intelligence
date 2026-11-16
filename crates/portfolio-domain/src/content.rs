@@ -11,6 +11,10 @@ use sha2::{Digest, Sha256};
 pub const ANALYZER: &str = "docs-capabilities/1";
 const MAX_EXCERPT: usize = 240;
 const MAX_ID: usize = 64;
+const MAX_LABEL: usize = 120;
+const MAX_GAP_PATH: usize = 80;
+/// Upper bound on reported gaps per extraction; the last one is `TooManyGaps` when exceeded.
+pub const MAX_GAPS: usize = 100;
 
 /// One bounded file read pinned to an exact commit.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -49,6 +53,10 @@ pub enum GapKind {
     OverFileLimit,
     NoCapabilitySection,
     InvalidContractId,
+    /// Repository-level: no root README or docs markdown to read.
+    NoDocs,
+    /// Repository-level: more gaps than [`MAX_GAPS`]; the rest were dropped.
+    TooManyGaps,
 }
 
 /// Something the analysis could not establish. Never evidence of absence.
@@ -107,8 +115,22 @@ pub fn select_docs(paths: &[String], max_files: usize) -> (Vec<&str>, Vec<Gap>) 
     }
     (
         picked.into_iter().take(max_files).map(|x| x.1).collect(),
-        gaps,
+        bound_gaps(gaps),
     )
+}
+
+/// Cap a gap list at [`MAX_GAPS`], marking the cut with a final `TooManyGaps`.
+pub fn bound_gaps(mut gaps: Vec<Gap>) -> Vec<Gap> {
+    if gaps.len() > MAX_GAPS {
+        gaps.truncate(MAX_GAPS - 1);
+        gaps.push(gap("", None, GapKind::TooManyGaps));
+    }
+    gaps
+}
+
+/// Drop control characters and cap length, so untrusted text is safe to print.
+fn clean(s: &str, max: usize) -> String {
+    s.chars().filter(|c| !c.is_control()).take(max).collect()
 }
 
 fn safe(p: &str) -> bool {
@@ -122,7 +144,7 @@ fn safe(p: &str) -> bool {
 
 fn gap(path: &str, line: Option<u32>, kind: GapKind) -> Gap {
     Gap {
-        path: path.into(),
+        path: clean(path, MAX_GAP_PATH),
         line,
         kind,
     }
@@ -181,7 +203,7 @@ pub fn extract(file: &ContentFile) -> (Vec<Candidate>, Vec<Gap>) {
             name: id.into(),
             // Repository-scoped: equal names in two repositories never share a capability (D10).
             contract: format!("{ANALYZER}/{}/{id}", file.repository_id),
-            label: label.into(),
+            label: clean(label, MAX_LABEL),
             status,
             evidence: Excerpt {
                 commit: file.commit.clone(),
@@ -189,7 +211,7 @@ pub fn extract(file: &ContentFile) -> (Vec<Candidate>, Vec<Gap>) {
                 blob_id: file.blob_id.clone(),
                 sha256: sha.clone(),
                 line: n,
-                text: line.chars().take(MAX_EXCERPT).collect(),
+                text: clean(line, MAX_EXCERPT),
             },
             analyzer: ANALYZER.into(),
         });
@@ -215,6 +237,7 @@ fn fence(line: &str) -> Option<(u8, usize, bool)> {
     let mark = *body.as_bytes().first()?;
     let run = body.bytes().take_while(|&b| b == mark).count();
     let ok = line.len() - body.len() <= 3 && (mark == b'`' || mark == b'~') && run >= 3;
+    // Lazy: `run` is a char boundary only when `mark` is ASCII, i.e. when `ok`.
     ok.then(|| (mark, run, body[run..].trim().is_empty()))
 }
 

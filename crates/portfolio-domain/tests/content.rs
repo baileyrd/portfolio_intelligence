@@ -131,3 +131,21 @@ fn selection_is_safe_bounded_and_deterministic() {
     );
     assert_eq!(select_docs(&all, 2).0, sel);
 }
+#[test]
+fn non_ascii_line_does_not_panic() {
+    let (c, g) = extract(&file(
+        "# Capabilities\n- `a`: x\n\u{a9} 2026 Nano\n  \u{2022} bullet\n",
+    ));
+    assert_eq!((c.len(), g.len()), (1, 0));
+}
+#[test]
+fn label_and_excerpt_are_capped_and_stripped_of_control_chars() {
+    let long = "y".repeat(10_000);
+    let (c, _) = extract(&file(&format!(
+        "## Capabilities\n- `a`: ok\x1b[31m{long}\n"
+    )));
+    assert!(c[0].label.chars().count() <= 120);
+    assert!(!c[0].label.chars().any(char::is_control));
+    assert!(!c[0].evidence.text.chars().any(char::is_control));
+    assert!(c[0].evidence.text.chars().count() <= 240);
+}

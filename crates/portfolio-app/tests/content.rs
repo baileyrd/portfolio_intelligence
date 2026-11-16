@@ -101,14 +101,15 @@ fn oversize_file_and_file_count_are_bounded() {
     assert!(kinds(&e).contains(&("docs/b.md", GapKind::OverFileLimit)));
 }
 #[test]
-fn no_usable_files_yields_gaps_not_invented_capabilities() {
+fn no_usable_files_yields_a_gap_not_invented_capabilities() {
     let e = run(
         Fake(BTreeMap::new()),
         &["src/lib.rs", "Cargo.toml"],
         5,
         4096,
     );
-    assert!(e.candidates.is_empty() && e.gaps.is_empty());
+    assert!(e.candidates.is_empty());
+    assert_eq!(kinds(&e), [("", GapKind::NoDocs)]);
     let e = run(
         Fake(BTreeMap::from([(
             "README.md",
@@ -119,4 +120,18 @@ fn no_usable_files_yields_gaps_not_invented_capabilities() {
         4096,
     );
     assert_eq!(kinds(&e), [("README.md", GapKind::NoCapabilitySection)]);
+}
+#[test]
+fn gap_list_is_bounded_and_paths_sanitised() {
+    let bad: Vec<String> = (0..300)
+        .map(|i| format!("/x\u{1b}[31m{i}{}", "a".repeat(500)))
+        .collect();
+    let refs: Vec<&str> = bad.iter().map(String::as_str).collect();
+    let e = run(Fake(BTreeMap::new()), &refs, 5, 4096);
+    assert_eq!(e.gaps.len(), MAX_GAPS);
+    assert_eq!(e.gaps.last().map(|g| g.kind), Some(GapKind::TooManyGaps));
+    assert!(e
+        .gaps
+        .iter()
+        .all(|g| g.path.chars().count() <= 80 && !g.path.chars().any(char::is_control)));
 }

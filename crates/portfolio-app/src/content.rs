@@ -1,5 +1,7 @@
 //! Bounded, revision-pinned extraction over a content-read port (#1031 MVP subset, D47).
-use portfolio_domain::content::{extract, select_docs, Candidate, ContentOutcome, Gap, GapKind};
+use portfolio_domain::content::{
+    bound_gaps, extract, select_docs, Candidate, ContentOutcome, Gap, GapKind,
+};
 use portfolio_domain::source::{SourceReadError, SourceScope};
 
 /// One file read, pinned to an exact commit of one repository.
@@ -44,6 +46,13 @@ pub fn extract_repository(
 ) -> Extraction {
     let (selected, mut gaps) = select_docs(paths, limits.max_files);
     let mut candidates = Vec::new();
+    if selected.is_empty() {
+        gaps.push(Gap {
+            path: String::new(),
+            line: None,
+            kind: GapKind::NoDocs,
+        });
+    }
     for path in selected {
         let request = ContentRead {
             scope,
@@ -82,5 +91,8 @@ pub fn extract_repository(
             kind,
         });
     }
-    Extraction { candidates, gaps }
+    Extraction {
+        candidates,
+        gaps: bound_gaps(gaps),
+    }
 }
