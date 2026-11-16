@@ -22,7 +22,7 @@ fn run() -> Result<i32> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.is_empty() || args == ["--help"] {
         println!(
-            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE"
+            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE"
         );
         return Ok(0);
     }
@@ -44,6 +44,19 @@ fn run() -> Result<i32> {
             // Valid but partial output has its own exit status, like a partial sync.
             code = if response.partial { 2 } else { 0 };
             serde_json::to_value(response)?
+        }
+        "publish" if args.len() == 7 => {
+            let policy = LocalReadPolicy(serde_json::from_slice(&std::fs::read(&args[6])?)?);
+            let (report, complete) = live::publish(
+                Path::new(&args[1]),
+                Path::new(&args[2]),
+                Path::new(&args[3]),
+                &args[4],
+                Path::new(&args[5]),
+                &policy,
+            )?;
+            code = if complete { 0 } else { 2 };
+            report
         }
         "sync" if args.len() == 3 => {
             let (report, complete) = live::sync(Path::new(&args[1]), Path::new(&args[2]))?;

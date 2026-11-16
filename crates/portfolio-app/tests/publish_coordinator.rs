@@ -112,16 +112,19 @@ impl PublicationJournal for MemJournal {
     }
 }
 
-fn sha(s: &str) -> String {
-    format!("{:x}", Sha256::digest(s.as_bytes()))
-}
 fn record(id: u64, name: &str) -> SyncRecord {
     let raw = format!(
         r#"{{"id":{id},"name":"{name}","owner":{{"login":"o"}},"private":true,"archived":false,"fork":false}}"#
     );
     SyncRecord {
         id,
-        content_sha256: sha(&raw),
+        content_sha256: format!(
+            "{:x}",
+            Sha256::digest(
+                serde_json::to_vec(&serde_json::from_str::<serde_json::Value>(&raw).unwrap())
+                    .unwrap()
+            )
+        ),
         raw_json: raw,
         response_sha256: "r".into(),
         response_url: "https://api.github.com/x".into(),
@@ -314,7 +317,7 @@ fn failed_corrupt_and_unsupported_input_never_change_the_last_accepted_state() {
     assert_eq!(c.journal.entries[1].1, State::Aborted);
     // Corrupt sync bytes fail before anything is journalled.
     let mut bad = world("## Capabilities\n- `cache`: Stores results\n");
-    bad.records[0].raw_json.push(' ');
+    bad.records[0].raw_json = bad.records[0].raw_json.replace("alpha", "alphx");
     assert!(publish(&mut c, Some(&v1), &bad, T3).is_err());
     // Unsupported schema.
     let mut old = v1.clone();

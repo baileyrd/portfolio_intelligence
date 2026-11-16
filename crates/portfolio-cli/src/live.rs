@@ -3,16 +3,22 @@
 //! the operator-named environment variable and passed on to curl's stdin.
 use portfolio_adapters::{
     github::{
-        CurlTransport, GitHubAccess, GitHubAdapter, GitHubCredential, GitHubPolicy, RetryPolicy,
-        SystemClock, SystemPacer, CURL_ENV,
+        CurlTransport, GitHubAccess, GitHubAdapter, GitHubClock, GitHubCredential, GitHubPolicy,
+        RetryPolicy, SystemClock, SystemPacer, CURL_ENV,
     },
+    publication_journal::FileJournal,
+    registry::{ExpectedHead, RegistrySqliteStore},
     sync::SyncSqliteStore,
 };
 use portfolio_app::{
-    sync::{synchronize, EndpointStatus, Interruption},
+    publication::{map, Input},
+    publish_coordinator::{Coordinator, Outcome, PublicationJournal},
+    registry::{envelope_digest, NoAuthority, RegistryAccess},
+    sync::{synchronize, EndpointStatus, Interruption, SyncSource, SyncStore},
     sync_view::latest_repositories,
 };
 use portfolio_domain::{
+    content::{Candidate, Gap},
     source::{SourceKind, SourceReadError, SourceScope},
     Result,
 };
@@ -156,4 +162,87 @@ pub fn repos(config: &Path, database: &Path) -> Result<Value> {
         "note": "Latest retained metadata version per repository under the current scope and grant. History, not a current inventory: a repository missing here may be unsynced, hidden or deleted; run sync and read its status.",
         "repositories": latest_repositories(&records).map_err(failed)?,
     }))
+}
+
+/// Operator-supplied extraction result. File-backed on purpose: the network content reader is
+/// a separate card (Q13), so this proves the registry write path, not live extraction.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Extraction {
+    /// When the content was read (RFC3339).
+    retrieved_at: String,
+    candidates: Vec<Candidate>,
+    /// `(repository_id, gap)` pairs from the extractor.
+    gaps: Vec<(String, Gap)>,
+}
+
+/// Publish sync history plus extracted candidates into the registry database through the
+/// recoverable coordinator. The bool is false when the sync was incomplete (exit 2): the
+/// registry then carries an explicit inventory gap.
+pub fn publish(
+    config: &Path,
+    sync_db: &Path,
+    registry_db: &Path,
+    registry_id: &str,
+    extraction: &Path,
+    access: &impl RegistryAccess,
+) -> Result<(Value, bool)> {
+    if !sync_db.exists() {
+        return Err("sync database not found; run sync first".into());
+    }
+    let scope_id = serde_json::from_slice::<Config>(&std::fs::read(config)?)?.scope_id;
+    let extraction: Extraction = serde_json::from_slice(&std::fs::read(extraction)?)?;
+    let source = adapter(config)?;
+    let sync = SyncSqliteStore::open(sync_db).map_err(failed)?;
+    let records = sync.inputs(&source).map_err(failed)?;
+    let binding = source.binding().map_err(failed)?;
+    let mut complete = true;
+    for endpoint in source.endpoints() {
+        complete &= sync
+            .checkpoint(&binding, &endpoint)
+            .map_err(failed)?
+            .complete;
+    }
+    let mut registry = RegistrySqliteStore::open(registry_db)?;
+    let journal = FileJournal::new(PathBuf::from(format!("{}.journal", registry_db.display())));
+    let pending = journal.pending(registry_id)?.map(|(i, _)| i.base);
+    let mut c = Coordinator::new(
+        ExpectedHead {
+            store: &mut registry,
+            expected: pending.flatten(),
+        },
+        journal,
+    );
+    // A crashed earlier publish is finished first, against the head it was built on.
+    let recovered = c.recover(registry_id, access, &NoAuthority)? == Outcome::Recovered;
+    let previous = c
+        .store
+        .store
+        .head_envelope(registry_id, access, &NoAuthority)?;
+    c.store.expected = previous.as_ref().map(envelope_digest).transpose()?;
+    let recorded_at = SystemClock.now();
+    let input = Input {
+        registry_id,
+        scope_id: &scope_id,
+        records: &records,
+        sync_complete: complete,
+        candidates: &extraction.candidates,
+        gaps: &extraction.gaps,
+        retrieved_at: &extraction.retrieved_at,
+        recorded_at: &recorded_at,
+    };
+    let unmapped = map(previous.as_ref(), &input)?.unmapped;
+    let outcome = c.publish(previous.as_ref(), &input, access, &NoAuthority)?;
+    Ok((
+        json!({
+            "schema_version": 1,
+            "registry_id": registry_id,
+            "outcome": match outcome { Outcome::Unchanged => "unchanged", _ => "published" },
+            "recovered_earlier_publish": recovered,
+            "sync_complete": complete,
+            "unmapped_repositories": unmapped,
+            "note": "Registry write path only. Candidates came from a file, not live extraction; sync history is not a current inventory.",
+        }),
+        complete,
+    ))
 }

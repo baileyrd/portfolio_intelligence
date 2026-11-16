@@ -1,0 +1,251 @@
+//! Process-level publish flow: stand-in curl for sync, file-backed extraction, real binary.
+#![cfg(unix)]
+use portfolio_domain::content::{extract, ContentFile};
+use serde_json::{json, Value};
+use std::{os::unix::fs::PermissionsExt, path::PathBuf, process::Command};
+
+const BODY: &str = r#"[{"id":1,"owner":{"login":"acme"},"name":"a","private":true,"archived":false,"fork":false}]"#;
+const DOC: &str = "## Capabilities\n- `gw`: Routes HTTP requests\n\n## Planned capabilities\n- `sso`: Single sign-on\n";
+
+struct Env(PathBuf);
+impl Env {
+    fn new(tag: &str, curl_exit: i32) -> Self {
+        let dir = std::env::temp_dir().join(format!("portfolio-pub-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("config.json"),
+            r#"{"scope_id":"s","grant_revision":"1","token_env":"PI_TEST_TOKEN","organizations":["acme"],"allowed_owners":["acme"],"repository_ids":[1]}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("canned"),
+            format!("HTTP/1.1 200 OK\r\nETag: \"v1\"\r\n\r\n{BODY}"),
+        )
+        .unwrap();
+        let curl = dir.join("curl");
+        std::fs::write(
+            &curl,
+            format!(
+                "#!/bin/sh\ncat > /dev/null\ncat '{}/canned'\nexit {curl_exit}\n",
+                dir.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).unwrap();
+        Self(dir)
+    }
+    fn p(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
+    fn run(&self, args: &[PathBuf]) -> std::process::Output {
+        Command::new(env!("CARGO_BIN_EXE_portfolio-cli"))
+            .args(args)
+            .env("PORTFOLIO_CURL", self.p("curl"))
+            .env("PI_TEST_TOKEN", "synthetic-secret-token")
+            .output()
+            .unwrap()
+    }
+    fn cli(&self, args: &[&str]) -> std::process::Output {
+        let args: Vec<PathBuf> = args
+            .iter()
+            .map(|a| {
+                if a.ends_with(".json") || a.ends_with(".sqlite") {
+                    self.p(a)
+                } else {
+                    PathBuf::from(a)
+                }
+            })
+            .collect();
+        self.run(&args)
+    }
+    /// Readable sources for the sync record and the document evidence, as the operator would list.
+    fn policy(&self, extraction: &Value, name: &str) {
+        let repos: Value =
+            serde_json::from_slice(&self.cli(&["repos", "config.json", "sync.sqlite"]).stdout)
+                .unwrap();
+        let url = repos["repositories"][0]["response_url"].clone();
+        let mut sources = vec![
+            json!({"source":"github","scope_id":"s","record_id":"1","revision":null,"locator":url}),
+        ];
+        for c in extraction["candidates"].as_array().unwrap() {
+            let e = &c["evidence"];
+            let s = json!({"source":"github","scope_id":"s",
+                "record_id":format!("{}@{}#{}", e["path"].as_str().unwrap(), e["blob_id"].as_str().unwrap(), e["sha256"].as_str().unwrap()),
+                "revision":e["commit"],"locator":format!("{}#L{}", e["path"].as_str().unwrap(), e["line"])});
+            if !sources.contains(&s) {
+                sources.push(s);
+            }
+        }
+        std::fs::write(self.p(name), serde_json::to_vec(&sources).unwrap()).unwrap();
+    }
+}
+impl Drop for Env {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+fn extraction() -> Value {
+    let (candidates, gaps) = extract(&ContentFile {
+        repository_id: "repo-gh-1".into(),
+        path: "README.md".into(),
+        commit: "c1".into(),
+        blob_id: "b1".into(),
+        text: DOC.into(),
+    });
+    assert!(gaps.is_empty());
+    json!({"retrieved_at":"2026-11-10T10:00:00Z","candidates":candidates,"gaps":[]})
+}
+fn publish(env: &Env, policy: &str) -> std::process::Output {
+    env.cli(&[
+        "publish",
+        "config.json",
+        "sync.sqlite",
+        "registry.sqlite",
+        "reg",
+        "extraction.json",
+        policy,
+    ])
+}
+
+#[test]
+fn publish_then_query_needs_no_hand_edited_fixture_and_replay_is_a_no_op() {
+    let env = Env::new("flow", 0);
+    assert_eq!(
+        env.cli(&["sync", "config.json", "sync.sqlite"])
+            .status
+            .code(),
+        Some(0)
+    );
+    let ex = extraction();
+    std::fs::write(env.p("extraction.json"), ex.to_string()).unwrap();
+    env.policy(&ex, "policy.json");
+    let out = publish(&env, "policy.json");
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        (
+            report["outcome"].as_str(),
+            report["sync_complete"].as_bool()
+        ),
+        (Some("published"), Some(true))
+    );
+    // The published registry answers capability queries through the real CLI.
+    std::fs::write(
+        env.p("req.json"),
+        json!({"contract":"portfolio-capability-query-v1","knowledge":"2999-01-01T00:00:00Z","effective":"2999-01-01T00:00:00Z",
+        "stale_before":"2026-01-01T00:00:00Z","limit":50,"max_provisions":10,"capability":null,"cursor":null}).to_string(),
+    )
+    .unwrap();
+    let q = env.cli(&[
+        "capability-query",
+        "registry.sqlite",
+        "reg",
+        "req.json",
+        "policy.json",
+    ]);
+    assert_eq!(
+        q.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&q.stderr)
+    );
+    let view: Value = serde_json::from_slice(&q.stdout).unwrap();
+    assert_eq!(view["capabilities"].as_array().unwrap().len(), 2);
+    // Replaying identical inputs changes nothing.
+    let again: Value = serde_json::from_slice(&publish(&env, "policy.json").stdout).unwrap();
+    assert_eq!(again["outcome"], "unchanged");
+    let q2 = env.cli(&[
+        "capability-query",
+        "registry.sqlite",
+        "reg",
+        "req.json",
+        "policy.json",
+    ]);
+    assert_eq!(
+        q.stdout, q2.stdout,
+        "same registry head after a no-op publish"
+    );
+}
+
+#[test]
+fn denied_grant_and_bad_input_write_nothing() {
+    let env = Env::new("deny", 0);
+    env.cli(&["sync", "config.json", "sync.sqlite"]);
+    let ex = extraction();
+    std::fs::write(env.p("extraction.json"), ex.to_string()).unwrap();
+    std::fs::write(env.p("none.json"), "[]").unwrap();
+    let out = publish(&env, "none.json");
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty() && !out.stderr.is_empty());
+    assert!(
+        !env.p("registry.sqlite.journal").exists(),
+        "nothing journalled"
+    );
+    // Unknown fields and a missing sync database fail closed.
+    std::fs::write(
+        env.p("bad.json"),
+        r#"{"retrieved_at":"x","candidates":[],"gaps":[],"extra":1}"#,
+    )
+    .unwrap();
+    env.policy(&ex, "policy.json");
+    let bad = env.cli(&[
+        "publish",
+        "config.json",
+        "sync.sqlite",
+        "registry.sqlite",
+        "reg",
+        "bad.json",
+        "policy.json",
+    ]);
+    assert_eq!(bad.status.code(), Some(1));
+    let no_sync = env.cli(&[
+        "publish",
+        "config.json",
+        "absent.sqlite",
+        "registry.sqlite",
+        "reg",
+        "extraction.json",
+        "policy.json",
+    ]);
+    assert_eq!(no_sync.status.code(), Some(1));
+}
+
+#[test]
+fn incomplete_sync_publishes_an_explicit_gap_and_exits_two() {
+    let env = Env::new("partial", 28);
+    assert_eq!(
+        env.cli(&["sync", "config.json", "sync.sqlite"])
+            .status
+            .code(),
+        Some(2)
+    );
+    std::fs::write(
+        env.p("extraction.json"),
+        json!({"retrieved_at":"2026-11-10T10:00:00Z","candidates":[],"gaps":[]}).to_string(),
+    )
+    .unwrap();
+    std::fs::write(env.p("policy.json"), "[]").unwrap();
+    let out = publish(&env, "policy.json");
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["sync_complete"], false);
+}
+
+#[test]
+fn help_lists_publish() {
+    let out = Command::new(env!("CARGO_BIN_EXE_portfolio-cli"))
+        .arg("--help")
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&out.stdout).contains("publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON"));
+}

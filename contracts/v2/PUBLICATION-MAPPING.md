@@ -26,3 +26,6 @@ Transactional publish and recovery (crash, stale writer), the current-grant filt
 - Candidates are processed in a total order, so output never depends on arrival order.
 - A capability label is the smallest label among the batch's candidates; once a capability exists its recorded label stays. Every differing description remains in its own evidence record.
 - `missing` records are sorted by subject and dimension.
+
+## Sync record hashes (child 5)
+`content_sha256` is the sync adapter's analysis identity: the hash of the row's canonical serialization. `raw_json` keeps the exact wire bytes, which may differ in whitespace or key order. The mapper verifies the canonical hash and stores `raw_json` byte-for-byte as evidence whose `sha256` covers those exact bytes. A changed value fails the whole mapping.
