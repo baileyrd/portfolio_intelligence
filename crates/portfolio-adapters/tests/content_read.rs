@@ -386,6 +386,25 @@ fn oversized_file_is_truncated_without_fetching_the_blob() {
     assert!(!f.seen.borrow().iter().any(|p| p.contains("/blobs/")));
 }
 #[test]
+fn a_file_too_large_for_one_response_is_truncated_whatever_max_bytes_allows() {
+    let t = tree(
+        DOCS,
+        vec![entry(
+            "ARCH.md",
+            "100644",
+            "blob",
+            DOC_ID,
+            Some(700 * 1024 + 1),
+        )],
+    );
+    let (a, f) = setup(vec![(format!("{REPO}/git/trees/{DOCS}"), vec![t])]);
+    assert_eq!(
+        read_with(&a, "7", COMMIT, "docs/ARCH.md", 4 << 20),
+        Ok(ContentOutcome::Truncated)
+    );
+    assert!(!f.seen.borrow().iter().any(|p| p.contains("/blobs/")));
+}
+#[test]
 fn blob_must_match_its_object_id_and_declared_size() {
     let size = DOC.len() as u64;
     let path = format!("{REPO}/git/blobs/{DOC_ID}");
@@ -400,13 +419,14 @@ fn blob_must_match_its_object_id_and_declared_size() {
     // Decoded length differs from the declared size.
     let (a, _) = setup(vec![(path.clone(), vec![blob(DOC_ID, b"short", size)])]);
     assert_eq!(read(&a, "docs/ARCH.md"), Ok(ContentOutcome::HashMismatch));
-    // Wrong SHA echoed, wrong encoding, malformed base64.
+    // Wrong SHA echoed, blob size other than the tree's, wrong encoding, malformed base64.
     let wrong_sha = blob(ROOT, DOC.as_bytes(), size);
+    let wrong_size = blob(DOC_ID, DOC.as_bytes(), size + 1);
     let utf8 = ok(json!({"sha": DOC_ID, "encoding": "utf-8", "size": size, "content": DOC}));
     let junk = ok(json!({"sha": DOC_ID, "encoding": "base64", "size": size, "content": "!!!"}));
-    for bad in [wrong_sha, utf8, junk] {
+    for bad in [wrong_sha, wrong_size, utf8, junk] {
         let (a, _) = setup(vec![(path.clone(), vec![bad])]);
-        assert_eq!(read(&a, "docs/ARCH.md"), Err(SourceReadError::Unavailable));
+        assert_eq!(read(&a, "docs/ARCH.md"), Ok(ContentOutcome::HashMismatch));
     }
 }
 #[test]

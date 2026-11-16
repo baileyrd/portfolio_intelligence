@@ -1,6 +1,7 @@
 //! Content reads over the Git data API (steps C0-C3 of `mvp-current-access-v1`, D63).
-//! One file at one pinned commit, proved by commit -> tree chain -> blob, bracketed by
-//! an identity check of the stable repository ID (M2). No `/contents`, raw, archive,
+//! One file at one pinned commit, located by commit -> tree chain -> blob and bracketed
+//! by an identity check of the stable repository ID (M2). Only the blob is hash-checked;
+//! the commit and trees are trusted on the SHAs GitHub echoes. No `/contents`, raw, archive,
 //! recursive-tree or directory-discovery fallback; symlinks and submodules are refused.
 use super::{
     gitobject::{base64_decode, blob_id},
@@ -16,6 +17,9 @@ use serde_json::Value;
 
 type Result<T> = std::result::Result<T, SourceReadError>;
 const MAX_DEPTH: usize = 8;
+/// Largest blob whose base64 JSON (4/3, plus an escaped newline per 60 characters and
+/// the envelope) still fits the 1 MiB response cap. Larger files are `Truncated`.
+const MAX_BLOB: u64 = 700 * 1024;
 
 /// A configured repository route, bound to its stable ID.
 struct Route {
@@ -174,7 +178,7 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock, P: GitHubPacer>
                 return Ok(ContentOutcome::Unsupported);
             }
             let size = entry["size"].as_u64().ok_or(SourceReadError::Unavailable)?;
-            if size > request.max_bytes as u64 {
+            if size > MAX_BLOB.min(request.max_bytes as u64) {
                 return Ok(ContentOutcome::Truncated);
             }
             return self.read_blob(route, request, id, size, revision);
@@ -195,18 +199,17 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock, P: GitHubPacer>
         let value = self
             .json(&path, revision)?
             .ok_or(SourceReadError::Unavailable)?;
+        // Any disagreement with the object C2 proved is `hash_mismatch` (CONTENT-READS.md C3).
         if str_at(&value, "sha")? != id
             || str_at(&value, "encoding")? != "base64"
             || value["size"].as_u64() != Some(size)
         {
-            return Err(SourceReadError::Unavailable);
-        }
-        let bytes =
-            base64_decode(str_at(&value, "content")?).ok_or(SourceReadError::Unavailable)?;
-        if bytes.len() as u64 != size {
             return Ok(ContentOutcome::HashMismatch);
         }
-        if blob_id(&bytes) != id {
+        let Some(bytes) = base64_decode(str_at(&value, "content")?) else {
+            return Ok(ContentOutcome::HashMismatch);
+        };
+        if bytes.len() as u64 != size || blob_id(&bytes) != id {
             return Ok(ContentOutcome::HashMismatch);
         }
         match String::from_utf8(bytes) {

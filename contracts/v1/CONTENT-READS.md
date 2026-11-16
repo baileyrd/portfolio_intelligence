@@ -42,7 +42,7 @@ Each read is `M2 -> C1 -> C2 -> C3 -> M2`, with the grant rechecked around every
 | M2 | `GET /repos/{owner}/{name}` | 200, numeric `id` equal to the configured ID, owner in the allowed set. A redirect is `unavailable`; 403/404 or a different ID/owner is `unauthorized` and nothing further is requested. |
 | C1 | `GET .../git/commits/{commit}` | 200 with the exact SHA and a 40-hex root tree. 404 is `missing`. |
 | C2 | `GET .../git/trees/{sha}` per path segment, never `recursive` | `truncated` exactly `false`, the tree's own SHA, one entry per name. Intermediate entries are mode 040000 trees (a blob in the way is `missing`); the file is mode 100644/100755. Mode 120000 or 160000 anywhere, or a directory at the path, is `unsupported`. |
-| C3 | `GET .../git/blobs/{sha}` | base64, declared `size` equal to the tree's and the decoded length, and the recomputed Git blob ID equal to the SHA, else `hash_mismatch`. Invalid UTF-8 is `unsupported`. A tree `size` over `max_bytes` is `truncated` and the blob is never fetched. |
+| C3 | `GET .../git/blobs/{sha}` | base64, declared `size` equal to the tree's and the decoded length, and the recomputed Git blob ID equal to the SHA, else `hash_mismatch`. Invalid UTF-8 is `unsupported`. A tree `size` over `max_bytes`, or over 700 KiB (the largest blob whose base64 response fits the 1 MiB body cap), is `truncated` and the blob is never fetched. |
 
 The final M2 is a fresh request, never a cached result; a mismatch discards the file (the identity fence). `resolve_branch` (C0) is `M2 -> GET .../git/ref/heads/{branch} -> M2`: the singular route, the exact `refs/heads/{branch}` ref, `object.type` `commit` and a full SHA; no default-branch, tag or prefix fallback. Callers pin the returned commit for the whole acquisition.
 
