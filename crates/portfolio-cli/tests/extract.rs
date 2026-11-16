@@ -166,10 +166,20 @@ fn extract_writes_the_file_publish_reads_and_pins_the_commit() {
         "{err}"
     );
     assert_eq!(report["pinned_commits"]["acme/tool"], COMMIT);
-    assert_eq!(report["candidates"], 2);
+    assert_eq!(
+        (
+            report["schema_version"].clone(),
+            report["candidates"].clone()
+        ),
+        (json!(2), json!(2))
+    );
     let ex = env.extraction();
     let keys: Vec<_> = ex.as_object().unwrap().keys().cloned().collect();
-    assert_eq!(keys, ["candidates", "gaps", "retrieved_at"]);
+    assert_eq!(
+        keys,
+        ["candidates", "gaps", "retrieved_at", "schema_version"]
+    );
+    assert_eq!(ex["schema_version"], 2);
     let ids: Vec<_> = ex["candidates"]
         .as_array()
         .unwrap()

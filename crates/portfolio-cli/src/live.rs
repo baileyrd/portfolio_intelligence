@@ -236,15 +236,25 @@ pub fn repos(config: &Path, database: &Path) -> Result<Value> {
     }))
 }
 
+/// Extraction file version written by `extract` (D73). `publish` also reads version 1 files,
+/// which carry no `schema_version`.
+const EXTRACTION_VERSION: u32 = 2;
+
 /// Extraction result: written by `extract` from live content reads, or supplied by the operator.
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Extraction {
+    #[serde(default = "version_one")]
+    schema_version: u32,
     /// When the content was read (RFC3339).
     retrieved_at: String,
     candidates: Vec<Candidate>,
     /// `(repository_id, gap)` pairs from the extractor.
     gaps: Vec<(String, Gap)>,
+}
+
+fn version_one() -> u32 {
+    1
 }
 
 /// Publish sync history plus extracted candidates into the registry database through the
@@ -263,6 +273,13 @@ pub fn publish(
     }
     let scope_id = serde_json::from_slice::<Config>(&std::fs::read(config)?)?.scope_id;
     let extraction: Extraction = serde_json::from_slice(&std::fs::read(extraction)?)?;
+    if !(1..=EXTRACTION_VERSION).contains(&extraction.schema_version) {
+        return Err(format!(
+            "unsupported extraction schema_version {}",
+            extraction.schema_version
+        )
+        .into());
+    }
     let source = adapter(config)?;
     let sync = SyncSqliteStore::open(sync_db).map_err(failed)?;
     let records = sync.inputs(&source).map_err(failed)?;
@@ -414,6 +431,7 @@ pub fn extract(config: &Path, output: &Path) -> Result<(Value, bool)> {
         pinned.insert(route.clone(), commit);
     }
     let extraction = Extraction {
+        schema_version: EXTRACTION_VERSION,
         retrieved_at: SystemClock.now(),
         candidates,
         gaps,
@@ -424,7 +442,7 @@ pub fn extract(config: &Path, output: &Path) -> Result<(Value, bool)> {
     std::fs::rename(&partial, output)?;
     Ok((
         json!({
-            "schema_version": 1,
+            "schema_version": EXTRACTION_VERSION,
             "complete": complete,
             "pinned_commits": pinned,
             "candidates": extraction.candidates.len(),

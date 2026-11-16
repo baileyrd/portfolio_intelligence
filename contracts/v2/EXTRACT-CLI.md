@@ -1,6 +1,6 @@
-# Extract command (additive to v2)
+# Extract command (extraction file version 2)
 
-Mill Board #1483 (child of #1031), scope default D71. `portfolio-cli extract CONFIG_JSON OUTPUT_JSON` reads the configured files of the configured repositories through the content-read adapter ([CONTENT-READS.md](../v1/CONTENT-READS.md#network-adapter-c0-c3)) and writes the extraction file that [`publish`](PUBLISH-CLI.md) reads, so no file is edited by hand. `publish`, its file format, the registry contracts and every endpoint are unchanged.
+Mill Board #1483 (child of #1031), scope default D71. `portfolio-cli extract CONFIG_JSON OUTPUT_JSON` reads the configured files of the configured repositories through the content-read adapter ([CONTENT-READS.md](../v1/CONTENT-READS.md#network-adapter-c0-c3)) and writes the extraction file that [`publish`](PUBLISH-CLI.md) reads, so no file is edited by hand. The registry contracts and every endpoint are unchanged.
 
 ## Configuration
 
@@ -14,13 +14,13 @@ All four keys are required and unknown keys are rejected: a bound has no default
 
 ## Behaviour
 
-Per route, in route order: resolve the branch once (C0) and pin that commit for every read of the route; read each selected file at the pinned commit; extract candidates (`docs-capabilities/1`). A branch that cannot be resolved becomes one `denied` or `unavailable` gap (path `refs/heads/{branch}`) and the route is skipped. The output is `{retrieved_at, candidates, gaps}` with `gaps` as `[repository_id, gap]` pairs, `repository_id` being the decimal stable ID. It is written to `OUTPUT_JSON.partial` and renamed, so `publish` never reads a partial file.
+Per route, in route order: resolve the branch once (C0) and pin that commit for every read of the route; read each selected file at the pinned commit; extract candidates (`docs-capabilities/1`). A branch that cannot be resolved becomes one `denied` or `unavailable` gap (path `refs/heads/{branch}`) and the route is skipped. The output is `{schema_version, retrieved_at, candidates, gaps}` with `schema_version` `2` (D73) and `gaps` as `[repository_id, gap]` pairs, `repository_id` being the decimal stable ID. It is written to `OUTPUT_JSON.partial` and renamed, so `publish` never reads a partial file.
 
-Stdout is `{schema_version, complete, pinned_commits, candidates, gaps}`; it never contains the token.
+Stdout is `{schema_version, complete, pinned_commits, candidates, gaps}` with `schema_version` `2`; it never contains the token.
 
 ## Exit status
 
-0 when every read produced content or a benign gap (`missing`, `truncated`, `unsupported`, `unsafe_path`, `over_file_limit`, `no_capability_section`, `invalid_contract_id`). 2 when any gap is `denied`, `unavailable`, `hash_mismatch` or `wrong_revision`; the file is still written with every gap listed. 1 on error, with no output file. A 401 is an error, not a gap: the token was rejected, so the run stops at once, sends no further request and writes no file (D45, D72). A 403, 404 or identity mismatch stays a per-route `denied` gap and the run continues.
+0 when every read produced content or a benign gap (`missing`, `truncated`, `unsupported`, `unsafe_path`, `over_file_limit`, `no_capability_section`, `invalid_contract_id`, `no_docs`, `too_many_gaps`). 2 when any gap is `denied`, `unavailable`, `hash_mismatch` or `wrong_revision`; the file is still written and lists every such failure gap, since only benign gaps are capped ([CONTENT-READS.md](../v1/CONTENT-READS.md#selection-and-bounds)). 1 on error, with no output file. A 401 is an error, not a gap: the token was rejected, so the run stops at once, sends no further request and writes no file (D45, D72). A 403, 404 or identity mismatch stays a per-route `denied` gap and the run continues.
 
 ## Not covered
 
