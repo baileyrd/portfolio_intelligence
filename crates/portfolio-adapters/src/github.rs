@@ -22,7 +22,7 @@ mod incremental;
 mod live;
 mod retry;
 pub use live::{parse_response, rfc3339, CurlTransport, SystemClock, SystemPacer, CURL_ENV};
-pub use retry::{GitHubPacer, RateHeaders, RetryPolicy};
+pub use retry::{GitHubPacer, InvalidRetryPolicy, RateHeaders, RetryPolicy};
 
 const ORIGIN: &str = "https://api.github.com";
 const MAX_BODY: usize = 1_048_576;

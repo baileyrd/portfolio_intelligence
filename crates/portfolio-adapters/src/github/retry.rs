@@ -2,7 +2,6 @@
 //! exponentially, rate limits wait for Retry-After or the reset, and every wait
 //! is cancellable. No jitter: one owner-run client, deterministic fixtures.
 use portfolio_app::sync::Interruption;
-use portfolio_domain::source::SourceReadError;
 use std::time::Duration;
 
 /// GitHub asks clients to wait at least a minute when a secondary rate limit
@@ -10,6 +9,17 @@ use std::time::Duration;
 const SECONDARY_LIMIT_WAIT: Duration = Duration::from_secs(60);
 const MAX_ATTEMPTS: u8 = 10;
 const MAX_TOTAL_WAIT: Duration = Duration::from_secs(3600);
+
+/// Retry bounds that are out of range or inconsistent: a configuration
+/// mistake, distinct from the source being unavailable.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct InvalidRetryPolicy;
+impl std::fmt::Display for InvalidRetryPolicy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("invalid retry policy bounds")
+    }
+}
+impl std::error::Error for InvalidRetryPolicy {}
 
 /// Validated retry bounds. Construct with [`RetryPolicy::new`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -28,13 +38,13 @@ impl RetryPolicy {
         base_delay: Duration,
         max_delay: Duration,
         max_total_wait: Duration,
-    ) -> Result<Self, SourceReadError> {
+    ) -> Result<Self, InvalidRetryPolicy> {
         if !(1..=MAX_ATTEMPTS).contains(&max_attempts)
             || base_delay > max_delay
             || max_delay > max_total_wait
             || max_total_wait > MAX_TOTAL_WAIT
         {
-            return Err(SourceReadError::Unavailable);
+            return Err(InvalidRetryPolicy);
         }
         Ok(Self {
             max_attempts,
@@ -120,7 +130,11 @@ pub(super) fn classify(
     }
     let delay = match (retry_after, exhausted, reset) {
         (Some(after), _, _) => Duration::from_secs(after),
-        (None, true, Some(reset)) => Duration::from_secs(reset.saturating_sub(now)),
+        // Floored at base_delay: a stale or skewed reset must not burn the
+        // remaining attempts back to back.
+        (None, true, Some(reset)) => {
+            Duration::from_secs(reset.saturating_sub(now)).max(policy.base_delay)
+        }
         _ => SECONDARY_LIMIT_WAIT,
     };
     Ok(Next::Retry {
@@ -176,6 +190,24 @@ mod tests {
         assert!(RetryPolicy::new(3, s(1), s(2), s(1)).is_err());
         assert!(RetryPolicy::new(3, s(1), s(1), s(3601)).is_err());
         assert!(RetryPolicy::new(1, s(0), s(0), s(0)).is_ok());
+        assert!(RetryPolicy::new(10, s(1), s(60), s(3600)).is_ok());
+    }
+
+    #[test]
+    fn invalid_bounds_are_a_config_error_not_unavailability() {
+        let s = Duration::from_secs;
+        assert_eq!(
+            RetryPolicy::new(0, s(1), s(1), s(1)),
+            Err(InvalidRetryPolicy)
+        );
+        assert_eq!(
+            RetryPolicy::new(3, s(1), s(1), s(3601)),
+            Err(InvalidRetryPolicy)
+        );
+        assert_eq!(
+            InvalidRetryPolicy.to_string(),
+            "invalid retry policy bounds"
+        );
     }
 
     #[test]
@@ -207,7 +239,9 @@ mod tests {
         assert_eq!(classify(429, &headers, 900, &p, 1), Ok(retry(7, limited)));
         let headers = rate(None, Some("0"), Some("1030"));
         assert_eq!(classify(403, &headers, 1000, &p, 1), Ok(retry(30, limited)));
-        assert_eq!(classify(403, &headers, 2000, &p, 1), Ok(retry(0, limited)));
+        // A reset at or before now waits base_delay (1s), not zero.
+        assert_eq!(classify(403, &headers, 2000, &p, 1), Ok(retry(1, limited)));
+        assert_eq!(classify(403, &headers, 1030, &p, 1), Ok(retry(1, limited)));
         let none = RateHeaders::default();
         assert_eq!(classify(429, &none, 0, &p, 1), Ok(retry(60, limited)));
     }
