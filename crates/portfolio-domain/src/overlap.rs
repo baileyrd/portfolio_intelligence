@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Analyzer identity and version of the matching rules below.
-pub const ANALYZER: &str = "overlap/1";
+pub const ANALYZER: &str = "overlap/2";
 const MIN_SHARED: usize = 2;
 const THRESHOLD_PCT: usize = 50;
 const STOPWORDS: &[&str] = &[
@@ -96,6 +96,8 @@ pub fn compare(
             evidence: c.evidence.clone(),
         }
     };
+    // Saturating: `max` is caller input and may be `usize::MAX` ("no limit").
+    let keep = max.saturating_add(1);
     let mut items = Vec::new();
     for (i, j) in PairIndex::new(candidates).pairs() {
         let (x, y) = (&candidates[i], &candidates[j]);
@@ -109,12 +111,12 @@ pub fn compare(
         };
         if let Some(kind_score) = classify(a, b) {
             items.push(build(kind_score, side(a), side(b)));
-            if items.len() > 2 * (max + 1) {
-                settle(&mut items, max + 1);
+            if items.len() > keep.saturating_mul(2) {
+                settle(&mut items, keep);
             }
         }
     }
-    settle(&mut items, max + 1);
+    settle(&mut items, keep);
     let truncated = items.len() > max;
     items.truncate(max);
     Overlaps { items, truncated }

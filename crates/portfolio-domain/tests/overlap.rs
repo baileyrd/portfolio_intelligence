@@ -35,7 +35,7 @@ fn differently_named_supported_overlap_cites_both_sides() {
     );
     assert!(i.a.evidence.line == 2 && i.b.evidence.sha256.len() == 64);
     assert!(i.missing_comparisons[0].contains("Behavior not compared"));
-    assert!(!i.next_action.is_empty() && i.analyzer == "overlap/1");
+    assert!(!i.next_action.is_empty() && i.analyzer == "overlap/2");
 }
 #[test]
 fn same_name_alone_is_never_support() {
@@ -172,37 +172,48 @@ fn threshold_needs_half_the_union() {
         "- `b1`: alpha beta epsilon zeta"
     )
     .is_empty());
-    // 49%: 25 shared of 51 words.
-    let shared: Vec<String> = (0..25).map(|n| format!("w{n:03}")).collect();
-    let s = shared.join(" ");
-    let a = format!(
-        "- `a1`: {s} {}",
-        (0..13)
-            .map(|n| format!("xa{n:02}"))
+    // Just under half: 12 shared of 25 = 48% does not match; 12 of 24 = 50% does. Labels stay
+    // under the 120-character label cap, which would otherwise cut words from the union.
+    let words = |p: &str, n: usize| -> String {
+        (0..n)
+            .map(|i| format!("{p}{i:02}"))
             .collect::<Vec<_>>()
             .join(" ")
-    );
-    let b = format!(
-        "- `b1`: {s} {}",
-        (0..13)
-            .map(|n| format!("yb{n:02}"))
-            .collect::<Vec<_>>()
-            .join(" ")
-    );
-    // 25 / 51 = 49%
+    };
+    let a = format!("- `a1`: {} {}", words("w", 12), words("x", 7));
+    let b = format!("- `b1`: {} {}", words("w", 12), words("y", 6));
     assert!(kinds(&a, &b).is_empty());
-    let b = format!(
-        "- `b1`: {s} {}",
-        (0..12)
-            .map(|n| format!("yb{n:02}"))
-            .collect::<Vec<_>>()
-            .join(" ")
-    );
-    // 25 / 50 = 50%
+    let a = format!("- `a1`: {} {}", words("w", 12), words("x", 6));
     assert_eq!(kinds(&a, &b), [Kind::SupportedOverlap]);
 }
 #[test]
 fn ids_that_normalize_to_nothing_never_name_match() {
     assert!(kinds("- `-`: One thing", "- `_`: Another thing").is_empty());
     assert!(kinds("- `.`", "- `-`").is_empty());
+}
+#[test]
+fn early_trimming_keeps_the_same_prefix_as_a_full_run() {
+    // 4 repositories x 12 bullets, names and words drawn so many pairs match in every kind.
+    let words = ["routes", "http", "requests", "audio", "stream", "cache"];
+    let all: Vec<Candidate> = (0..4)
+        .flat_map(|r| {
+            let body: String = (0..12)
+                .map(|k| {
+                    let w = |n: usize| words[(r * 5 + k * 7 + n) % words.len()];
+                    match k % 3 {
+                        0 => format!("- `gw{}`\n", k % 4),
+                        _ => format!("- `gw{}`: {} {} {}\n", k % 4, w(0), w(1), w(k)),
+                    }
+                })
+                .collect();
+            cands(&format!("repo{r}"), &format!("## Capabilities\n{body}"))
+        })
+        .collect();
+    let full = compare(&all, &|_| false, usize::MAX);
+    assert!(full.items.len() > 50 && !full.truncated);
+    for max in [0, 1, 3, 10, 25] {
+        let o = compare(&all, &|_| false, max);
+        assert_eq!(o.items, full.items[..max], "max {max}");
+        assert!(o.truncated);
+    }
 }
