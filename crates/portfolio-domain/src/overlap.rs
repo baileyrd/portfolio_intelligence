@@ -97,26 +97,89 @@ pub fn compare(
         }
     };
     let mut items = Vec::new();
-    for (i, x) in candidates.iter().enumerate() {
-        for y in &candidates[i + 1..] {
-            if x.repository_id == y.repository_id {
-                continue;
-            }
-            let (a, b) = if (&x.repository_id, &x.contract) <= (&y.repository_id, &y.contract) {
-                (x, y)
-            } else {
-                (y, x)
-            };
-            if let Some(kind_score) = classify(a, b) {
-                items.push(build(kind_score, side(a), side(b)));
+    for (i, j) in PairIndex::new(candidates).pairs() {
+        let (x, y) = (&candidates[i], &candidates[j]);
+        if x.repository_id == y.repository_id {
+            continue;
+        }
+        let (a, b) = if (&x.repository_id, &x.contract) <= (&y.repository_id, &y.contract) {
+            (x, y)
+        } else {
+            (y, x)
+        };
+        if let Some(kind_score) = classify(a, b) {
+            items.push(build(kind_score, side(a), side(b)));
+            if items.len() > 2 * (max + 1) {
+                settle(&mut items, max + 1);
             }
         }
     }
-    items.sort_by(|p, q| order_key(p).cmp(&order_key(q)));
-    items.dedup_by(|p, q| (&p.a, &p.b) == (&q.a, &q.b));
+    settle(&mut items, max + 1);
     let truncated = items.len() > max;
     items.truncate(max);
     Overlaps { items, truncated }
+}
+
+/// Sort into the total order, drop duplicate pairs and keep the first `keep`. Truncating a total
+/// order early cannot change the final prefix, so memory stays O(max) with identical output.
+fn settle(items: &mut Vec<Overlap>, keep: usize) {
+    items.sort_by(|p, q| order_key(p).cmp(&order_key(q)));
+    items.dedup_by(|p, q| (&p.a, &p.b) == (&q.a, &q.b));
+    items.truncate(keep);
+}
+
+/// Inverted indexes that restrict comparison to pairs that can match: a shared non-empty
+/// normalized name, or at least `MIN_SHARED` shared significant words. Superset of `classify`'s
+/// matches, so results are unchanged; unrelated candidates are never compared.
+struct PairIndex {
+    names: Vec<String>,
+    tokens: Vec<BTreeSet<String>>,
+    by_name: BTreeMap<String, Vec<usize>>,
+    by_token: BTreeMap<String, Vec<usize>>,
+}
+
+impl PairIndex {
+    fn new(cs: &[Candidate]) -> Self {
+        let names: Vec<String> = cs.iter().map(|c| normalize(&c.name)).collect();
+        let tokens: Vec<BTreeSet<String>> = cs.iter().map(|c| tokens(&c.label)).collect();
+        let mut by_name: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        let mut by_token: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        for i in 0..cs.len() {
+            if !names[i].is_empty() {
+                by_name.entry(names[i].clone()).or_default().push(i);
+            }
+            for t in &tokens[i] {
+                by_token.entry(t.clone()).or_default().push(i);
+            }
+        }
+        Self {
+            names,
+            tokens,
+            by_name,
+            by_token,
+        }
+    }
+
+    /// Possibly-matching index pairs `(i, j)` with `i < j`, one `i` at a time.
+    fn pairs(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+        (0..self.names.len()).flat_map(move |i| {
+            let mut shared: BTreeMap<usize, usize> = BTreeMap::new();
+            for t in &self.tokens[i] {
+                for &j in self.by_token[t].iter().filter(|&&j| j > i) {
+                    *shared.entry(j).or_default() += 1;
+                }
+            }
+            let mut js: BTreeSet<usize> = shared
+                .into_iter()
+                .filter(|&(_, n)| n >= MIN_SHARED)
+                .map(|(j, _)| j)
+                .collect();
+            if let Some(peers) = self.by_name.get(&self.names[i]) {
+                js.extend(peers.iter().filter(|&&j| j > i));
+            }
+            js.into_iter().map(move |j| (i, j))
+        })
+    }
 }
 
 /// Total order: kind, descending similarity, contracts, repositories, then each side's label and
@@ -153,7 +216,9 @@ fn conflicts(cs: &[Candidate]) -> BTreeSet<(&str, &str)> {
 }
 
 fn classify(a: &Candidate, b: &Candidate) -> Option<(Kind, u8)> {
-    let same_name = normalize(&a.name) == normalize(&b.name);
+    // Ids that normalize to nothing (e.g. `-`, `_`) carry no name, so they never match by name.
+    let name = normalize(&a.name);
+    let same_name = !name.is_empty() && name == normalize(&b.name);
     // The extractor sets label = name when no description was written. Only descriptions are
     // compared, so a name alone can never make text agree (D49).
     let described = a.label != a.name && b.label != b.name;
