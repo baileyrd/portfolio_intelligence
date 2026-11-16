@@ -32,3 +32,4 @@ Questions the sources settle, each citing its source. `portfolio-intelligence-ex
 - **Q:** Order of A (#1424), the content-read adapter and the live smoke (#1425)? **A:** A, then the adapter child card, then E; the adapter reuses A's transport and grant fence (D61, D57, D60).
 - **Q:** What can an agent cloud session not supply for the live smoke? **A:** The least-privilege token, owner/ID/path policy and an unrestricted api.github.com route; the session proxy only allows session-repository API paths (D61, D58).
 - **Q:** Does D59 close Q10/Q11? **A:** No; the five #1046 children only, not B1/B2/C (D59).
+- **Q:** May the content-read adapter child card be dispatched while PR #34 (package A residual) is open? **A:** Create it, but do not dispatch: D61 puts the adapter after A merges (it reuses A's transport and grant fence), and one change in flight per system. Endpoint set is settled by D63.
