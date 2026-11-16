@@ -1,5 +1,5 @@
 use portfolio_app::{
-    city_view::{city, CiState, City, CONTRACT},
+    city_view::{city, CiState, City, CONTRACT, SCHEMA_VERSION},
     sync::SyncRecord,
 };
 use portfolio_domain::source::SourceReadError;
@@ -30,7 +30,12 @@ fn pushed_at_comes_from_the_newest_version_and_activity_is_not_observed() {
         "now",
     )
     .unwrap();
-    assert_eq!((view.schema_version, view.contract.as_str()), (1, CONTRACT));
+    assert_eq!(
+        (view.schema_version, view.contract.as_str()),
+        (2, "portfolio-city-v2")
+    );
+    assert_eq!((SCHEMA_VERSION, CONTRACT), (2, "portfolio-city-v2"));
+    assert_eq!(view.activity_generated_at, None);
     assert_eq!(view.generated_at, "now");
     let [a, b] = &view.repositories[..] else {
         panic!("expected two repositories");
@@ -41,6 +46,7 @@ fn pushed_at_comes_from_the_newest_version_and_activity_is_not_observed() {
     for r in &view.repositories {
         assert_eq!((r.open_pr_count, r.open_issue_count), (None, None));
         assert!(r.ci_state.is_none() && r.review.is_none() && r.authors.is_none());
+        assert_eq!(r.activity_retrieved_at, None);
     }
 }
 
@@ -90,7 +96,7 @@ fn published_example_matches_the_contract_types() {
     let example: City = serde_json::from_str(EXAMPLE).unwrap();
     assert_eq!(
         (example.schema_version, example.contract.as_str()),
-        (1, CONTRACT)
+        (SCHEMA_VERSION, CONTRACT)
     );
     assert!(example.note.contains("SYNTHETIC"));
     assert!(example
