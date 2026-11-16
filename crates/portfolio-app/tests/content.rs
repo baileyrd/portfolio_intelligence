@@ -49,7 +49,6 @@ fn kinds(e: &Extraction) -> Vec<(&str, GapKind)> {
 fn reads_selected_files_and_reports_every_non_success_distinctly() {
     let port = Fake(BTreeMap::from([
         ("README.md", found("README.md", DOC)),
-        ("docs/denied.md", Err(SourceReadError::Unauthorized)),
         ("docs/down.md", Err(SourceReadError::Unavailable)),
         ("docs/trunc.md", Ok(ContentOutcome::Truncated)),
         ("docs/unsup.md", Ok(ContentOutcome::Unsupported)),
@@ -60,7 +59,6 @@ fn reads_selected_files_and_reports_every_non_success_distinctly() {
         port,
         &[
             "README.md",
-            "docs/denied.md",
             "docs/down.md",
             "docs/gone.md",
             "docs/trunc.md",
@@ -75,7 +73,6 @@ fn reads_selected_files_and_reports_every_non_success_distinctly() {
     assert_eq!(
         kinds(&e),
         [
-            ("docs/denied.md", GapKind::Denied),
             ("docs/down.md", GapKind::Unavailable),
             ("docs/gone.md", GapKind::Missing),
             ("docs/hash.md", GapKind::HashMismatch),
@@ -122,6 +119,32 @@ fn no_usable_files_yields_a_gap_not_invented_capabilities() {
     assert_eq!(kinds(&e), [("README.md", GapKind::NoCapabilitySection)]);
 }
 #[test]
+fn denied_read_stops_further_reads_but_names_every_unread_file() {
+    let port = Fake(BTreeMap::from([
+        ("README.md", found("README.md", DOC)),
+        ("docs/a.md", Err(SourceReadError::Unauthorized)),
+        ("docs/b.md", found("docs/b.md", DOC)),
+        ("docs/c.md", found("docs/c.md", DOC)),
+    ]));
+    let e = run(
+        port,
+        &["README.md", "docs/a.md", "docs/b.md", "docs/c.md"],
+        5,
+        4096,
+    );
+    // b and c were not read (they would add candidates) but each still has a gap (D74).
+    assert_eq!(e.candidates.len(), 1);
+    assert_eq!(
+        kinds(&e),
+        [
+            ("docs/a.md", GapKind::Denied),
+            ("docs/b.md", GapKind::Denied),
+            ("docs/c.md", GapKind::Denied),
+        ]
+    );
+    assert!(e.gaps.iter().all(|g| g.line.is_none()));
+}
+#[test]
 fn gap_list_is_bounded_and_paths_sanitised() {
     let bad: Vec<String> = (0..300)
         .map(|i| format!("/x\u{1b}[31m{i}{}", "a".repeat(500)))
@@ -147,12 +170,12 @@ fn gap_overflow_never_drops_a_later_failure() {
     let readme: &'static str = Box::leak(format!("## Capabilities\n{bad}").into_boxed_str());
     let port = Fake(BTreeMap::from([
         ("README.md", found("README.md", readme)),
-        ("docs/denied.md", Err(SourceReadError::Unauthorized)),
+        ("docs/z_denied.md", Err(SourceReadError::Unauthorized)),
         ("docs/down.md", Err(SourceReadError::Unavailable)),
     ]));
     let e = run(
         port,
-        &["README.md", "docs/denied.md", "docs/down.md"],
+        &["README.md", "docs/z_denied.md", "docs/down.md"],
         5,
         1 << 16,
     );
@@ -161,8 +184,8 @@ fn gap_overflow_never_drops_a_later_failure() {
     assert_eq!(
         k[MAX_GAPS - 1..],
         [
-            ("docs/denied.md", GapKind::Denied),
             ("docs/down.md", GapKind::Unavailable),
+            ("docs/z_denied.md", GapKind::Denied),
             ("", GapKind::TooManyGaps),
         ]
     );

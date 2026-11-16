@@ -115,7 +115,7 @@ pub fn select_docs(paths: &[String], max_files: usize) -> (Vec<&str>, Vec<Gap>) 
             continue;
         }
         let lower = p.to_ascii_lowercase();
-        if !lower.contains('/') && lower.starts_with("readme") {
+        if is_readme(&lower) {
             picked.push((0, p));
         } else if lower.starts_with("docs/") && lower.ends_with(".md") {
             picked.push((1, p));
@@ -129,6 +129,14 @@ pub fn select_docs(paths: &[String], max_files: usize) -> (Vec<&str>, Vec<Gap>) 
     (
         picked.into_iter().take(max_files).map(|x| x.1).collect(),
         gaps,
+    )
+}
+
+/// Root README text files only: `readme`, `readme.md`, `readme.markdown`, `readme.txt` (lowercased).
+fn is_readme(lower: &str) -> bool {
+    matches!(
+        lower,
+        "readme" | "readme.md" | "readme.markdown" | "readme.txt"
     )
 }
 
@@ -180,7 +188,8 @@ pub fn gap(path: &str, line: Option<u32>, kind: GapKind) -> Gap {
 /// Extract candidates from one file. Bullets in a section whose heading contains "capabilit" count,
 /// including under its deeper sub-headings; a heading containing "planned" or "roadmap" marks its
 /// bullets planned. Fenced code blocks are skipped. Each bullet must start with a backticked id.
-/// Anything else is reported as a gap, never guessed.
+/// Only column-0 `- ` and `* ` bullets are read; indented, `+` and numbered items in a capability
+/// section are reported as `invalid_contract_id` gaps. Anything else is a gap, never guessed.
 pub fn extract(file: &ContentFile) -> (Vec<Candidate>, Vec<Gap>) {
     let sha = format!("{:x}", Sha256::digest(file.text.as_bytes()));
     let (mut found, mut gaps, mut seen_section) = (Vec::new(), Vec::new(), false);
@@ -215,10 +224,13 @@ pub fn extract(file: &ContentFile) -> (Vec<Candidate>, Vec<Gap>) {
             section.push((level, if planned { Status::Planned } else { parent }));
             continue;
         }
-        let (Some(&(_, status)), Some(item)) = (
-            section.last(),
-            line.strip_prefix("- ").or(line.strip_prefix("* ")),
-        ) else {
+        let Some(&(_, status)) = section.last() else {
+            continue;
+        };
+        let Some(item) = line.strip_prefix("- ").or(line.strip_prefix("* ")) else {
+            if is_other_bullet(line) {
+                gaps.push(gap(&file.path, Some(n), GapKind::InvalidContractId));
+            }
             continue;
         };
         let Some((id, label)) = split_item(item) else {
@@ -247,6 +259,16 @@ pub fn extract(file: &ContentFile) -> (Vec<Candidate>, Vec<Gap>) {
         gaps.push(gap(&file.path, None, GapKind::NoCapabilitySection));
     }
     (found, gaps)
+}
+
+/// A list item the extractor does not read: indented, `+`, or numbered (`1.` / `1)`).
+fn is_other_bullet(line: &str) -> bool {
+    let t = line.trim_start();
+    let digits = t.bytes().take_while(u8::is_ascii_digit).count();
+    t.starts_with("- ")
+        || t.starts_with("* ")
+        || t.starts_with("+ ")
+        || (digits > 0 && (t[digits..].starts_with(". ") || t[digits..].starts_with(") ")))
 }
 
 /// ATX heading: 1-6 `#` followed by a space or end of line -> (level, text).

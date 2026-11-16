@@ -3,6 +3,11 @@
 //! Identity comes from an explicit contract identifier and an in-repository location, never from a
 //! display label. The index lists what is claimed; it never infers equivalence, canonical choice
 //! or approval. Equal contract identifiers are an analyzer assertion backed by claim evidence.
+//!
+//! Identity inputs are checked for length and Cc control characters only. Cf format characters
+//! (bidi overrides, zero-width spaces) are accepted and nothing is normalized (D46), so two ids
+//! that look alike on screen can have different identities. Revisit when the contract is versioned.
+//! The index takes `(entities, claims)` rather than an `Envelope`, so callers pass a filtered view.
 use crate::registry::{Basis, Claim, Entity, EntityKind, Predicate};
 use crate::{Result, Status};
 use sha2::{Digest, Sha256};
@@ -64,7 +69,6 @@ pub fn index<'a>(
     claims: impl IntoIterator<Item = &'a Claim>,
 ) -> Vec<CapabilityEntry<'a>> {
     let by_id: BTreeMap<&str, &Entity> = entities.into_iter().map(|e| (e.id.as_str(), e)).collect();
-    let claims: Vec<&Claim> = claims.into_iter().collect();
     let mut out: BTreeMap<&str, CapabilityEntry<'a>> = by_id
         .values()
         .filter(|e| e.kind == EntityKind::Capability)
@@ -78,21 +82,40 @@ pub fn index<'a>(
             )
         })
         .collect();
+    let claims: Vec<&Claim> = claims.into_iter().collect();
+    // One pass: subject -> (content status, visible repository id) from `located_in` claims.
+    let mut located: BTreeMap<&str, Vec<(Status, &str)>> = BTreeMap::new();
+    for c in claims
+        .iter()
+        .filter(|c| c.predicate == Predicate::LocatedIn)
+    {
+        let Some(repo) = c.value.entity().filter(|id| {
+            by_id
+                .get(id)
+                .is_some_and(|e| e.kind == EntityKind::Repository)
+        }) else {
+            continue;
+        };
+        located
+            .entry(c.subject.as_str())
+            .or_default()
+            .push((c.content_status, repo));
+    }
     for c in claims.iter().filter(|c| c.predicate == Predicate::Provides) {
         let (Some(target), Some(implementation)) = (
             c.value.entity().and_then(|id| out.get_mut(id)),
-            by_id.get(c.subject.as_str()),
+            by_id
+                .get(c.subject.as_str())
+                .filter(|e| e.kind == EntityKind::Implementation),
         ) else {
             continue;
         };
-        let mut repositories: Vec<&str> = claims
-            .iter()
-            .filter(|l| {
-                l.predicate == Predicate::LocatedIn
-                    && l.subject == c.subject
-                    && l.content_status == c.content_status
-            })
-            .filter_map(|l| l.value.entity())
+        let mut repositories: Vec<&str> = located
+            .get(c.subject.as_str())
+            .into_iter()
+            .flatten()
+            .filter(|(status, _)| *status == c.content_status)
+            .map(|&(_, repo)| repo)
             .collect();
         repositories.sort_unstable();
         repositories.dedup();

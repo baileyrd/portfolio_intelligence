@@ -132,6 +132,39 @@ fn selection_is_safe_bounded_and_deterministic() {
     assert_eq!(select_docs(&all, 2).0, sel);
 }
 #[test]
+fn only_readme_text_files_and_docs_markdown_are_selected() {
+    let all = paths(&[
+        "README",
+        "readme.TXT",
+        "README.markdown",
+        "README.png",
+        "readme-generator.sh",
+        "Docs/Guide.MD",
+        "docs/x.rst",
+    ]);
+    let (sel, gaps) = select_docs(&all, 10);
+    assert_eq!(
+        sel,
+        ["README", "README.markdown", "readme.TXT", "Docs/Guide.MD"]
+    );
+    assert!(gaps.is_empty());
+}
+#[test]
+fn skipped_list_items_in_a_capability_section_are_gaps() {
+    let (c, g) = extract(&file(
+        "## Capabilities\n- `a`: x\n  - `b`: nested\n+ `c`: plus\n1. `d`: numbered\n2) `e`: paren\n10. `f`\nplain text\n",
+    ));
+    assert_eq!(c.len(), 1);
+    let lines: Vec<_> = g.iter().map(|g| (g.line, g.kind)).collect();
+    assert_eq!(
+        lines,
+        [3, 4, 5, 6, 7].map(|l| (Some(l), GapKind::InvalidContractId))
+    );
+    // Outside a capability section, list items are not this extractor's business.
+    let (c, g) = extract(&file("## Notes\n+ x\n1. y\n"));
+    assert!(c.is_empty() && g.len() == 1 && g[0].kind == GapKind::NoCapabilitySection);
+}
+#[test]
 fn non_ascii_line_does_not_panic() {
     let (c, g) = extract(&file(
         "# Capabilities\n- `a`: x\n\u{a9} 2026 Nano\n  \u{2022} bullet\n",
