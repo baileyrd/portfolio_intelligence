@@ -1,6 +1,6 @@
 # City view projection (`portfolio-city-v1`)
 
-Mill Board #1480 (child of #1048), decisions D57–D60, D62, D63. A read-only projection of retained GitHub sync history, drawn by the static page in `web/city/` as a 3D city: one building per repository. Additive: source-read major 1, `github-sync-v3`, the sync database schema and every existing contract are unchanged.
+Mill Board #1480 (child of #1048), decisions D62, D64–D67, D69. A read-only projection of retained GitHub sync history, drawn by the static page in `web/city/` as a 3D city: one building per repository. Additive: source-read major 1, `github-sync-v3`, the sync database schema and every existing contract are unchanged.
 
 ## Document
 
@@ -30,7 +30,7 @@ Each repository: `id`, `full_name`, `private`, `archived`, `fork`, `retrieved_at
 - **null means not observed, never zero.** Every activity field is always present; consumers must not treat null as empty. The page draws such a repository as an outline and prints "not observed".
 - `open_issue_count` is never GitHub's `open_issues_count`, which also counts pull requests.
 - `pushed_at` is metadata, not evidence of development activity; age shown from it is observed inactivity, never abandonment or a lifecycle state (D10).
-- `authors` carries the observed login and account type only. No agent identity is inferred from branch names, trailers or bodies (Q17).
+- `authors` carries the observed login and account type only. No agent identity is inferred from branch names, trailers or bodies (Q19).
 - Like `repos`, this is authorized history under the current scope and grant, not a current inventory. A repository missing here may be unsynced, hidden or deleted.
 - Unknown fields and unknown `ci_state` values are rejected by the Rust types (`deny_unknown_fields`). A breaking change needs a new contract identifier.
 

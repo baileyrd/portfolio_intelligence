@@ -2,7 +2,7 @@
 //!
 //! Every activity field is `Option`: `None` means *not observed*, never zero.
 //! Only `pushed_at` is filled from retained sync rows today; the rest wait for
-//! GITHUB-ACTIVITY ingestion (D61). See `contracts/v1/CITY.md`.
+//! GITHUB-ACTIVITY ingestion (D68). See `contracts/v1/CITY.md`.
 use crate::{
     sync::SyncRecord,
     sync_view::{latest_repositories, RepositoryView},
@@ -34,7 +34,7 @@ pub struct ReviewCounts {
 }
 
 /// Observed author of open pull requests. Login and account type only: no
-/// agent identity is inferred from branch names or trailers (D10, Q17).
+/// agent identity is inferred from branch names or trailers (D10, Q19).
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Author {
