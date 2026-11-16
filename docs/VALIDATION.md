@@ -388,3 +388,7 @@ Not covered: transactional publish, crash/stale-writer recovery, grant-filtered 
 ## M5.1e — #1479 publish command (local implementer evidence)
 
 `crates/portfolio-adapters/tests/publish_cas.rs` (4 tests): compare-and-swap refuses a moved head and a stale recovery with no write; the coordinator over SQLite and the file journal recovers a crash before the write in a fresh process; the journal is atomic, prunes finished intents and rejects corruption. `crates/portfolio-cli/tests/publish.rs` (4 tests, real binary, stand-in curl): sync, publish and capability-query with no hand-edited fixture; identical replay is a no-op; denied grant, unknown fields and a missing sync database write and journal nothing; incomplete sync publishes an explicit gap and exits 2. The mapper regression test covers wire bytes that differ from the canonical hash. Not covered: live extraction, live GitHub.
+
+## M5.1f — #1424 live runtime residual (local implementer evidence)
+
+`crates/portfolio-adapters/tests/curl_tls.rs` (5 tests, real `curl`, loopback TLS): a 200 with ETag is framed and carries the bearer token; a matching validator gives 304; a redirect is reported inaccessible and never requested; a body over the bound is refused; 401 aborts; an untrusted certificate fails closed before any request reaches the server. Covers D3 and F1 transport behaviour against the real binary. Not covered: live GitHub (#1425, separately authorized), request timeouts against a real stall, signal cancellation reporting, Windows.
