@@ -11,6 +11,7 @@ use portfolio_adapters::{
     sync::SyncSqliteStore,
 };
 use portfolio_app::{
+    activity::{self, ActivitySnapshot, GitHubActivityPort},
     city_view,
     publication::{map, Input},
     publish_coordinator::{Coordinator, Outcome, PublicationJournal},
@@ -149,26 +150,62 @@ fn reason(why: Interruption) -> &'static str {
     }
 }
 
-/// Retained inputs under the current scope and grant. Read-only.
-fn history(config: &Path, database: &Path) -> Result<Vec<SyncRecord>> {
+/// The adapter plus retained inputs under its current scope and grant.
+fn history(config: &Path, database: &Path) -> Result<(Live, Vec<SyncRecord>)> {
     if !database.exists() {
         return Err("sync database not found; run sync first".into());
     }
     let source = adapter(config)?;
     let store = SyncSqliteStore::open(database).map_err(failed)?;
-    store.inputs(&source).map_err(failed)
+    let records = store.inputs(&source).map_err(failed)?;
+    Ok((source, records))
 }
 
-/// `portfolio-city-v1` document for `web/city/` (contracts/v1/CITY.md).
-pub fn city(config: &Path, database: &Path) -> Result<Value> {
-    let records = history(config, database)?;
-    let city = city_view::city(&records, &SystemClock.now()).map_err(failed)?;
+/// Read open pull requests and issues for every retained, unarchived
+/// repository and write a `portfolio-activity-v1` snapshot (GITHUB-ACTIVITY.md).
+/// The bool is false when the run stopped early: the caller should exit non-zero.
+pub fn activity(config: &Path, database: &Path, output: &Path) -> Result<(Value, bool)> {
+    let (source, records) = history(config, database)?;
+    let targets = activity::targets(&records).map_err(failed)?;
+    let report = source.activity(&targets).map_err(failed)?;
+    let binding = source.binding().map_err(failed)?;
+    let snapshot = ActivitySnapshot::new(binding, SystemClock.now(), report);
+    // Write beside the target, then rename: a reader never sees a partial file.
+    let partial = PathBuf::from(format!("{}.partial", output.display()));
+    std::fs::write(&partial, serde_json::to_vec_pretty(&snapshot)?)?;
+    std::fs::rename(&partial, output)?;
+    Ok((
+        json!({
+            "schema_version": 1,
+            "contract": activity::CONTRACT,
+            "complete": snapshot.complete,
+            "observed": snapshot.repositories.len(),
+            "unavailable": snapshot.unavailable.len(),
+        }),
+        snapshot.complete,
+    ))
+}
+
+/// `portfolio-city-v1` document for `web/city/` (contracts/v1/CITY.md),
+/// optionally filled from an activity snapshot taken under the same binding.
+pub fn city(config: &Path, database: &Path, activity: Option<&Path>) -> Result<Value> {
+    let (source, records) = history(config, database)?;
+    let mut city = city_view::city(&records, &SystemClock.now()).map_err(failed)?;
+    if let Some(path) = activity {
+        let snapshot: ActivitySnapshot = serde_json::from_slice(&std::fs::read(path)?)?;
+        snapshot
+            .verify(&source.binding().map_err(failed)?)
+            .map_err(|_| {
+                "activity snapshot is for another contract, scope or grant; run activity again"
+            })?;
+        city = city_view::with_activity(city, &snapshot);
+    }
     Ok(serde_json::to_value(city)?)
 }
 
 /// Latest authorized metadata per repository from sync history.
 pub fn repos(config: &Path, database: &Path) -> Result<Value> {
-    let records = history(config, database)?;
+    let (_, records) = history(config, database)?;
     Ok(json!({
         "schema_version": 1,
         "view": "sync_input_history",

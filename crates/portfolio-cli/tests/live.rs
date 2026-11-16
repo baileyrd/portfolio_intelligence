@@ -28,10 +28,31 @@ impl Env {
         std::fs::write(&path, script).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
+    /// A stand-in `curl` that answers by URL, for flows that read several routes.
+    fn curl_routes(&self, routes: &[(&str, &str)]) {
+        let mut cases = String::new();
+        for (index, (pattern, body)) in routes.iter().enumerate() {
+            let file = self.0.join(format!("route{index}"));
+            std::fs::write(&file, format!("HTTP/1.1 200 OK\r\n\r\n{body}")).unwrap();
+            cases += &format!("  {pattern}) cat '{}' ;;\n", file.display());
+        }
+        let script = format!(
+            "#!/bin/sh\ncat > '{d}/stdin'\nurl=$(sed -n 's/^url = \"\\(.*\\)\"$/\\1/p' '{d}/stdin')\ncase \"$url\" in\n{cases}  *) exit 22 ;;\nesac\n",
+            d = self.0.display()
+        );
+        let path = self.0.join("curl");
+        std::fs::write(&path, script).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
     fn run(&self, command: &str, token: bool) -> (i32, Value, String) {
+        self.run_with(command, &[], token)
+    }
+    /// `extra` are file names inside the test directory, appended as arguments.
+    fn run_with(&self, command: &str, extra: &[&str], token: bool) -> (i32, Value, String) {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_portfolio-cli"));
         cmd.args([command])
             .args([self.0.join("config.json"), self.0.join("db.sqlite")])
+            .args(extra.iter().map(|name| self.0.join(name)))
             .env("PORTFOLIO_CURL", self.0.join("curl"))
             .env_remove("PI_TEST_TOKEN");
         if token {
@@ -171,4 +192,56 @@ fn token_variable_aliasing_a_forwarded_name_is_refused_before_spawn() {
         assert!(stderr.contains("dedicated variable") && !stderr.contains(TOKEN));
         assert!(!env.0.join("env").exists(), "curl was spawned for {name}");
     }
+}
+
+#[test]
+fn activity_snapshot_fills_the_city_and_is_bound_to_its_grant() {
+    let env = Env::new("activity");
+    env.curl(0);
+    assert_eq!(env.run("sync", true).0, 0);
+    // Before any activity read, open work is not observed.
+    let (_, city, _) = env.run("city", true);
+    assert!(city["repositories"][0]["open_pr_count"].is_null());
+
+    env.curl_routes(&[
+        (
+            "*/repos/acme/a/issues[?]state=open*page=1",
+            r#"[{"user":{"login":"octo-dev","type":"User"}},
+                {"user":{"login":"build-bot[bot]","type":"Bot"},"pull_request":{}}]"#,
+        ),
+        ("*/repos/acme/a", r#"{"id":1,"open_issues_count":2}"#),
+    ]);
+    let (code, report, _) = env.run_with("activity", &["activity.json"], true);
+    assert_eq!(code, 0);
+    assert_eq!(report["contract"], "portfolio-activity-v1");
+    assert_eq!(
+        (report["observed"].as_u64(), report["unavailable"].as_u64()),
+        (Some(1), Some(0))
+    );
+    assert!(!env.0.join("activity.json.partial").exists());
+
+    let (code, city, _) = env.run_with("city", &["activity.json"], true);
+    let building = &city["repositories"][0];
+    assert_eq!(code, 0);
+    assert_eq!(
+        (
+            building["open_pr_count"].as_u64(),
+            building["open_issue_count"].as_u64()
+        ),
+        (Some(1), Some(1))
+    );
+    assert_eq!(building["authors"][0]["login"], "build-bot[bot]");
+    assert_eq!(building["authors"][0]["account_type"], "Bot");
+    // CI and review state are not ingested yet.
+    assert!(building["ci_state"].is_null() && building["review"].is_null());
+
+    // A grant change makes the old snapshot unusable rather than silently shown.
+    let config = env.0.join("config.json");
+    let bumped = std::fs::read_to_string(&config)
+        .unwrap()
+        .replace(r#""grant_revision":"1""#, r#""grant_revision":"2""#);
+    std::fs::write(&config, bumped).unwrap();
+    let (code, json, stderr) = env.run_with("city", &["activity.json"], true);
+    assert_eq!((code, json), (1, Value::Null));
+    assert!(stderr.contains("run activity again"));
 }

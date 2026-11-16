@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "contract": "portfolio-activity-v1",
+  "binding": "synthetic-binding-not-a-real-digest",
+  "generated_at": "2026-11-15T12:00:00Z",
+  "complete": true,
+  "repositories": [
+    {
+      "id": 101,
+      "retrieved_at": "2026-11-15T11:59:58Z",
+      "open_pr_count": 9,
+      "open_issue_count": 14,
+      "authors": [
+        { "login": "build-bot[bot]", "account_type": "Bot", "open_pr_count": 5 },
+        { "login": "octo-dev", "account_type": "User", "open_pr_count": 4 }
+      ]
+    },
+    {
+      "id": 105,
+      "retrieved_at": "2026-11-15T11:59:59Z",
+      "open_pr_count": 0,
+      "open_issue_count": 0,
+      "authors": []
+    }
+  ],
+  "unavailable": [108]
+}

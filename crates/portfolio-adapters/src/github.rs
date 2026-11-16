@@ -15,6 +15,7 @@ use std::{
     time::Duration,
 };
 
+mod activity;
 mod incremental;
 mod live;
 mod retry;

@@ -4,7 +4,7 @@ Mill Board #1480 (child of #1048), decisions D57–D60, D62, D63. A read-only pr
 
 ## Document
 
-`portfolio-cli city CONFIG DATABASE` prints one JSON document. Arguments, binding, token handling and failure behaviour are those of [`repos`](GITHUB-SYNC.md#live-runtime-first-connected-slice): exit 1 with no JSON on a missing database, token or invalid config. The command only reads.
+`portfolio-cli city CONFIG DATABASE [ACTIVITY_JSON]` prints one JSON document. With an [activity snapshot](GITHUB-ACTIVITY.md) taken under the same scope and grant, pull request, issue and author fields are filled; a snapshot from another binding is rejected. Arguments, binding, token handling and failure behaviour are those of [`repos`](GITHUB-SYNC.md#live-runtime-first-connected-slice): exit 1 with no JSON on a missing database, token or invalid config. The command only reads.
 
 | Field | Meaning |
 |---|---|
@@ -19,11 +19,11 @@ Each repository: `id`, `full_name`, `private`, `archived`, `fork`, `retrieved_at
 | Activity field | Type | Source today |
 |---|---|---|
 | `pushed_at` | string or null | `pushed_at` of the newest retained row; null when absent or not a string |
-| `open_pr_count` | integer or null | not observed (GITHUB-ACTIVITY, #1481) |
-| `open_issue_count` | integer or null | not observed (#1481) |
-| `ci_state` | `passing`, `failing`, `pending` or null | not observed (#1481) |
-| `review` | `{awaiting_review, changes_requested, approved}` or null | not observed (#1481) |
-| `authors` | list of `{login, account_type, open_pr_count}` or null | not observed (#1481) |
+| `open_pr_count` | integer or null | activity snapshot; null without one or when the repository was unavailable |
+| `open_issue_count` | integer or null | activity snapshot, as above |
+| `ci_state` | `passing`, `failing`, `pending` or null | not observed (GITHUB-ACTIVITY increment 2) |
+| `review` | `{awaiting_review, changes_requested, approved}` or null | not observed (increment 2) |
+| `authors` | list of `{login, account_type, open_pr_count}` or null | activity snapshot |
 
 ## Rules
 
@@ -48,4 +48,4 @@ Encoding (a night skyline): one floor per open pull request; footprint = open is
 
 ## Not in this slice
 
-Ingestion of pull requests, issues, checks and reviews (#1481, `GITHUB-ACTIVITY.md`); live GitHub access; automated browser tests of the page (checked by hand in headless Chrome against the example); any write, classification or recommendation.
+Ingestion of check/CI status and review state (GITHUB-ACTIVITY increment 2); live GitHub access; automated browser tests of the page (checked by hand in headless Chrome against the example); any write, classification or recommendation.

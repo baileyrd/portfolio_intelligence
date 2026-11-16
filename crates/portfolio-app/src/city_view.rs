@@ -1,9 +1,11 @@
 //! Read-only `portfolio-city-v1` projection: one building per repository.
 //!
 //! Every activity field is `Option`: `None` means *not observed*, never zero.
-//! Only `pushed_at` is filled from retained sync rows today; the rest wait for
-//! GITHUB-ACTIVITY ingestion (D61). See `contracts/v1/CITY.md`.
+//! `pushed_at` comes from retained sync rows; pull request, issue and author
+//! fields come from an activity snapshot when one is supplied (D61). CI and
+//! review state are not ingested yet. See `contracts/v1/CITY.md`.
 use crate::{
+    activity::ActivitySnapshot,
     sync::SyncRecord,
     sync_view::{latest_repositories, RepositoryView},
 };
@@ -108,6 +110,21 @@ pub fn city(records: &[SyncRecord], generated_at: &str) -> Result<City, SourceRe
             .into(),
         repositories,
     })
+}
+
+/// Fill pull request, issue and author fields from a verified snapshot.
+/// Repositories the snapshot did not observe keep `None`.
+pub fn with_activity(mut city: City, snapshot: &ActivitySnapshot) -> City {
+    let observed: BTreeMap<_, _> = snapshot.repositories.iter().map(|a| (a.id, a)).collect();
+    for building in &mut city.repositories {
+        let Some(activity) = observed.get(&building.id) else {
+            continue;
+        };
+        building.open_pr_count = Some(activity.open_pr_count);
+        building.open_issue_count = Some(activity.open_issue_count);
+        building.authors = Some(activity.authors.clone());
+    }
+    city
 }
 
 fn pushed_at(raw_json: &str) -> Option<String> {
