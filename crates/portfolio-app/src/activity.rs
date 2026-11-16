@@ -1,11 +1,18 @@
-//! Read-only GitHub activity snapshot (`portfolio-activity-v1`): open pull
-//! requests and issues per repository. See `contracts/v1/GITHUB-ACTIVITY.md`.
-use crate::{city_view::Author, sync::SyncRecord, sync_view::latest_repositories};
+//! Read-only GitHub activity snapshot (`portfolio-activity-v2`): open pull
+//! requests and issues per repository, the default branch's check state and
+//! the review state of the open pull requests. See `contracts/v1/GITHUB-ACTIVITY.md`.
+use crate::{
+    city_view::{Author, CiState, ReviewCounts},
+    sync::SyncRecord,
+    sync_view::latest_repositories,
+};
 use portfolio_domain::source::SourceReadError;
 use serde::{Deserialize, Serialize};
 
 /// Contract identifier carried in every snapshot.
-pub const CONTRACT: &str = "portfolio-activity-v1";
+pub const CONTRACT: &str = "portfolio-activity-v2";
+/// `schema_version` carried with [`CONTRACT`].
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// A repository to read, as last observed by metadata sync.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -26,6 +33,11 @@ pub struct RepositoryActivity {
     pub open_issue_count: u64,
     /// Observed authors of the open pull requests, ordered by login.
     pub authors: Vec<Author>,
+    /// Check runs on the default branch head; `None` when there are none or
+    /// they could not be read. Never inferred.
+    pub ci_state: Option<CiState>,
+    /// Open pull requests by latest review; `None` when any could not be read.
+    pub review: Option<ReviewCounts>,
 }
 
 /// Outcome of one activity read across the requested repositories.
@@ -61,7 +73,7 @@ pub struct ActivitySnapshot {
 impl ActivitySnapshot {
     pub fn new(binding: String, generated_at: String, report: ActivityReport) -> Self {
         Self {
-            schema_version: 1,
+            schema_version: SCHEMA_VERSION,
             contract: CONTRACT.into(),
             binding,
             generated_at,
@@ -73,7 +85,7 @@ impl ActivitySnapshot {
 
     /// Reject another contract, version, scope or grant.
     pub fn verify(&self, binding: &str) -> Result<(), SourceReadError> {
-        if self.schema_version != 1 || self.contract != CONTRACT {
+        if self.schema_version != SCHEMA_VERSION || self.contract != CONTRACT {
             return Err(SourceReadError::UnsupportedVersion);
         }
         if self.binding != binding {

@@ -1,6 +1,6 @@
 use portfolio_app::{
     activity::{targets, ActivityReport, ActivitySnapshot, RepositoryActivity, CONTRACT},
-    city_view::{city, with_activity, Author},
+    city_view::{city, with_activity, Author, CiState, ReviewCounts},
     sync::SyncRecord,
 };
 use portfolio_domain::source::SourceReadError;
@@ -30,6 +30,12 @@ fn observed(id: u64) -> RepositoryActivity {
             account_type: "User".into(),
             open_pr_count: 3,
         }],
+        ci_state: Some(CiState::Failing),
+        review: Some(ReviewCounts {
+            awaiting_review: 2,
+            changes_requested: 0,
+            approved: 1,
+        }),
     }
 }
 fn snapshot(observed: Vec<RepositoryActivity>, unavailable: Vec<u64>) -> ActivitySnapshot {
@@ -68,7 +74,9 @@ fn merge_fills_observed_repositories_and_leaves_the_rest_not_observed() {
         (b.open_pr_count, b.open_issue_count, &b.authors),
         (None, None, &None)
     );
-    assert!(a.ci_state.is_none() && a.review.is_none());
+    assert_eq!(a.ci_state, Some(CiState::Failing));
+    assert_eq!(a.review.as_ref().unwrap().awaiting_review, 2);
+    assert!(b.ci_state.is_none() && b.review.is_none());
 }
 
 #[test]
@@ -106,8 +114,16 @@ fn snapshot_is_rejected_under_another_binding_contract_or_version() {
         wrong.verify("binding"),
         Err(SourceReadError::UnsupportedVersion)
     );
+    // A version 1 snapshot predates CI and review fields: read again, never upgrade.
+    let mut older = good.clone();
+    older.schema_version = 1;
+    older.contract = "portfolio-activity-v1".into();
+    assert_eq!(
+        older.verify("binding"),
+        Err(SourceReadError::UnsupportedVersion)
+    );
     let mut newer = good;
-    newer.schema_version = 2;
+    newer.schema_version = 3;
     assert_eq!(
         newer.verify("binding"),
         Err(SourceReadError::UnsupportedVersion)
@@ -119,7 +135,7 @@ fn published_example_matches_the_types_and_unknown_fields_are_rejected() {
     let example: ActivitySnapshot = serde_json::from_str(EXAMPLE).unwrap();
     assert_eq!(
         (example.schema_version, example.contract.as_str()),
-        (1, CONTRACT)
+        (2, CONTRACT)
     );
     assert!(!example.unavailable.is_empty());
     let again = serde_json::to_value(&example).unwrap();

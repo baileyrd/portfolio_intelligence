@@ -1,6 +1,6 @@
 {
-  "schema_version": 1,
-  "contract": "portfolio-activity-v1",
+  "schema_version": 2,
+  "contract": "portfolio-activity-v2",
   "binding": "synthetic-binding-not-a-real-digest",
   "generated_at": "2026-11-15T12:00:00Z",
   "complete": true,
@@ -11,17 +11,39 @@
       "open_pr_count": 9,
       "open_issue_count": 14,
       "authors": [
-        { "login": "build-bot[bot]", "account_type": "Bot", "open_pr_count": 5 },
-        { "login": "octo-dev", "account_type": "User", "open_pr_count": 4 }
-      ]
+        {
+          "login": "build-bot[bot]",
+          "account_type": "Bot",
+          "open_pr_count": 5
+        },
+        {
+          "login": "octo-dev",
+          "account_type": "User",
+          "open_pr_count": 4
+        }
+      ],
+      "ci_state": "failing",
+      "review": {
+        "awaiting_review": 5,
+        "changes_requested": 2,
+        "approved": 2
+      }
     },
     {
       "id": 105,
       "retrieved_at": "2026-11-15T11:59:59Z",
       "open_pr_count": 0,
       "open_issue_count": 0,
-      "authors": []
+      "authors": [],
+      "ci_state": null,
+      "review": {
+        "awaiting_review": 0,
+        "changes_requested": 0,
+        "approved": 0
+      }
     }
   ],
-  "unavailable": [108]
+  "unavailable": [
+    108
+  ]
 }
