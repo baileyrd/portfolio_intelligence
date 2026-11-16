@@ -22,7 +22,7 @@ fn run() -> Result<i32> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.is_empty() || args == ["--help"] {
         println!(
-            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE"
+            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE | city CONFIG_JSON DATABASE"
         );
         return Ok(0);
     }
@@ -64,6 +64,7 @@ fn run() -> Result<i32> {
             report
         }
         "repos" if args.len() == 3 => live::repos(Path::new(&args[1]), Path::new(&args[2]))?,
+        "city" if args.len() == 3 => live::city(Path::new(&args[1]), Path::new(&args[2]))?,
         "ingest" if args.len() == 3 => {
             let p = read_fixture(Path::new(&args[1]))?;
             let mut store = SqliteStore::open(Path::new(&args[2]))?;
