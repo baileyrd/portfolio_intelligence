@@ -36,9 +36,9 @@ class H(http.server.BaseHTTPRequestHandler):
             body = sys.argv[4].encode()
             self.send_response(200); self.send_header("ETag", '"v1"')
         elif page == "2" and self.headers.get("If-None-Match") == '"v1"':
-            self.send_response(304); self.send_header("ETag", '"v1"'); self.end_headers(); return
+            self.send_response(304); self.send_header("ETag", '"v1"'); self.send_header("Content-Length", "0"); self.end_headers(); return
         elif page == "3":
-            self.send_response(302); self.send_header("Location", "/elsewhere"); self.end_headers(); return
+            self.send_response(302); self.send_header("Location", "/elsewhere"); self.send_header("Content-Length", "0"); self.end_headers(); return
         elif page == "4":
             body = b"x" * 1300000; self.send_response(200)
         elif page == "5":
