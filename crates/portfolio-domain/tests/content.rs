@@ -83,6 +83,14 @@ fn fenced_code_never_ends_the_section_or_yields_candidates() {
     assert_eq!(c[1].evidence.line, 7);
 }
 #[test]
+fn lines_starting_with_multi_byte_characters_are_plain_text() {
+    let f = file("## Capabilities\n- `a`: x\n\u{a9} 2026 Nano\n   \u{2192} next\n\u{1f680} launch\n\u{d55c}\u{ae00}\n- `b`: y\n");
+    let (c, g) = extract(&f);
+    assert!(g.is_empty());
+    let ids: Vec<_> = c.iter().map(|c| c.label.as_str()).collect();
+    assert_eq!(ids, ["x", "y"]);
+}
+#[test]
 fn sub_headings_stay_in_the_section_until_a_sibling_heading() {
     let f = file("## Capabilities\n### Core\n- `core`\n### Roadmap\n- `next`\n#### Detail\n- `deep`\n### Also\n- `more`\n## Install\n- `not-a-capability`\n");
     let (c, g) = extract(&f);
