@@ -147,3 +147,62 @@ fn conflicting_descriptions_keep_one_order_for_every_input_order() {
         assert_eq!(run(&turned), want, "rotated by {start}, reversed");
     }
 }
+
+fn kinds(a: &str, b: &str) -> Vec<Kind> {
+    run(&pair(a, b)).items.iter().map(|i| i.kind).collect()
+}
+#[test]
+fn threshold_needs_two_shared_words() {
+    // One shared word at 100% of the union is still not enough.
+    assert!(kinds("- `a1`: Routes traffic", "- `b1`: Traffic").is_empty());
+    assert_eq!(
+        kinds("- `a1`: Routes traffic", "- `b1`: Routes traffic"),
+        [Kind::SupportedOverlap]
+    );
+}
+#[test]
+fn threshold_needs_half_the_union() {
+    // 2 shared of 4 = 50% matches; 2 shared of 5 = 40% does not.
+    assert_eq!(
+        kinds("- `a1`: alpha beta gamma", "- `b1`: alpha beta delta"),
+        [Kind::SupportedOverlap]
+    );
+    assert!(kinds(
+        "- `a1`: alpha beta gamma delta",
+        "- `b1`: alpha beta epsilon zeta"
+    )
+    .is_empty());
+    // 49%: 25 shared of 51 words.
+    let shared: Vec<String> = (0..25).map(|n| format!("w{n:03}")).collect();
+    let s = shared.join(" ");
+    let a = format!(
+        "- `a1`: {s} {}",
+        (0..13)
+            .map(|n| format!("xa{n:02}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    );
+    let b = format!(
+        "- `b1`: {s} {}",
+        (0..13)
+            .map(|n| format!("yb{n:02}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    );
+    // 25 / 51 = 49%
+    assert!(kinds(&a, &b).is_empty());
+    let b = format!(
+        "- `b1`: {s} {}",
+        (0..12)
+            .map(|n| format!("yb{n:02}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    );
+    // 25 / 50 = 50%
+    assert_eq!(kinds(&a, &b), [Kind::SupportedOverlap]);
+}
+#[test]
+fn ids_that_normalize_to_nothing_never_name_match() {
+    assert!(kinds("- `-`: One thing", "- `_`: Another thing").is_empty());
+    assert!(kinds("- `.`", "- `-`").is_empty());
+}

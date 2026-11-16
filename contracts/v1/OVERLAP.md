@@ -6,7 +6,7 @@ An overlap candidate points a reviewer at two cited sides worth comparing. It ne
 
 ## Input and access
 
-Input is the [`docs-capabilities/1`](CONTENT-READS.md) candidates. `CandidatePolicy::can_read` is applied to every candidate **before** matching (D43), so a revoked source leaves no ID, count, rank or citation in the output; the result equals one computed as if that source never existed. `is_stale` marks evidence older than policy. Only candidates from different repositories are compared.
+Input is the [`docs-capabilities/1`](CONTENT-READS.md) candidates. `CandidatePolicy::can_read` is applied to every candidate **before** matching (D43), so a revoked source leaves no ID, count, rank or citation in the output; the result equals one computed as if that source never existed. `is_stale` marks evidence older than policy: freshness is a label (`stale` flag and a missing-comparison note), not a filter, so stale evidence can still match. Only candidates from different repositories are compared.
 
 ## Matching (deterministic, no model)
 
@@ -23,7 +23,7 @@ A candidate carries both sides' exact excerpts, per-side flags (`planned`, `stal
 
 ## Bounds and order
 
-At most `max` candidates, sorted by kind, then descending similarity, then contract and repository; `truncated` reports that more existed. The result does not depend on input order.
+At most `max` candidates, sorted by kind, then descending similarity, then contract and repository; `truncated` reports that more existed. The result does not depend on input order. Only pairs that share a normalized name or at least two significant words are compared (found through inverted indexes), and intermediate results are trimmed to `max + 1`, so memory is O(`max`) plus the index; ids that normalize to nothing never match by name.
 
 ## Not covered
 
