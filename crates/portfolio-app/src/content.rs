@@ -1,6 +1,6 @@
 //! Bounded, revision-pinned extraction over a content-read port (#1031 MVP subset, D47).
 use portfolio_domain::content::{
-    bound_gaps, extract, select_docs, Candidate, ContentOutcome, Gap, GapKind,
+    bound_gaps, extract, gap, select_docs, Candidate, ContentOutcome, Gap, GapKind,
 };
 use portfolio_domain::source::{SourceReadError, SourceScope};
 
@@ -47,11 +47,7 @@ pub fn extract_repository(
     let (selected, mut gaps) = select_docs(paths, limits.max_files);
     let mut candidates = Vec::new();
     if selected.is_empty() {
-        gaps.push(Gap {
-            path: String::new(),
-            line: None,
-            kind: GapKind::NoDocs,
-        });
+        gaps.push(gap("", None, GapKind::NoDocs));
     }
     for path in selected {
         let request = ContentRead {
@@ -85,11 +81,7 @@ pub fn extract_repository(
             Err(SourceReadError::Unauthorized) => GapKind::Denied,
             Err(_) => GapKind::Unavailable,
         };
-        gaps.push(Gap {
-            path: path.into(),
-            line: None,
-            kind,
-        });
+        gaps.push(gap(path, None, kind));
     }
     Extraction {
         candidates,

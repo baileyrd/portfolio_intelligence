@@ -135,3 +135,11 @@ fn gap_list_is_bounded_and_paths_sanitised() {
         .iter()
         .all(|g| g.path.chars().count() <= 80 && !g.path.chars().any(char::is_control)));
 }
+#[test]
+fn long_selected_path_is_capped_in_read_failure_gaps() {
+    let long = format!("docs/{}.md", "a".repeat(200));
+    let e = run(Fake(BTreeMap::new()), &[long.as_str()], 5, 4096);
+    assert_eq!(e.gaps.len(), 1);
+    assert_eq!(e.gaps[0].kind, GapKind::Missing);
+    assert_eq!(e.gaps[0].path.chars().count(), 80);
+}

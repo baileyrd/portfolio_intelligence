@@ -142,7 +142,8 @@ fn safe(p: &str) -> bool {
         && p.split('/').all(|s| !s.is_empty() && s != "." && s != "..")
 }
 
-fn gap(path: &str, line: Option<u32>, kind: GapKind) -> Gap {
+/// A gap with its untrusted path sanitised and capped.
+pub fn gap(path: &str, line: Option<u32>, kind: GapKind) -> Gap {
     Gap {
         path: clean(path, MAX_GAP_PATH),
         line,

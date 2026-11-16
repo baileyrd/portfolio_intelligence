@@ -295,3 +295,19 @@ fn bad_configuration_fails_with_no_output_file() {
         assert!(!err.contains(TOKEN));
     }
 }
+#[test]
+fn failed_read_after_gap_overflow_still_exits_two() {
+    let unsafe_paths: Vec<String> = (0..150).map(|i| format!("../bad{i}")).collect();
+    let mut paths: Vec<&str> = unsafe_paths.iter().map(String::as_str).collect();
+    paths.push("README.md");
+    let env = Env::new("overflow", content(&paths));
+    let mut routes = world();
+    routes[5] = (format!("/git/blobs/{README_ID}"), 500, json!({}));
+    env.serve(routes);
+    let (code, report, err) = env.run();
+    assert_eq!(
+        (code, report["complete"].clone()),
+        (2, json!(false)),
+        "{err}"
+    );
+}

@@ -415,6 +415,8 @@ pub fn extract(config: &Path, output: &Path) -> Result<(Value, bool)> {
                     | GapKind::Unavailable
                     | GapKind::HashMismatch
                     | GapKind::WrongRevision
+                    // Overflow dropped gaps we can't inspect: assume the worst.
+                    | GapKind::TooManyGaps
             )
         });
         candidates.extend(found.candidates);
