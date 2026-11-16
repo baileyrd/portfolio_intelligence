@@ -29,7 +29,7 @@ The candidate's `contract` is `docs-capabilities/1/<repository_id>/<id>`: opaque
 
 ## Not covered
 
-Wiring the adapter into a CLI extraction command (`publish` still takes candidates from a file), Cargo/manifest parsing (#1029), skipping reanalysis of unchanged evidence, durable analysis identity and registry publication, and the non-disclosing query marker for denied versus missing (a query-layer rule, C4). These stay open on #1031.
+Cargo/manifest parsing (#1029), skipping reanalysis of unchanged evidence, durable analysis identity and registry publication, and the non-disclosing query marker for denied versus missing (a query-layer rule, C4). These stay open on #1031.
 
 ## Network adapter (C0-C3)
 

@@ -3,8 +3,9 @@
 //! the operator-named environment variable and passed on to curl's stdin.
 use portfolio_adapters::{
     github::{
-        CurlTransport, GitHubAccess, GitHubAdapter, GitHubClock, GitHubCredential, GitHubPolicy,
-        RetryPolicy, SystemClock, SystemPacer, CURL_ENV,
+        safe_branch, CurlTransport, GitHubAccess, GitHubAdapter, GitHubClock, GitHubCredential,
+        GitHubPolicy, GitHubTransport, MetadataRequest, MetadataResponse, RetryPolicy, SystemClock,
+        SystemPacer, TransportError, CURL_ENV,
     },
     publication_journal::FileJournal,
     registry::{ExpectedHead, RegistrySqliteStore},
@@ -13,6 +14,7 @@ use portfolio_adapters::{
 use portfolio_app::{
     activity::{self, ActivitySnapshot, GitHubActivityPort},
     city_view,
+    content::{extract_repository, Limits},
     publication::{map, Input},
     publish_coordinator::{Coordinator, Outcome, PublicationJournal},
     registry::{envelope_digest, NoAuthority, RegistryAccess},
@@ -20,13 +22,14 @@ use portfolio_app::{
     sync_view::latest_repositories,
 };
 use portfolio_domain::{
-    content::{Candidate, Gap},
+    content::{Candidate, Gap, GapKind},
     source::{SourceKind, SourceReadError, SourceScope},
     Result,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
+    cell::Cell,
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
     time::Duration,
@@ -50,6 +53,19 @@ struct Config {
     repository_ids: BTreeSet<u64>,
     #[serde(default)]
     repositories: BTreeMap<String, u64>,
+    /// Per `owner/name` route: what `extract` reads. Absent means no content reads.
+    #[serde(default)]
+    content: BTreeMap<String, ContentConfig>,
+}
+/// Operator-chosen content scope for one repository (D63, D71): the branch to pin, the exact
+/// files to read and the bounds. There is no directory discovery and no default for a bound.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ContentConfig {
+    branch: String,
+    paths: Vec<String>,
+    max_files: usize,
+    max_bytes_per_file: usize,
 }
 struct Grant(String);
 impl GitHubAccess for Grant {
@@ -67,6 +83,12 @@ fn transport() -> CurlTransport {
     }
 }
 fn adapter(config_path: &Path) -> Result<Live> {
+    adapter_with(config_path, transport())
+}
+fn adapter_with<T: GitHubTransport>(
+    config_path: &Path,
+    transport: T,
+) -> Result<GitHubAdapter<T, Grant, SystemClock, SystemPacer>> {
     let config: Config = serde_json::from_slice(&std::fs::read(config_path)?)?;
     // Fail closed before reading the token: a name curl inherits would put the
     // credential back into its environment. Case-insensitive for portability.
@@ -99,7 +121,7 @@ fn adapter(config_path: &Path) -> Result<Live> {
             repositories: config.repositories,
         },
         GitHubCredential::new(token).map_err(|e| format!("invalid token: {e:?}"))?,
-        transport(),
+        transport,
         Grant(config.grant_revision),
         SystemClock,
         retry,
@@ -214,9 +236,8 @@ pub fn repos(config: &Path, database: &Path) -> Result<Value> {
     }))
 }
 
-/// Operator-supplied extraction result. File-backed on purpose: the network content reader is
-/// a separate card (Q13), so this proves the registry write path, not live extraction.
-#[derive(Deserialize)]
+/// Extraction result: written by `extract` from live content reads, or supplied by the operator.
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Extraction {
     /// When the content was read (RFC3339).
@@ -292,6 +313,130 @@ pub fn publish(
             "sync_complete": complete,
             "unmapped_repositories": unmapped,
             "note": "Registry write path only. Candidates came from a file, not live extraction; sync history is not a current inventory.",
+        }),
+        complete,
+    ))
+}
+
+const TOKEN_REJECTED: &str = "GitHub rejected the token (401); extract stopped and wrote no file";
+
+/// Run-scoped credential latch for `extract` (D72). The content adapter reports 401 and 403
+/// alike, so the transport records a 401 and refuses every later request with that token.
+struct Latch<'a> {
+    inner: CurlTransport,
+    rejected: &'a Cell<bool>,
+}
+impl GitHubTransport for Latch<'_> {
+    fn get(
+        &self,
+        request: &MetadataRequest,
+        credential: &GitHubCredential,
+    ) -> std::result::Result<MetadataResponse, TransportError> {
+        if self.rejected.get() {
+            return Err(TransportError::Failed);
+        }
+        let response = self.inner.get(request, credential)?;
+        if response.status == 401 {
+            self.rejected.set(true);
+        }
+        Ok(response)
+    }
+}
+
+/// Read the configured files of every configured repository through the content adapter and
+/// write the file `publish` reads. Per repository the branch is resolved once and the commit
+/// pinned for the whole read. The bool is false when a read was denied, unavailable or failed
+/// its hash check: the gaps are in the file either way and the caller should exit 2.
+pub fn extract(config: &Path, output: &Path) -> Result<(Value, bool)> {
+    let parsed: Config = serde_json::from_slice(&std::fs::read(config)?)?;
+    if parsed.content.is_empty() {
+        return Err("config has no `content` section; nothing to extract".into());
+    }
+    // A config error exits before any request (EXTRACT-CLI.md, D72), so check every route first.
+    for (route, content) in &parsed.content {
+        if !parsed.repositories.contains_key(route) {
+            return Err(format!("content route {route} is not in `repositories`").into());
+        }
+        if !safe_branch(&content.branch) {
+            return Err(format!("content route {route} has an unsafe branch name").into());
+        }
+    }
+    let rejected = Cell::new(false);
+    let latch = Latch {
+        inner: transport(),
+        rejected: &rejected,
+    };
+    let source = adapter_with(config, latch)?;
+    let scope = SourceScope {
+        source: SourceKind::GitHub,
+        id: parsed.scope_id.clone(),
+    };
+    let (mut candidates, mut gaps, mut pinned) = (Vec::new(), Vec::new(), BTreeMap::new());
+    let mut complete = true;
+    for (route, content) in &parsed.content {
+        let id = parsed
+            .repositories
+            .get(route)
+            .ok_or_else(|| format!("content route {route} is not in `repositories`"))?
+            .to_string();
+        let commit = match source.resolve_branch(&id, &content.branch) {
+            Ok(commit) => commit,
+            Err(_) if rejected.get() => return Err(TOKEN_REJECTED.into()),
+            Err(error) => {
+                complete = false;
+                let kind = match error {
+                    SourceReadError::Unauthorized => GapKind::Denied,
+                    _ => GapKind::Unavailable,
+                };
+                let path = format!("refs/heads/{}", content.branch);
+                gaps.push((
+                    id,
+                    Gap {
+                        path,
+                        line: None,
+                        kind,
+                    },
+                ));
+                continue;
+            }
+        };
+        let limits = Limits {
+            max_files: content.max_files,
+            max_bytes_per_file: content.max_bytes_per_file,
+        };
+        let found = extract_repository(&source, &scope, &id, &commit, &content.paths, limits);
+        if rejected.get() {
+            return Err(TOKEN_REJECTED.into());
+        }
+        complete &= found.gaps.iter().all(|g| {
+            !matches!(
+                g.kind,
+                GapKind::Denied
+                    | GapKind::Unavailable
+                    | GapKind::HashMismatch
+                    | GapKind::WrongRevision
+            )
+        });
+        candidates.extend(found.candidates);
+        gaps.extend(found.gaps.into_iter().map(|g| (id.clone(), g)));
+        pinned.insert(route.clone(), commit);
+    }
+    let extraction = Extraction {
+        retrieved_at: SystemClock.now(),
+        candidates,
+        gaps,
+    };
+    // Write beside the target, then rename: `publish` never reads a partial file.
+    let partial = PathBuf::from(format!("{}.partial", output.display()));
+    std::fs::write(&partial, serde_json::to_vec_pretty(&extraction)?)?;
+    std::fs::rename(&partial, output)?;
+    Ok((
+        json!({
+            "schema_version": 1,
+            "complete": complete,
+            "pinned_commits": pinned,
+            "candidates": extraction.candidates.len(),
+            "gaps": extraction.gaps.len(),
         }),
         complete,
     ))
