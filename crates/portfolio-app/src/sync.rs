@@ -146,6 +146,9 @@ impl SyncProgress {
 /// endpoint keeps its committed pages and checkpoint and is reported stale; an
 /// inaccessible endpoint never becomes an empty or deleted collection. Credential,
 /// grant, integrity and store failures abort with an error; committed pages remain.
+///
+/// `Ok` does not mean fresh: stale or skipped endpoints still return `Ok`, so
+/// callers must check [`SyncProgress::is_complete`] before treating a run as complete.
 pub fn synchronize(
     source: &impl SyncSource,
     store: &mut impl SyncStore,
