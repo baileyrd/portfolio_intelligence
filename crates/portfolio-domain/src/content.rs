@@ -215,7 +215,7 @@ fn fence(line: &str) -> Option<(u8, usize, bool)> {
     let mark = *body.as_bytes().first()?;
     let run = body.bytes().take_while(|&b| b == mark).count();
     let ok = line.len() - body.len() <= 3 && (mark == b'`' || mark == b'~') && run >= 3;
-    ok.then_some((mark, run, body[run..].trim().is_empty()))
+    ok.then(|| (mark, run, body[run..].trim().is_empty()))
 }
 
 /// "`id`: label" -> (id, label). The id is restricted so it is safe as an opaque identifier.
