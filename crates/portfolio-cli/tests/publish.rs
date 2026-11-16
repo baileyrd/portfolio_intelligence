@@ -249,3 +249,34 @@ fn help_lists_publish() {
         .unwrap();
     assert!(String::from_utf8_lossy(&out.stdout).contains("publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON"));
 }
+
+#[test]
+fn publish_reads_version_one_and_two_extraction_files_and_rejects_others() {
+    let env = Env::new("versions", 0);
+    env.cli(&["sync", "config.json", "sync.sqlite"]);
+    let ex = extraction();
+    env.policy(&ex, "policy.json");
+    // Version 1 files carry no schema_version; version 2 adds it and the D73 gap kinds.
+    let mut v2 = ex.clone();
+    v2["schema_version"] = json!(2);
+    v2["gaps"] = json!([["repo-gh-1", {"path": "", "line": null, "kind": "no_docs"}],
+        ["repo-gh-1", {"path": "", "line": null, "kind": "too_many_gaps"}]]);
+    for (version, file) in [(1, ex.clone()), (2, v2)] {
+        std::fs::write(env.p("extraction.json"), file.to_string()).unwrap();
+        let out = publish(&env, "policy.json");
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "v{version}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    for version in [0, 3] {
+        let mut bad = ex.clone();
+        bad["schema_version"] = json!(version);
+        std::fs::write(env.p("extraction.json"), bad.to_string()).unwrap();
+        let out = publish(&env, "policy.json");
+        assert_eq!(out.status.code(), Some(1), "v{version}");
+        assert!(String::from_utf8_lossy(&out.stderr).contains("schema_version"));
+    }
+}

@@ -98,14 +98,15 @@ fn oversize_file_and_file_count_are_bounded() {
     assert!(kinds(&e).contains(&("docs/b.md", GapKind::OverFileLimit)));
 }
 #[test]
-fn no_usable_files_yields_gaps_not_invented_capabilities() {
+fn no_usable_files_yields_a_gap_not_invented_capabilities() {
     let e = run(
         Fake(BTreeMap::new()),
         &["src/lib.rs", "Cargo.toml"],
         5,
         4096,
     );
-    assert!(e.candidates.is_empty() && e.gaps.is_empty());
+    assert!(e.candidates.is_empty());
+    assert_eq!(kinds(&e), [("", GapKind::NoDocs)]);
     let e = run(
         Fake(BTreeMap::from([(
             "README.md",
@@ -127,4 +128,50 @@ fn denied_read_stops_further_reads() {
     let e = run(port, &["README.md", "docs/a.md", "docs/b.md"], 5, 4096);
     assert_eq!(e.candidates.len(), 1);
     assert_eq!(kinds(&e), [("docs/a.md", GapKind::Denied)]);
+}
+#[test]
+fn gap_list_is_bounded_and_paths_sanitised() {
+    let bad: Vec<String> = (0..300)
+        .map(|i| format!("/x\u{1b}[31m{i}{}", "a".repeat(500)))
+        .collect();
+    let refs: Vec<&str> = bad.iter().map(String::as_str).collect();
+    let e = run(Fake(BTreeMap::new()), &refs, 5, 4096);
+    assert_eq!(e.gaps.len(), MAX_GAPS);
+    assert_eq!(e.gaps.last().map(|g| g.kind), Some(GapKind::TooManyGaps));
+    assert!(e
+        .gaps
+        .iter()
+        .all(|g| g.path.chars().count() <= 256 && !g.path.chars().any(char::is_control)));
+}
+#[test]
+fn long_selected_path_is_kept_whole_in_read_failure_gaps() {
+    let long = format!("docs/{}.md", "a".repeat(240));
+    let e = run(Fake(BTreeMap::new()), &[long.as_str()], 5, 4096);
+    assert_eq!(kinds(&e), [(long.as_str(), GapKind::Missing)]);
+}
+#[test]
+fn gap_overflow_never_drops_a_later_failure() {
+    let bad: String = (0..150).map(|i| format!("- `bad id {i}`\n")).collect();
+    let readme: &'static str = Box::leak(format!("## Capabilities\n{bad}").into_boxed_str());
+    let port = Fake(BTreeMap::from([
+        ("README.md", found("README.md", readme)),
+        ("docs/z_denied.md", Err(SourceReadError::Unauthorized)),
+        ("docs/down.md", Err(SourceReadError::Unavailable)),
+    ]));
+    let e = run(
+        port,
+        &["README.md", "docs/z_denied.md", "docs/down.md"],
+        5,
+        1 << 16,
+    );
+    let k = kinds(&e);
+    assert_eq!(k.len(), MAX_GAPS + 2);
+    assert_eq!(
+        k[MAX_GAPS - 1..],
+        [
+            ("docs/down.md", GapKind::Unavailable),
+            ("docs/z_denied.md", GapKind::Denied),
+            ("", GapKind::TooManyGaps),
+        ]
+    );
 }

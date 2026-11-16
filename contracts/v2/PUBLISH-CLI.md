@@ -7,7 +7,7 @@ portfolio-cli publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EX
 ```
 
 - `CONFIG_JSON` and `SYNC_DATABASE` are the inputs of `sync` and `repos`. The current grant is verified through the configured token variable; persisted history is evidence, never authorization.
-- `EXTRACTION_JSON` is `{"retrieved_at": RFC3339, "candidates": [Candidate], "gaps": [[repository_id, Gap]]}`. Unknown fields fail closed. It is file-backed: the network content reader is a separate card (Q13). This proves the registry write path, **not live extraction**.
+- `EXTRACTION_JSON` is `{"schema_version": 2, "retrieved_at": RFC3339, "candidates": [Candidate], "gaps": [[repository_id, Gap]]}`, as [`extract`](EXTRACT-CLI.md) writes it. A file without `schema_version` is read as version 1; any version other than 1 or 2 is rejected (exit 1, D73). Unknown fields fail closed. It is file-backed: the network content reader is a separate card (Q13). This proves the registry write path, **not live extraction**.
 - `POLICY_JSON` is the operator's local read policy, as for `registry-query`. Every write and replay is rechecked against it; no grant writes nothing and journals nothing.
 - The registry database is created if absent. Intent is journalled beside it in `REGISTRY_DATABASE.journal` (temp file, fsync, atomic rename; no schema change). A crashed earlier publish is finished first, against the head it was built on.
 - Writes are compare-and-swap inside the store's single immediate transaction: the registry head must equal the head the writer built on, or nothing is written.

@@ -11,6 +11,12 @@ use sha2::{Digest, Sha256};
 pub const ANALYZER: &str = "docs-capabilities/1";
 const MAX_EXCERPT: usize = 240;
 const MAX_ID: usize = 64;
+const MAX_LABEL: usize = 120;
+/// Longest path ever read; gap paths are capped here too, so no readable path is cut.
+const MAX_PATH: usize = 256;
+/// Upper bound on reported benign gaps per extraction; the last one is `TooManyGaps` when exceeded.
+/// Failure gaps ([`GapKind::is_failure`]) are never dropped.
+pub const MAX_GAPS: usize = 100;
 
 /// One bounded file read pinned to an exact commit.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -49,6 +55,21 @@ pub enum GapKind {
     OverFileLimit,
     NoCapabilitySection,
     InvalidContractId,
+    /// Repository-level: no root README or docs markdown to read.
+    NoDocs,
+    /// Repository-level: more benign gaps than [`MAX_GAPS`]; the rest were dropped.
+    TooManyGaps,
+}
+
+impl GapKind {
+    /// A read that failed rather than a benign absence: makes an extraction incomplete and is
+    /// never dropped by [`bound_gaps`].
+    pub fn is_failure(self) -> bool {
+        matches!(
+            self,
+            Self::Denied | Self::Unavailable | Self::HashMismatch | Self::WrongRevision
+        )
+    }
 }
 
 /// Something the analysis could not establish. Never evidence of absence.
@@ -119,18 +140,46 @@ fn is_readme(lower: &str) -> bool {
     )
 }
 
+/// Keep every failure gap and at most [`MAX_GAPS`] benign gaps, in order. Over the cap, the
+/// first `MAX_GAPS - 1` benign gaps stay, followed by one `TooManyGaps` marker. Apply once, to an
+/// extraction's final list.
+pub fn bound_gaps(gaps: Vec<Gap>) -> Vec<Gap> {
+    let over = gaps.iter().filter(|g| !g.kind.is_failure()).count() > MAX_GAPS;
+    if !over {
+        return gaps;
+    }
+    let (mut kept, mut room) = (Vec::new(), MAX_GAPS - 1);
+    for g in gaps {
+        if !g.kind.is_failure() {
+            if room == 0 {
+                continue;
+            }
+            room -= 1;
+        }
+        kept.push(g);
+    }
+    kept.push(gap("", None, GapKind::TooManyGaps));
+    kept
+}
+
+/// Drop control characters and cap length, so untrusted text is safe to print.
+fn clean(s: &str, max: usize) -> String {
+    s.chars().filter(|c| !c.is_control()).take(max).collect()
+}
+
 fn safe(p: &str) -> bool {
     !p.is_empty()
-        && p.len() <= 256
+        && p.len() <= MAX_PATH
         && !p.starts_with('/')
         && !p.contains('\\')
         && !p.chars().any(char::is_control)
         && p.split('/').all(|s| !s.is_empty() && s != "." && s != "..")
 }
 
-fn gap(path: &str, line: Option<u32>, kind: GapKind) -> Gap {
+/// A gap with its untrusted path sanitised and capped.
+pub fn gap(path: &str, line: Option<u32>, kind: GapKind) -> Gap {
     Gap {
-        path: path.into(),
+        path: clean(path, MAX_PATH),
         line,
         kind,
     }
@@ -193,7 +242,7 @@ pub fn extract(file: &ContentFile) -> (Vec<Candidate>, Vec<Gap>) {
             name: id.into(),
             // Repository-scoped: equal names in two repositories never share a capability (D10).
             contract: format!("{ANALYZER}/{}/{id}", file.repository_id),
-            label: label.into(),
+            label: clean(label, MAX_LABEL),
             status,
             evidence: Excerpt {
                 commit: file.commit.clone(),
@@ -201,7 +250,7 @@ pub fn extract(file: &ContentFile) -> (Vec<Candidate>, Vec<Gap>) {
                 blob_id: file.blob_id.clone(),
                 sha256: sha.clone(),
                 line: n,
-                text: line.chars().take(MAX_EXCERPT).collect(),
+                text: clean(line, MAX_EXCERPT),
             },
             analyzer: ANALYZER.into(),
         });
@@ -237,6 +286,7 @@ fn fence(line: &str) -> Option<(u8, usize, bool)> {
     let mark = *body.as_bytes().first()?;
     let run = body.bytes().take_while(|&b| b == mark).count();
     let ok = line.len() - body.len() <= 3 && (mark == b'`' || mark == b'~') && run >= 3;
+    // Lazy: `run` is a char boundary only when `mark` is ASCII, i.e. when `ok`.
     ok.then(|| (mark, run, body[run..].trim().is_empty()))
 }
 

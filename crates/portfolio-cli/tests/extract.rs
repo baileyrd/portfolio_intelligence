@@ -166,10 +166,20 @@ fn extract_writes_the_file_publish_reads_and_pins_the_commit() {
         "{err}"
     );
     assert_eq!(report["pinned_commits"]["acme/tool"], COMMIT);
-    assert_eq!(report["candidates"], 2);
+    assert_eq!(
+        (
+            report["schema_version"].clone(),
+            report["candidates"].clone()
+        ),
+        (json!(2), json!(2))
+    );
     let ex = env.extraction();
     let keys: Vec<_> = ex.as_object().unwrap().keys().cloned().collect();
-    assert_eq!(keys, ["candidates", "gaps", "retrieved_at"]);
+    assert_eq!(
+        keys,
+        ["candidates", "gaps", "retrieved_at", "schema_version"]
+    );
+    assert_eq!(ex["schema_version"], 2);
     let ids: Vec<_> = ex["candidates"]
         .as_array()
         .unwrap()
@@ -293,5 +303,53 @@ fn bad_configuration_fails_with_no_output_file() {
         assert!(!env.0.join("extraction.json").exists(), "{tag}");
         assert!(env.urls().is_empty(), "{tag}: reached the network");
         assert!(!err.contains(TOKEN));
+    }
+}
+#[test]
+fn failed_read_after_gap_overflow_still_exits_two() {
+    let unsafe_paths: Vec<String> = (0..150).map(|i| format!("../bad{i}")).collect();
+    let mut paths: Vec<&str> = unsafe_paths.iter().map(String::as_str).collect();
+    paths.push("README.md");
+    let env = Env::new("overflow", content(&paths));
+    let mut routes = world();
+    routes[5] = (format!("/git/blobs/{README_ID}"), 500, json!({}));
+    env.serve(routes);
+    let (code, report, err) = env.run();
+    assert_eq!(
+        (code, report["complete"].clone()),
+        (2, json!(false)),
+        "{err}"
+    );
+}
+#[test]
+fn gap_overflow_keeps_later_failures_and_alone_is_not_one() {
+    let bad: String = (0..150).map(|i| format!("- `bad id {i}`\n")).collect();
+    let readme = format!("## Capabilities\n{bad}");
+    const BAD_ID: &str = "9a84ce6f957588925de18296fda11314e754c329";
+    for (arch, code) in [(200, 0), (500, 2)] {
+        let env = Env::new("overflow-bullets", content(&["README.md", "docs/ARCH.md"]));
+        let mut routes = world();
+        routes[3].2["tree"][0]["sha"] = json!(BAD_ID);
+        routes[3].2["tree"][0]["size"] = json!(readme.len());
+        routes[5] = (format!("/git/blobs/{BAD_ID}"), 200, blob(BAD_ID, &readme));
+        if arch != 200 {
+            routes[6] = (format!("/git/blobs/{ARCH_ID}"), arch, json!({}));
+        }
+        env.serve(routes);
+        let (got, report, err) = env.run();
+        assert_eq!(
+            (got, report["complete"].clone()),
+            (code, json!(code == 0)),
+            "{err}"
+        );
+        let gaps = env.extraction()["gaps"].clone();
+        let kinds: Vec<_> = gaps
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|g| g[1]["kind"].clone())
+            .collect();
+        assert_eq!(kinds.last(), Some(&json!("too_many_gaps")));
+        assert_eq!(kinds.contains(&json!("unavailable")), code == 2);
     }
 }

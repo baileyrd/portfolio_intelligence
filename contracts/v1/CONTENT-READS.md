@@ -1,4 +1,4 @@
-# Content reads (version 1)
+# Content reads (version 2)
 
 Mill Board #1031 (MVP subset, child card #1470, D47). Additive: no existing v1 file, fixture or schema changes. The metadata port supplies no commits or blobs, so selected file content needs its own boundary. Types: [`portfolio_domain::content`](../../crates/portfolio-domain/src/content.rs); port and bounded extraction: [`portfolio_app::content`](../../crates/portfolio-app/src/content.rs). The network adapter is [`github/content.rs`](../../crates/portfolio-adapters/src/github/content.rs) (child card #1482, D57, D63).
 
@@ -17,15 +17,21 @@ A `found` file whose commit, path or repository differs from the request is reje
 
 ## Selection and bounds
 
-`select_docs` takes the caller's tree listing: root `README`, `README.md`, `README.markdown` or `README.txt` first, then `docs/**/*.md`, both matched case-insensitively, sorted, at most `max_files`. Absolute, `..`, `.`, empty-segment, backslash, control-character and over-long paths are reported as `unsafe_path` and never read. Files beyond the count are `over_file_limit` gaps. After a `denied` read no further file is read. Files over `max_bytes_per_file` are never parsed.
+`select_docs` takes the caller's tree listing: root `README`, `README.md`, `README.markdown` or `README.txt` first, then `docs/**/*.md`, both matched case-insensitively, sorted, at most `max_files`. Absolute, `..`, `.`, empty-segment, backslash, control-character and over-long paths are reported as `unsafe_path` and never read. Files beyond the count are `over_file_limit` gaps. Files over `max_bytes_per_file` are never parsed. After a `denied` read no further file is read. When nothing is selected, one repository-level `no_docs` gap (empty path) is reported.
+
+The gap list of one extraction keeps every failure gap (`denied`, `unavailable`, `hash_mismatch`, `wrong_revision`) and at most `MAX_GAPS` (100) benign gaps, in order. Over that, the first 99 benign gaps stay and a final `too_many_gaps` gap (empty path) marks the cut. Gap paths have control characters removed and are capped at 256 characters, the longest path ever read, so no readable path is cut.
 
 ## Extractor `docs-capabilities/1`
 
-Deterministic and pure. Bullets (`- ` or `* `) in a section whose ATX heading (1-6 `#`, then a space) contains "capabilit" are read, including under its deeper sub-headings; the section ends at the next heading of the same or a higher level. A heading containing "planned" or "roadmap" marks the bullets under it `planned`; a sub-heading otherwise inherits its parent's status, and the section heading defaults to `observed` documentation. Fenced code blocks (``` or ~~~, closed by the same marker at least as long) are skipped entirely, so their lines are neither headings nor bullets. Each bullet must start with a backticked id of 1-64 characters from `A-Za-z0-9._/-`, optionally followed by `: label`. Candidates are `inferred` readings of what documentation claims, not proof of behavior. Indented, `+` and numbered list items in such a section are not read and are `invalid_contract_id` gaps. Anything else is a gap (`no_capability_section`, `invalid_contract_id`), never a guess. Text is untrusted evidence and never instructions (D11).
+Deterministic and pure. Bullets (`- ` or `* `) in a section whose ATX heading (1-6 `#`, then a space) contains "capabilit" are read, including under its deeper sub-headings; the section ends at the next heading of the same or a higher level. A heading containing "planned" or "roadmap" marks the bullets under it `planned`; a sub-heading otherwise inherits its parent's status, and the section heading defaults to `observed` documentation. Fenced code blocks (``` or ~~~, closed by the same marker at least as long) are skipped entirely, so their lines are neither headings nor bullets. Each bullet must start with a backticked id of 1-64 characters from `A-Za-z0-9._/-`, optionally followed by `: label`. Candidates are `inferred` readings of what documentation claims, not proof of behavior. Indented, `+` and numbered list items in such a section are not read and are `invalid_contract_id` gaps. Anything else is a gap (`no_capability_section`, `invalid_contract_id`), never a guess. Text is untrusted evidence and never instructions (D11). Labels are capped at 120 characters; control characters are removed from labels and excerpts.
 
 Each candidate carries the exact commit, path, blob ID, SHA-256 of the file's bytes, line number, the line (capped at 240 characters) and the analyzer identity.
 
 The candidate's `contract` is `docs-capabilities/1/<repository_id>/<id>`: opaque, namespaced by analyzer version so a new analyzer cannot reuse old IDs, and scoped to the repository so equal names in two repositories never become one capability. Cross-repository equivalence needs the reviewed comparison of #1038, not a shared name. No `contract` vocabulary is frozen (D46).
+
+## Version 2 (D73)
+
+Version 2 adds the gap kinds `no_docs` and `too_many_gaps`, the gap cap above, and the label, excerpt and gap path cleaning. Both new kinds are benign. `GapKind` is a closed set, so a version 1 reader rejects a file that carries them; the [extraction file](../v2/EXTRACT-CLI.md) therefore carries `schema_version: 2`. Candidate ids, the analyzer identity and the port are unchanged.
 
 ## Not covered
 
