@@ -49,7 +49,13 @@ pub fn extract_repository(
     if selected.is_empty() {
         gaps.push(gap("", None, GapKind::NoDocs));
     }
+    let mut refused = false;
     for path in selected {
+        // A denial is repository-level: later files are not read but each is still named (D74).
+        if refused {
+            gaps.push(gap(path, None, GapKind::Denied));
+            continue;
+        }
         let request = ContentRead {
             scope,
             repository_id,
@@ -82,10 +88,7 @@ pub fn extract_repository(
             Err(_) => GapKind::Unavailable,
         };
         gaps.push(gap(path, None, kind));
-        // Credentials are refused: further reads would only repeat the refusal.
-        if kind == GapKind::Denied {
-            break;
-        }
+        refused = kind == GapKind::Denied;
     }
     Extraction {
         candidates,

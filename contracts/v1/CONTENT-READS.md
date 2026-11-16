@@ -1,4 +1,4 @@
-# Content reads (version 2)
+# Content reads (version 3)
 
 Mill Board #1031 (MVP subset, child card #1470, D47). Additive: no existing v1 file, fixture or schema changes. The metadata port supplies no commits or blobs, so selected file content needs its own boundary. Types: [`portfolio_domain::content`](../../crates/portfolio-domain/src/content.rs); port and bounded extraction: [`portfolio_app::content`](../../crates/portfolio-app/src/content.rs). The network adapter is [`github/content.rs`](../../crates/portfolio-adapters/src/github/content.rs) (child card #1482, D57, D63).
 
@@ -17,7 +17,7 @@ A `found` file whose commit, path or repository differs from the request is reje
 
 ## Selection and bounds
 
-`select_docs` takes the caller's tree listing: root `README`, `README.md`, `README.markdown` or `README.txt` first, then `docs/**/*.md`, both matched case-insensitively, sorted, at most `max_files`. Absolute, `..`, `.`, empty-segment, backslash, control-character and over-long paths are reported as `unsafe_path` and never read. Files beyond the count are `over_file_limit` gaps. Files over `max_bytes_per_file` are never parsed. After a `denied` read no further file is read. When nothing is selected, one repository-level `no_docs` gap (empty path) is reported.
+`select_docs` takes the caller's tree listing: root `README`, `README.md`, `README.markdown` or `README.txt` first, then `docs/**/*.md`, both matched case-insensitively, sorted, at most `max_files`. Absolute, `..`, `.`, empty-segment, backslash, control-character and over-long paths are reported as `unsafe_path` and never read. Files beyond the count are `over_file_limit` gaps. Files over `max_bytes_per_file` are never parsed. After a `denied` read no further file is read, and each selected file left unread gets its own `denied` gap (D74). When nothing is selected, one repository-level `no_docs` gap (empty path) is reported.
 
 The gap list of one extraction keeps every failure gap (`denied`, `unavailable`, `hash_mismatch`, `wrong_revision`) and at most `MAX_GAPS` (100) benign gaps, in order. Over that, the first 99 benign gaps stay and a final `too_many_gaps` gap (empty path) marks the cut. Gap paths have control characters removed and are capped at 256 characters, the longest path ever read, so no readable path is cut.
 
@@ -32,6 +32,10 @@ The candidate's `contract` is `docs-capabilities/1/<repository_id>/<id>`: opaque
 ## Version 2 (D73)
 
 Version 2 adds the gap kinds `no_docs` and `too_many_gaps`, the gap cap above, and the label, excerpt and gap path cleaning. Both new kinds are benign. `GapKind` is a closed set, so a version 1 reader rejects a file that carries them; the [extraction file](../v2/EXTRACT-CLI.md) therefore carries `schema_version: 2`. Candidate ids, the analyzer identity and the port are unchanged.
+
+## Version 3 (D74)
+
+Version 3 narrows root README selection to `README`, `README.md`, `README.markdown` and `README.txt` (case-insensitive); any other root `README*` file is no longer selected. Indented, `+` and numbered list items in a capability section are now `invalid_contract_id` gaps instead of being skipped, so a nested sub-bullet under a valid bullet is a gap. After a `denied` read no further file is read, and each selected file left unread gets a `denied` gap. There is no new gap kind or field, so the [extraction file](../v2/EXTRACT-CLI.md) stays `schema_version: 2`. Candidate ids, the analyzer identity and the port are unchanged.
 
 ## Not covered
 

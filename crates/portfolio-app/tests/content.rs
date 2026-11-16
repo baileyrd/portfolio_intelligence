@@ -119,15 +119,30 @@ fn no_usable_files_yields_a_gap_not_invented_capabilities() {
     assert_eq!(kinds(&e), [("README.md", GapKind::NoCapabilitySection)]);
 }
 #[test]
-fn denied_read_stops_further_reads() {
+fn denied_read_stops_further_reads_but_names_every_unread_file() {
     let port = Fake(BTreeMap::from([
         ("README.md", found("README.md", DOC)),
         ("docs/a.md", Err(SourceReadError::Unauthorized)),
         ("docs/b.md", found("docs/b.md", DOC)),
+        ("docs/c.md", found("docs/c.md", DOC)),
     ]));
-    let e = run(port, &["README.md", "docs/a.md", "docs/b.md"], 5, 4096);
+    let e = run(
+        port,
+        &["README.md", "docs/a.md", "docs/b.md", "docs/c.md"],
+        5,
+        4096,
+    );
+    // b and c were not read (they would add candidates) but each still has a gap (D74).
     assert_eq!(e.candidates.len(), 1);
-    assert_eq!(kinds(&e), [("docs/a.md", GapKind::Denied)]);
+    assert_eq!(
+        kinds(&e),
+        [
+            ("docs/a.md", GapKind::Denied),
+            ("docs/b.md", GapKind::Denied),
+            ("docs/c.md", GapKind::Denied),
+        ]
+    );
+    assert!(e.gaps.iter().all(|g| g.line.is_none()));
 }
 #[test]
 fn gap_list_is_bounded_and_paths_sanitised() {
