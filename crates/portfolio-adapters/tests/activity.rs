@@ -569,9 +569,17 @@ fn a_decisive_review_without_an_identifiable_reviewer_is_not_observed() {
         json!({"user": {"id": "7"}, "state": "APPROVED"}),
         json!({"user": {"id": 0}, "state": "CHANGES_REQUESTED"}),
         json!({"user": {"id": -7}, "state": "APPROVED"}),
+        json!({"user": {"id": 7.5}, "state": "APPROVED"}),
+        json!({"user": "octo-dev", "state": "APPROVED"}),
+        json!({"user": [7], "state": "CHANGES_REQUESTED"}),
     ] {
         assert_eq!(verdict_of(json!([review(7, "APPROVED"), bad])), None);
     }
+    // An unidentified dismissal must not withdraw an identified change request.
+    assert_eq!(
+        verdict_of(json!([review(7, "CHANGES_REQUESTED"), ghost("DISMISSED")])),
+        None
+    );
     // An unidentifiable comment decides nothing, so it is harmless.
     assert_eq!(
         verdict_of(json!([ghost("COMMENTED"), review(7, "APPROVED")])),
