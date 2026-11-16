@@ -1,4 +1,4 @@
-//! Read-only open pull request and issue counts (GITHUB-ACTIVITY v1, D61).
+//! Read-only open pull request and issue counts (GITHUB-ACTIVITY v1, D68).
 //!
 //! Two GET routes per repository, both built from allowlisted owner/name:
 //! `/repos/{owner}/{name}` proves the name still belongs to the expected ID,
@@ -85,6 +85,35 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock, P: GitHubPacer>
         }
     }
 
+    /// One listing page. A page that fails or exceeds the body cap (long pull
+    /// request descriptions can) makes only this repository unavailable: if the
+    /// source itself is down, the next repository's identity request stops the
+    /// run. A credential echo, 401, rate limit, cancellation or grant change
+    /// still stops it here.
+    fn page(&self, path: &str, revision: &str) -> Result<Option<Value>, SourceReadError> {
+        let request = MetadataRequest {
+            url: format!("{ORIGIN}{path}"),
+            if_none_match: None,
+        };
+        let response = match self.send(&request, revision) {
+            Ok(response) => response,
+            Err(FetchError::Interrupted(Interruption::Unavailable)) => return Ok(None),
+            Err(FetchError::Interrupted(_)) => return Err(SourceReadError::Unavailable),
+            Err(FetchError::Fatal(error)) => return Err(error),
+        };
+        if self.echoes_credential(&response) {
+            return Err(SourceReadError::Unavailable);
+        }
+        if response.body.len() > MAX_BODY {
+            return Ok(None);
+        }
+        match response.status {
+            200 => Ok(serde_json::from_slice(&response.body).ok()),
+            401 => Err(SourceReadError::Unauthorized),
+            _ => Ok(None),
+        }
+    }
+
     fn read_activity(
         &self,
         repo: &RepositoryRef,
@@ -108,7 +137,7 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock, P: GitHubPacer>
                 break;
             }
             let path = format!("{base}/issues?state=open&per_page=100&page={page}");
-            let Some(Value::Array(rows)) = self.json(&path, revision)? else {
+            let Some(Value::Array(rows)) = self.page(&path, revision)? else {
                 return Ok(None);
             };
             let full = rows.len() == 100;

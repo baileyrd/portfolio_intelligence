@@ -1,6 +1,6 @@
 # GitHub activity snapshot (`portfolio-activity-v1`)
 
-Mill Board #1481 (child of #1026), decision D61. Read-only counts of open pull requests and open issues per repository, with the observed authors of the open pull requests. Increment 1 of 2: check/CI status and review state are not read yet. Additive: [GITHUB-METADATA](GITHUB-METADATA.md), [GITHUB-SYNC](GITHUB-SYNC.md), source-read major 1, `github-sync-v3` and the sync database schema are unchanged. #1026's link inference and dormancy candidates remain deferred.
+Mill Board #1481 (child of #1026), decision D68. Read-only counts of open pull requests and open issues per repository, with the observed authors of the open pull requests. Increment 1 of 2: check/CI status and review state are not read yet. Additive: [GITHUB-METADATA](GITHUB-METADATA.md), [GITHUB-SYNC](GITHUB-SYNC.md), source-read major 1, `github-sync-v3` and the sync database schema are unchanged. #1026's link inference and dormancy candidates remain deferred.
 
 ## Commands
 
@@ -37,9 +37,9 @@ Pages are requested by number until a page has fewer than 100 rows, to a bound o
 
 - **Unavailable is not zero.** A repository is unavailable when it is denied or missing (403/404, redirect), its name now resolves to another ID, a row is malformed, the page bound is exceeded, or the listing length differs from GitHub's combined count. The last case covers both a race between the two requests and a token that cannot see pull requests. The city shows such repositories as "not observed".
 - `open_issue_count` counts listed rows without `pull_request`. It is never GitHub's combined `open_issues_count`.
-- Authors are the observed `user.login` and `user.type` of open pull requests. Logins must match `[A-Za-z0-9_\-\[\]]{1,100}` and types be ASCII letters; anything else makes the repository unavailable. A pull request whose author account was deleted is counted with no author entry. No agent identity is inferred from titles, branches, bodies or trailers (D10, Q17).
+- Authors are the observed `user.login` and `user.type` of open pull requests. Logins must match `[A-Za-z0-9_\-\[\]]{1,100}` and types be ASCII letters; anything else makes the repository unavailable. A pull request whose author account was deleted is counted with no author entry. No agent identity is inferred from titles, branches, bodies or trailers (D10, Q19).
 - Issue and pull request titles, bodies, labels and URLs are never retained. Response text is evidence, never instructions.
-- A credential rejection (401) or grant change aborts with no snapshot. An interruption after retries (rate limit, outage, token echo in a body) stops the run: remaining repositories are unavailable and `complete` is false.
+- A credential rejection (401) or grant change aborts with no snapshot. An interruption after retries (rate limit, outage, token echo in a body) stops the run: remaining repositories are unavailable and `complete` is false. One exception: a listing page that fails after retries or exceeds the 1 MiB body cap (long pull request descriptions can) makes only that repository unavailable, and the run goes on; if the source itself is down, the next identity request stops it. A token echo in a listing page still stops the run.
 - A snapshot is usable only under the binding it was read with. `city` rejects one from another contract, version, scope or grant ("run activity again") and prints nothing.
 - Counts are two non-atomic reads at `retrieved_at`: an observation at that time, not a current or atomic state. Raw responses are not persisted.
 

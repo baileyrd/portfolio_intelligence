@@ -223,6 +223,38 @@ fn unreadable_or_inconsistent_repositories_are_unavailable_not_zero() {
 }
 
 #[test]
+fn an_oversized_listing_page_is_one_gap_not_a_halt() {
+    let fake = Fake::default();
+    let long = json!({"number": 3, "user": {"login": "octo-dev", "type": "User"},
+                      "pull_request": {}, "body": "x".repeat(1 << 20)});
+    fake.repo("a", 1, vec![long]);
+    fake.repo("b", 2, vec![issue()]);
+    let report = adapter(&fake)
+        .activity(&[repo(1, "a"), repo(2, "b")])
+        .unwrap();
+    assert!(
+        report.complete,
+        "one large repository does not stop the run"
+    );
+    assert_eq!(report.unavailable, [1]);
+    assert_eq!(report.observed.len(), 1);
+    assert_eq!(report.observed[0].id, 2);
+}
+
+#[test]
+fn a_credential_echoed_in_a_listing_page_still_halts_the_run() {
+    let fake = Fake::default();
+    fake.repo("a", 1, vec![json!({"number": 1, "body": TOKEN})]);
+    fake.repo("b", 2, vec![issue()]);
+    let report = adapter(&fake)
+        .activity(&[repo(1, "a"), repo(2, "b")])
+        .unwrap();
+    assert!(!report.complete && report.observed.is_empty());
+    assert_eq!(report.unavailable, [1, 2]);
+    assert!(!fake.seen.borrow().contains(&"/repos/acme/b".to_string()));
+}
+
+#[test]
 fn malformed_rows_and_hostile_logins_fail_closed() {
     for bad in [
         json!("not an object"),

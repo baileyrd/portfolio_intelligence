@@ -279,19 +279,21 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock, P: GitHubPacer>
             FetchError::Fatal(error) => error,
             FetchError::Interrupted(_) => SourceReadError::Unavailable,
         })?;
-        if response.body.len() > MAX_BODY
-            || response
-                .body
-                .windows(self.credential.0.len())
-                .any(|b| b == self.credential.0.as_bytes())
+        if response.body.len() > MAX_BODY || self.echoes_credential(&response) {
+            return Err(SourceReadError::Unavailable);
+        }
+        Ok(response)
+    }
+    /// The body or `Link` header carries the credential: refuse it and stop.
+    fn echoes_credential(&self, response: &MetadataResponse) -> bool {
+        response
+            .body
+            .windows(self.credential.0.len())
+            .any(|b| b == self.credential.0.as_bytes())
             || response
                 .link
                 .as_ref()
                 .is_some_and(|s| s.contains(self.credential.bearer()))
-        {
-            return Err(SourceReadError::Unavailable);
-        }
-        Ok(response)
     }
     fn row(
         &self,
