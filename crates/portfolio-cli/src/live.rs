@@ -15,7 +15,7 @@ use portfolio_app::{
     activity::{self, ActivitySnapshot, GitHubActivityPort},
     city_view,
     content::{extract_repository, Limits},
-    publication::{map, Input},
+    publication::{candidate_source, map, sync_source, Input},
     publish_coordinator::{Coordinator, Outcome, PublicationJournal},
     registry::{envelope_digest, NoAuthority, RegistryAccess},
     sync::{synchronize, EndpointStatus, Interruption, SyncRecord, SyncSource, SyncStore},
@@ -23,6 +23,7 @@ use portfolio_app::{
 };
 use portfolio_domain::{
     content::{Candidate, Gap, GapKind},
+    registry::SourceRef,
     source::{SourceKind, SourceReadError, SourceScope},
     Result,
 };
@@ -236,6 +237,37 @@ pub fn repos(config: &Path, database: &Path) -> Result<Value> {
     }))
 }
 
+/// Write the local read policy for the current sync history and an extraction file: exactly the
+/// source references `publish` records, as the operator would list them by hand. It is a
+/// convenience for a file the operator still owns and should read; it grants nothing by itself.
+/// Returns how many sources it listed.
+pub fn policy(config: &Path, database: &Path, extraction: &Path, output: &Path) -> Result<Value> {
+    let scope_id = serde_json::from_slice::<Config>(&std::fs::read(config)?)?.scope_id;
+    let extraction = read_extraction(extraction)?;
+    let (_, records) = history(config, database)?;
+    let mut sources: Vec<SourceRef> = records
+        .iter()
+        .map(|r| sync_source(&scope_id, r))
+        .chain(
+            extraction
+                .candidates
+                .iter()
+                .map(|c| candidate_source(&scope_id, c)),
+        )
+        .collect();
+    let mut seen = Vec::new();
+    sources.retain(|s| {
+        !seen.contains(s) && {
+            seen.push(s.clone());
+            true
+        }
+    });
+    let partial = PathBuf::from(format!("{}.partial", output.display()));
+    std::fs::write(&partial, serde_json::to_vec_pretty(&sources)?)?;
+    std::fs::rename(&partial, output)?;
+    Ok(json!({"schema_version": 1, "sources": sources.len()}))
+}
+
 /// Extraction file version written by `extract` (D73). `publish` also reads version 1 files,
 /// which carry no `schema_version`.
 const EXTRACTION_VERSION: u32 = 2;
@@ -251,6 +283,18 @@ struct Extraction {
     candidates: Vec<Candidate>,
     /// `(repository_id, gap)` pairs from the extractor.
     gaps: Vec<(String, Gap)>,
+}
+
+fn read_extraction(path: &Path) -> Result<Extraction> {
+    let extraction: Extraction = serde_json::from_slice(&std::fs::read(path)?)?;
+    if !(1..=EXTRACTION_VERSION).contains(&extraction.schema_version) {
+        return Err(format!(
+            "unsupported extraction schema_version {}",
+            extraction.schema_version
+        )
+        .into());
+    }
+    Ok(extraction)
 }
 
 fn version_one() -> u32 {
@@ -272,14 +316,7 @@ pub fn publish(
         return Err("sync database not found; run sync first".into());
     }
     let scope_id = serde_json::from_slice::<Config>(&std::fs::read(config)?)?.scope_id;
-    let extraction: Extraction = serde_json::from_slice(&std::fs::read(extraction)?)?;
-    if !(1..=EXTRACTION_VERSION).contains(&extraction.schema_version) {
-        return Err(format!(
-            "unsupported extraction schema_version {}",
-            extraction.schema_version
-        )
-        .into());
-    }
+    let extraction = read_extraction(extraction)?;
     let source = adapter(config)?;
     let sync = SyncSqliteStore::open(sync_db).map_err(failed)?;
     let records = sync.inputs(&source).map_err(failed)?;

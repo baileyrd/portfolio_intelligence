@@ -280,3 +280,49 @@ fn publish_reads_version_one_and_two_extraction_files_and_rejects_others() {
         assert!(String::from_utf8_lossy(&out.stderr).contains("schema_version"));
     }
 }
+
+#[test]
+fn policy_command_lists_exactly_the_sources_publish_needs() {
+    let env = Env::new("policy", 0);
+    env.cli(&["sync", "config.json", "sync.sqlite"]);
+    let ex = extraction();
+    std::fs::write(env.p("extraction.json"), ex.to_string()).unwrap();
+    env.policy(&ex, "expected.json");
+    let out = env.cli(&[
+        "policy",
+        "config.json",
+        "sync.sqlite",
+        "extraction.json",
+        "policy.json",
+    ]);
+    assert_eq!(out.status.code(), Some(0));
+    let read = |name: &str| {
+        let mut v: Vec<Value> =
+            serde_json::from_slice(&std::fs::read(env.p(name)).unwrap()).unwrap();
+        v.sort_by_key(Value::to_string);
+        v
+    };
+    assert_eq!(read("policy.json"), read("expected.json"));
+    assert_eq!(publish(&env, "policy.json").status.code(), Some(0));
+    assert!(!env.p("policy.json.partial").exists());
+}
+
+#[test]
+fn policy_command_refuses_an_unsupported_extraction_version() {
+    let env = Env::new("policy-bad", 0);
+    env.cli(&["sync", "config.json", "sync.sqlite"]);
+    std::fs::write(
+        env.p("extraction.json"),
+        json!({"schema_version": 9, "retrieved_at": "2026-11-10T10:00:00Z", "candidates": [], "gaps": []}).to_string(),
+    )
+    .unwrap();
+    let out = env.cli(&[
+        "policy",
+        "config.json",
+        "sync.sqlite",
+        "extraction.json",
+        "policy.json",
+    ]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(!env.p("policy.json").exists());
+}

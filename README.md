@@ -17,6 +17,13 @@ cargo run --locked -p portfolio-cli -- context /tmp/portfolio.sqlite converge
 
 The first import reports `inserted: true`; the second reports `false`. Report/context open the database read-only. Reports include exact source URLs, retrieval times, source digests, excerpts, confidence rationale, tradeoffs and possible functionality loss. All four lifecycle states remain unknown. `pushed_at` is not last meaningful development activity.
 
+## Capabilities
+
+- `registry`: Local registry of repositories, capabilities and evidence-backed relationships
+- `github-discovery`: Read-only GitHub repository metadata sync with checkpoints and conditional refresh
+- `overlap-candidates`: Advisory overlap candidates between documented capabilities
+- `capability-query`: Read-only capability queries filtered by the current grant
+
 ## Validate
 
 ```sh

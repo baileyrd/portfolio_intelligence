@@ -19,3 +19,13 @@ portfolio-cli publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EX
 | Denied grant, stale head, invalid input, missing sync database | 1 | stderr only |
 
 Sync history is not a current inventory. Candidates for repositories absent from the history are reported as `unmapped_repositories` and never attached.
+
+## Building `POLICY_JSON`: `policy`
+
+```
+portfolio-cli policy CONFIG_JSON SYNC_DATABASE EXTRACTION_JSON OUTPUT_JSON
+```
+
+Writes the local read policy `publish` and the query commands need, so nobody hand-writes exact source references. It lists the source reference of every record in the sync history under the current binding (the same history `repos` reads) and of every candidate's evidence in `EXTRACTION_JSON`, built by the same functions `publish` uses, so the two cannot drift. It makes no network request and needs no token for the file itself, though reading the history derives the binding from `token_env` as `repos` does. Output goes to `OUTPUT_JSON.partial` and is renamed. Exit 0 with `{schema_version, sources}`; 1 on error (missing database, unsupported extraction `schema_version`) with no file.
+
+The policy stays an operator-owned trust input: it grants nothing until the operator uses it, and it is derived from the operator's own sync history and extraction file, never from a discovery payload or a request. Read the file before relying on it. Re-run it after every `sync` or `extract`, since it lists exactly what exists at that time.
