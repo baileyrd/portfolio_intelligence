@@ -15,7 +15,7 @@ use portfolio_app::{
     activity::{self, ActivitySnapshot, GitHubActivityPort},
     city_view,
     content::{extract_repository, Limits},
-    publication::{candidate_source, map, sync_source, Input},
+    publication::{candidate_source, map, repository_entity_id, sync_source, Input},
     publish_coordinator::{Coordinator, Outcome, PublicationJournal},
     registry::{envelope_digest, NoAuthority, RegistryAccess},
     sync::{synchronize, EndpointStatus, Interruption, SyncRecord, SyncSource, SyncStore},
@@ -297,6 +297,23 @@ struct Extraction {
     gaps: Vec<(String, Gap)>,
 }
 
+/// `extract` keys repositories by their decimal GitHub ID; the registry knows them as
+/// `repo-gh-<id>`. Convert on the way in so a live extraction attaches; any other ID (such as
+/// an operator-written `repo-gh-1`) is left alone.
+fn registry_ids(mut extraction: Extraction) -> Extraction {
+    let entity = |id: &str| match id.parse::<u64>() {
+        Ok(n) if n.to_string() == id => repository_entity_id(n),
+        _ => id.to_string(),
+    };
+    for c in &mut extraction.candidates {
+        c.repository_id = entity(&c.repository_id);
+    }
+    for (repo, _) in &mut extraction.gaps {
+        *repo = entity(repo);
+    }
+    extraction
+}
+
 fn read_extraction(path: &Path) -> Result<Extraction> {
     let extraction: Extraction = serde_json::from_slice(&std::fs::read(path)?)?;
     if !(1..=EXTRACTION_VERSION).contains(&extraction.schema_version) {
@@ -328,7 +345,7 @@ pub fn publish(
         return Err("sync database not found; run sync first".into());
     }
     let scope_id = serde_json::from_slice::<Config>(&std::fs::read(config)?)?.scope_id;
-    let extraction = read_extraction(extraction)?;
+    let extraction = registry_ids(read_extraction(extraction)?);
     let source = adapter(config)?;
     let sync = SyncSqliteStore::open(sync_db).map_err(failed)?;
     let records = sync.inputs(&source).map_err(failed)?;

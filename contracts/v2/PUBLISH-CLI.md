@@ -18,7 +18,7 @@ portfolio-cli publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EX
 | Sync incomplete: published with an explicit inventory gap | 2 | JSON report, `sync_complete: false` |
 | Denied grant, stale head, invalid input, missing sync database | 1 | stderr only |
 
-Sync history is not a current inventory. Candidates for repositories absent from the history are reported as `unmapped_repositories` and never attached.
+Sync history is not a current inventory. Candidates for repositories absent from the history are reported as `unmapped_repositories` and never attached. `publish` converts the extraction's decimal repository IDs to registry entity IDs (`repo-gh-<id>`) before mapping; an ID that is not canonical decimal is left unchanged.
 
 ## Drafting `POLICY_JSON`: `policy`
 

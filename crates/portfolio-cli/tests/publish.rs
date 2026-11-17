@@ -344,3 +344,24 @@ fn policy_command_refuses_to_write_a_ready_to_use_file() {
     assert_eq!(out.status.code(), Some(1));
     assert!(!env.p("policy.json").exists());
 }
+
+#[test]
+fn an_extraction_keyed_by_decimal_repository_id_attaches() {
+    // `extract` writes the decimal GitHub ID; the registry knows the repository as `repo-gh-1`.
+    let env = Env::new("decimal", 0);
+    env.cli(&["sync", "config.json", "sync.sqlite"]);
+    let (candidates, _) = extract(&ContentFile {
+        repository_id: "1".into(),
+        path: "README.md".into(),
+        commit: "c1".into(),
+        blob_id: "b1".into(),
+        text: DOC.into(),
+    });
+    let ex = json!({"schema_version": 2, "retrieved_at": "2026-11-10T10:00:00Z", "candidates": candidates, "gaps": [["1", {"path": "docs/x.md", "line": null, "kind": "missing"}]]});
+    std::fs::write(env.p("extraction.json"), ex.to_string()).unwrap();
+    env.policy(&ex, "policy.json");
+    let out = publish(&env, "policy.json");
+    assert_eq!(out.status.code(), Some(0));
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["unmapped_repositories"], json!([]));
+}
