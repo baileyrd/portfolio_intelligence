@@ -365,3 +365,38 @@ fn an_extraction_keyed_by_decimal_repository_id_attaches() {
     let report: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(report["unmapped_repositories"], json!([]));
 }
+
+#[test]
+fn no_command_reads_an_unreviewed_draft_as_a_policy() {
+    let env = Env::new("draft-use", 0);
+    env.cli(&["sync", "config.json", "sync.sqlite"]);
+    std::fs::write(env.p("extraction.json"), extraction().to_string()).unwrap();
+    let drafted = env.cli(&[
+        "policy",
+        "config.json",
+        "sync.sqlite",
+        "extraction.json",
+        "policy.draft.json",
+    ]);
+    assert_eq!(drafted.status.code(), Some(0));
+    let refused = |out: std::process::Output| {
+        assert_eq!(out.status.code(), Some(1));
+        assert!(out.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("unreviewed draft"));
+    };
+    refused(publish(&env, "policy.draft.json"));
+    assert!(!env.p("registry.sqlite").exists() && !env.p("registry.sqlite.journal").exists());
+    // Saving the reviewed draft under another name is the approval (D77).
+    std::fs::copy(env.p("policy.draft.json"), env.p("policy.json")).unwrap();
+    assert_eq!(publish(&env, "policy.json").status.code(), Some(0));
+    std::fs::write(env.p("req.json"), "{}").unwrap();
+    for command in ["capability-query", "registry-query"] {
+        refused(env.cli(&[
+            command,
+            "registry.sqlite",
+            "reg",
+            "req.json",
+            "policy.draft.json",
+        ]));
+    }
+}

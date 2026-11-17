@@ -15,6 +15,16 @@ impl RegistryAccess for LocalReadPolicy {
         self.0.contains(source)
     }
 }
+/// Read an approved POLICY_JSON. A `*.draft.json` file from `policy` is refused: saving the
+/// reviewed draft under another name is the operator's approval (D77).
+fn read_policy(path: &str) -> Result<LocalReadPolicy> {
+    if path.ends_with(live::DRAFT_SUFFIX) {
+        return Err(format!("{path} is an unreviewed draft; review it and save the approved list under another name").into());
+    }
+    Ok(LocalReadPolicy(serde_json::from_slice(&std::fs::read(
+        path,
+    )?)?))
+}
 use serde_json::json;
 mod live;
 use std::path::Path;
@@ -29,15 +39,15 @@ fn run() -> Result<i32> {
     let mut code = 0;
     let result = match args[0].as_str() {
         "registry-query" if args.len() == 5 => {
+            let policy = read_policy(&args[4])?;
             let request: Request = serde_json::from_slice(&std::fs::read(&args[3])?)?;
-            let policy = LocalReadPolicy(serde_json::from_slice(&std::fs::read(&args[4])?)?);
             let model = RegistrySqliteStore::open_read_only(Path::new(&args[1]))?
                 .query_snapshot(&args[2])?;
             model.query(&request, &policy, &NoAuthority)?
         }
         "capability-query" if args.len() == 5 => {
+            let policy = read_policy(&args[4])?;
             let request: WireRequest = serde_json::from_slice(&std::fs::read(&args[3])?)?;
-            let policy = LocalReadPolicy(serde_json::from_slice(&std::fs::read(&args[4])?)?);
             let model = RegistrySqliteStore::open_read_only(Path::new(&args[1]))?
                 .query_snapshot(&args[2])?;
             let response = capability_query::query(&model, &request, &policy, &NoAuthority)?;
@@ -46,7 +56,7 @@ fn run() -> Result<i32> {
             serde_json::to_value(response)?
         }
         "publish" if args.len() == 7 => {
-            let policy = LocalReadPolicy(serde_json::from_slice(&std::fs::read(&args[6])?)?);
+            let policy = read_policy(&args[6])?;
             let (report, complete) = live::publish(
                 Path::new(&args[1]),
                 Path::new(&args[2]),
