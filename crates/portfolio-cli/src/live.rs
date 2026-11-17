@@ -237,11 +237,14 @@ pub fn repos(config: &Path, database: &Path) -> Result<Value> {
     }))
 }
 
-/// Write the local read policy for the current sync history and an extraction file: exactly the
-/// source references `publish` records, as the operator would list them by hand. It is a
-/// convenience for a file the operator still owns and should read; it grants nothing by itself.
-/// Returns how many sources it listed.
+/// Write a DRAFT local read policy for the current sync history and an extraction file: the
+/// source references `publish` would record, listed so the operator can review them. The draft
+/// grants nothing: the operator reads it, prunes it and saves the approved list under a name
+/// that does not end in `.draft.json` before any command uses it (QUERIES.md, Q24).
 pub fn policy(config: &Path, database: &Path, extraction: &Path, output: &Path) -> Result<Value> {
+    if !output.to_string_lossy().ends_with(".draft.json") {
+        return Err("the output must be named *.draft.json; review it, then save the approved list under another name".into());
+    }
     let scope_id = serde_json::from_slice::<Config>(&std::fs::read(config)?)?.scope_id;
     let extraction = read_extraction(extraction)?;
     let (_, records) = history(config, database)?;
@@ -265,7 +268,16 @@ pub fn policy(config: &Path, database: &Path, extraction: &Path, output: &Path) 
     let partial = PathBuf::from(format!("{}.partial", output.display()));
     std::fs::write(&partial, serde_json::to_vec_pretty(&sources)?)?;
     std::fs::rename(&partial, output)?;
-    Ok(json!({"schema_version": 1, "sources": sources.len()}))
+    let listed: Vec<String> = sources
+        .iter()
+        .map(|s| format!("{} {}", s.record_id, s.locator.as_deref().unwrap_or("")))
+        .collect();
+    Ok(json!({
+        "schema_version": 1,
+        "draft": output.display().to_string(),
+        "sources": listed,
+        "note": "Draft only. Review and prune it, then save the approved list under another name and pass that to publish or the query commands.",
+    }))
 }
 
 /// Extraction file version written by `extract` (D73). `publish` also reads version 1 files,

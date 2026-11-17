@@ -20,12 +20,12 @@ portfolio-cli publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EX
 
 Sync history is not a current inventory. Candidates for repositories absent from the history are reported as `unmapped_repositories` and never attached.
 
-## Building `POLICY_JSON`: `policy`
+## Drafting `POLICY_JSON`: `policy`
 
 ```
-portfolio-cli policy CONFIG_JSON SYNC_DATABASE EXTRACTION_JSON OUTPUT_JSON
+portfolio-cli policy CONFIG_JSON SYNC_DATABASE EXTRACTION_JSON DRAFT_JSON
 ```
 
-Writes the local read policy `publish` and the query commands need, so nobody hand-writes exact source references. It lists the source reference of every record in the sync history under the current binding (the same history `repos` reads) and of every candidate's evidence in `EXTRACTION_JSON`, built by the same functions `publish` uses, so the two cannot drift. It makes no network request and needs no token for the file itself, though reading the history derives the binding from `token_env` as `repos` does. Output goes to `OUTPUT_JSON.partial` and is renamed. Exit 0 with `{schema_version, sources}`; 1 on error (missing database, unsupported extraction `schema_version`) with no file.
+Hand-writing exact source references (record ids carry blob hashes and line numbers) is not realistic, so this writes a **draft**. It lists the source reference of every record in the sync history under the current binding (the same history `repos` reads) and of every candidate's evidence in `EXTRACTION_JSON`, built by the same functions `publish` uses. It makes no network request; reading the history derives the binding from `token_env` as `repos` does.
 
-The policy stays an operator-owned trust input: it grants nothing until the operator uses it, and it is derived from the operator's own sync history and extraction file, never from a discovery payload or a request. Read the file before relying on it. Re-run it after every `sync` or `extract`, since it lists exactly what exists at that time.
+`DRAFT_JSON` must be named `*.draft.json`; any other name exits 1 and writes nothing, so the draft cannot be used by accident. Stdout lists each source (record id and locator). The operator reads the draft, prunes what should not be readable, and saves the approved list under another name (for example `policy.json`); that act is the approval. The policy rule in [QUERIES.md](QUERIES.md) is unchanged: it stays operator-maintained, and the draft is neither a discovery payload nor a request. Exit 0 with `{schema_version, draft, sources, note}`; 1 on error (missing database, unsupported extraction `schema_version`, wrong name) with no file. Output goes to `DRAFT_JSON.partial` and is renamed. Re-run after every `sync` or `extract`.

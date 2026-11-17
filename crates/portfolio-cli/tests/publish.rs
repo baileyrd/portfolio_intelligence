@@ -293,7 +293,7 @@ fn policy_command_lists_exactly_the_sources_publish_needs() {
         "config.json",
         "sync.sqlite",
         "extraction.json",
-        "policy.json",
+        "policy.draft.json",
     ]);
     assert_eq!(out.status.code(), Some(0));
     let read = |name: &str| {
@@ -302,9 +302,11 @@ fn policy_command_lists_exactly_the_sources_publish_needs() {
         v.sort_by_key(Value::to_string);
         v
     };
-    assert_eq!(read("policy.json"), read("expected.json"));
+    assert_eq!(read("policy.draft.json"), read("expected.json"));
+    // The operator's approval is saving the reviewed draft under its own name.
+    std::fs::copy(env.p("policy.draft.json"), env.p("policy.json")).unwrap();
     assert_eq!(publish(&env, "policy.json").status.code(), Some(0));
-    assert!(!env.p("policy.json.partial").exists());
+    assert!(!env.p("policy.draft.json.partial").exists());
 }
 
 #[test]
@@ -316,6 +318,22 @@ fn policy_command_refuses_an_unsupported_extraction_version() {
         json!({"schema_version": 9, "retrieved_at": "2026-11-10T10:00:00Z", "candidates": [], "gaps": []}).to_string(),
     )
     .unwrap();
+    let out = env.cli(&[
+        "policy",
+        "config.json",
+        "sync.sqlite",
+        "extraction.json",
+        "policy.json",
+    ]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(!env.p("policy.json").exists());
+}
+
+#[test]
+fn policy_command_refuses_to_write_a_ready_to_use_file() {
+    let env = Env::new("policy-name", 0);
+    env.cli(&["sync", "config.json", "sync.sqlite"]);
+    std::fs::write(env.p("extraction.json"), extraction().to_string()).unwrap();
     let out = env.cli(&[
         "policy",
         "config.json",
