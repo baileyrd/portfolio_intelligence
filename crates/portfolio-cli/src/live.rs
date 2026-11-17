@@ -237,12 +237,15 @@ pub fn repos(config: &Path, database: &Path) -> Result<Value> {
     }))
 }
 
+/// File name suffix that marks an unreviewed policy draft; no command reads one as a policy (D77).
+pub const DRAFT_SUFFIX: &str = ".draft.json";
+
 /// Write a DRAFT local read policy for the current sync history and an extraction file: the
 /// source references `publish` would record, listed so the operator can review them. The draft
 /// grants nothing: the operator reads it, prunes it and saves the approved list under a name
 /// that does not end in `.draft.json` before any command uses it (QUERIES.md, Q24).
 pub fn policy(config: &Path, database: &Path, extraction: &Path, output: &Path) -> Result<Value> {
-    if !output.to_string_lossy().ends_with(".draft.json") {
+    if !output.to_string_lossy().ends_with(DRAFT_SUFFIX) {
         return Err("the output must be named *.draft.json; review it, then save the approved list under another name".into());
     }
     let scope_id = serde_json::from_slice::<Config>(&std::fs::read(config)?)?.scope_id;
