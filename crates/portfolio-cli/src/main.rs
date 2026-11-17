@@ -22,7 +22,7 @@ fn run() -> Result<i32> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.is_empty() || args == ["--help"] {
         println!(
-            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | extract CONFIG_JSON OUTPUT_JSON | publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE | activity CONFIG_JSON DATABASE OUTPUT_JSON | city CONFIG_JSON DATABASE [ACTIVITY_JSON]"
+            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | extract CONFIG_JSON OUTPUT_JSON | policy CONFIG_JSON SYNC_DATABASE EXTRACTION_JSON DRAFT_JSON | publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE | activity CONFIG_JSON DATABASE OUTPUT_JSON | city CONFIG_JSON DATABASE [ACTIVITY_JSON]"
         );
         return Ok(0);
     }
@@ -58,6 +58,12 @@ fn run() -> Result<i32> {
             code = if complete { 0 } else { 2 };
             report
         }
+        "policy" if args.len() == 5 => live::policy(
+            Path::new(&args[1]),
+            Path::new(&args[2]),
+            Path::new(&args[3]),
+            Path::new(&args[4]),
+        )?,
         "extract" if args.len() == 3 => {
             let (report, complete) = live::extract(Path::new(&args[1]), Path::new(&args[2]))?;
             code = if complete { 0 } else { 2 };

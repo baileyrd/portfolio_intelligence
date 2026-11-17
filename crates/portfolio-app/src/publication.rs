@@ -193,13 +193,7 @@ fn add_repositories(env: &mut Envelope, input: &Input) -> Result<bool> {
             env,
             Evidence {
                 id,
-                source: SourceRef {
-                    source: SourceKind::GitHub,
-                    scope_id: input.scope_id.into(),
-                    record_id: rec.id.to_string(),
-                    revision: None,
-                    locator: Some(rec.response_url.clone()),
-                },
+                source: sync_source(input.scope_id, rec),
                 retrieved_at: rec.retrieved_at.clone(),
                 recorded_at: input.recorded_at.into(),
                 source_time: None,
@@ -210,6 +204,31 @@ fn add_repositories(env: &mut Envelope, input: &Input) -> Result<bool> {
         );
     }
     Ok(relabelled)
+}
+
+/// The source reference a synced repository record is published under.
+pub fn sync_source(scope_id: &str, rec: &SyncRecord) -> SourceRef {
+    SourceRef {
+        source: SourceKind::GitHub,
+        scope_id: scope_id.into(),
+        record_id: rec.id.to_string(),
+        revision: None,
+        locator: Some(rec.response_url.clone()),
+    }
+}
+
+/// The source reference a document candidate's evidence is published under.
+pub fn candidate_source(scope_id: &str, c: &Candidate) -> SourceRef {
+    SourceRef {
+        source: SourceKind::GitHub,
+        scope_id: scope_id.into(),
+        record_id: format!(
+            "{}@{}#{}",
+            c.evidence.path, c.evidence.blob_id, c.evidence.sha256
+        ),
+        revision: Some(c.evidence.commit.clone()),
+        locator: Some(format!("{}#L{}", c.evidence.path, c.evidence.line)),
+    }
 }
 
 fn add_candidate(env: &mut Envelope, input: &Input, c: &Candidate) -> Result<()> {
@@ -236,16 +255,7 @@ fn add_candidate(env: &mut Envelope, input: &Input, c: &Candidate) -> Result<()>
         env,
         Evidence {
             id: ev_id.clone(),
-            source: SourceRef {
-                source: SourceKind::GitHub,
-                scope_id: input.scope_id.into(),
-                record_id: format!(
-                    "{}@{}#{}",
-                    c.evidence.path, c.evidence.blob_id, c.evidence.sha256
-                ),
-                revision: Some(c.evidence.commit.clone()),
-                locator: Some(format!("{}#L{}", c.evidence.path, c.evidence.line)),
-            },
+            source: candidate_source(input.scope_id, c),
             retrieved_at: input.retrieved_at.into(),
             recorded_at: input.recorded_at.into(),
             source_time: None,

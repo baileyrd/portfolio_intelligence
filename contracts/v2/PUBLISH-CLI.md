@@ -19,3 +19,13 @@ portfolio-cli publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EX
 | Denied grant, stale head, invalid input, missing sync database | 1 | stderr only |
 
 Sync history is not a current inventory. Candidates for repositories absent from the history are reported as `unmapped_repositories` and never attached.
+
+## Drafting `POLICY_JSON`: `policy`
+
+```
+portfolio-cli policy CONFIG_JSON SYNC_DATABASE EXTRACTION_JSON DRAFT_JSON
+```
+
+Hand-writing exact source references (record ids carry blob hashes and line numbers) is not realistic, so this writes a **draft**. It lists the source reference of every record in the sync history under the current binding (the same history `repos` reads) and of every candidate's evidence in `EXTRACTION_JSON`, built by the same functions `publish` uses. It makes no network request; reading the history derives the binding from `token_env` as `repos` does.
+
+`DRAFT_JSON` must be named `*.draft.json`; any other name exits 1 and writes nothing, so the draft cannot be used by accident. Stdout lists each source (record id and locator). The operator reads the draft, prunes what should not be readable, and saves the approved list under another name (for example `policy.json`); that act is the approval. The policy rule in [QUERIES.md](QUERIES.md) is unchanged: it stays operator-maintained, and the draft is neither a discovery payload nor a request. Exit 0 with `{schema_version, draft, sources, note}`; 1 on error (missing database, unsupported extraction `schema_version`, wrong name) with no file. Output goes to `DRAFT_JSON.partial` and is renamed. Re-run after every `sync` or `extract`.
