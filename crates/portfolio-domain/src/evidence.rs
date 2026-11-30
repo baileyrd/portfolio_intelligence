@@ -1,4 +1,4 @@
-//! Heuristic capability evidence from Cargo manifests and selected Rust sources (#1031 residual, D81).
+//! Heuristic capability evidence from Cargo manifests and selected Rust sources (#1031 residual).
 //!
 //! Everything here is an `inferred` reading of what manifests and source text *suggest*. A package
 //! name, a dependency or a `pub` item is never proof that a capability exists or that two packages

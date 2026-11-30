@@ -1,6 +1,6 @@
 # Capability evidence (version 1)
 
-Mill Board #1031 residual (D81). Additive: no existing v1 file, fixture or schema changes; in memory only, no CLI, no persistence. Types: [`portfolio_domain::evidence`](../../crates/portfolio-domain/src/evidence.rs); bounded reads and skipping: [`portfolio_app::capability_evidence`](../../crates/portfolio-app/src/capability_evidence.rs). Analyzer `capability-evidence/1`. It complements the documentation extractor `docs-capabilities/1` ([CONTENT-READS](CONTENT-READS.md)) and builds on [CARGO-INVENTORY](CARGO-INVENTORY.md).
+Mill Board #1031 residual. Additive: no existing v1 file, fixture or schema changes; in memory only, no CLI, no persistence. Types: [`portfolio_domain::evidence`](../../crates/portfolio-domain/src/evidence.rs); bounded reads and skipping: [`portfolio_app::capability_evidence`](../../crates/portfolio-app/src/capability_evidence.rs). Analyzer `capability-evidence/1`. It complements the documentation extractor `docs-capabilities/1` ([CONTENT-READS](CONTENT-READS.md)) and builds on [CARGO-INVENTORY](CARGO-INVENTORY.md).
 
 ## What a candidate is
 
