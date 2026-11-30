@@ -1,4 +1,4 @@
-//! `portfolio-agent-query-v1` (#1046 remainder, D82): the eight agent queries over one
+//! `portfolio-agent-query-v1` (#1046 remainder, owner direction 2026-11-30): the eight agent queries over one
 //! current-grant-filtered registry view. Additive; `registry-query-v1` and `capability-query-v1`
 //! are untouched. Every call rechecks the grant, so a cached model never widens access.
 //!

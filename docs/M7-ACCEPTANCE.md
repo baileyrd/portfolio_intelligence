@@ -1,6 +1,6 @@
 # M7.5 acceptance report (implementer evidence, not acceptance)
 
-Card #1050, D82. Status: **implementer evidence only.** Independent review and exact-head CI are pending;
+Card #1050, owner direction 2026-11-30. Status: **implementer evidence only.** Independent review and exact-head CI are pending;
 this report is not an acceptance and the cards are not Done. Stack: PRs #58 (#1046), #61 (#1047),
 #68 (#1048), #76 (#1049), and this one (#1050).
 
