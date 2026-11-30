@@ -323,6 +323,9 @@ fn tool_calls_map_to_requests_and_refuse_unknown_tools_arguments_and_types() {
     ] {
         assert!(tool_request(name, &args, &d).is_err(), "{name} {args}");
     }
+}
+
+#[test]
 fn provisions_keep_applicability_and_selection() {
     let m = registry(&[1], &[], T1);
     let caps = ask(
