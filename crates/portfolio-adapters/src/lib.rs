@@ -1,6 +1,7 @@
 //! Validated fixture ingestion and transactional local SQLite snapshots.
 pub mod github;
 pub mod knowledge;
+pub mod ledger_export;
 pub mod publication_journal;
 pub mod registry;
 pub mod remind_me;

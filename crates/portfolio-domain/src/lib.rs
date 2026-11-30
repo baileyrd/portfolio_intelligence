@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 pub mod content;
 pub mod knowledge;
+pub mod ledger;
 pub mod memory;
 pub mod overlap;
 pub mod registry;

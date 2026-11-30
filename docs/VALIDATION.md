@@ -408,3 +408,7 @@ Not covered: transactional publish, crash/stale-writer recovery, grant-filtered 
 ## M4.2 — #1034 RemindMe retrieval
 
 `crates/portfolio-adapters/tests/remind_me.rs` (fake service) covers expired, dormant, conflicting, superseded/unknown states, redaction of sensitive and secret-looking content, record/page budgets, service trimming, unavailable/unauthorized/version/capability failures, a failing later page, and found/missing/unavailable originals. Unit tests cover scrubbing and timestamp parsing. Python checks are inapplicable.
+
+## M4.3 — #1035 Ledger seam
+
+`crates/portfolio-adapters/tests/ledger.rs`: disabled status with prerequisite, available/unavailable/version-mismatch fixtures, exact id/temporal/scope preservation, and malformed/wrong-scope/duplicate/empty-id/bad-digest exports. Python checks are inapplicable.
