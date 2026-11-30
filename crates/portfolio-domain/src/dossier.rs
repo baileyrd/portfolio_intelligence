@@ -1,4 +1,4 @@
-//! Structured comparison dossier over one overlap candidate (#1039, D80).
+//! Structured comparison dossier over one overlap candidate (#1039).
 //!
 //! Pure and deterministic. Every dimension is always present, in fixed order, and is one of
 //! agreement, difference, recorded or unknown; an absent comparison is never an agreement.
