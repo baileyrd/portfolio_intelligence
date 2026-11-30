@@ -4,6 +4,8 @@ use std::collections::HashSet;
 
 pub mod content;
 pub mod dossier;
+pub mod evaluation;
+pub mod handoff;
 pub mod overlap;
 pub mod recommendation;
 pub mod registry;
