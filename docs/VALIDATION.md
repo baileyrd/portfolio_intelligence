@@ -416,3 +416,7 @@ Not covered: transactional publish, crash/stale-writer recovery, grant-filtered 
 ## M7.4 — #1049 planning preview (local implementer evidence)
 
 `crates/portfolio-app/tests/planning_preview.rs` (5): proposal with evidence and prompt with exactly one board read, existing-card match, other-project cards ignored, unavailable board labelled, stale/hidden/unknown selection and the board not consulted. `crates/portfolio-cli/tests/plan_preview.rs` (1, real binary): board export untouched, missing board unavailable, unknown field refused. Not covered: live board.
+
+## M7.5 — #1050 end-to-end (local implementer evidence)
+
+`crates/portfolio-cli/tests/e2e_m7.rs` (3): see [M7-ACCEPTANCE.md](M7-ACCEPTANCE.md). Not covered: live sources, third-party client, large registries.

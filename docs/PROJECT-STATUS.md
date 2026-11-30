@@ -214,3 +214,7 @@ Stacked on #1047 (D82). Adds `portfolio_app::workbench`, `web/workbench/index.ht
 ## M7.4 / #1049 — planning preview — November 30, 2026
 
 Stacked on #1048 (D82). Adds `portfolio_app::planning_preview`, a read-only `BoardRead` port with a file adapter, and `portfolio-cli plan-preview` ([contract](../contracts/v2/PLANNING-PREVIEW.md)): one selected `recommend_next_action` row becomes an existing-card match or a proposed card with evidence, candidate dependencies and a Codex prompt. Also adds a `key` field to those rows (additive). Preview only: no board write path exists; stale, wrong-project, hidden and unavailable-board cases are covered. The adapter reads an exported card file; a live Mill Board read adapter is not built (the board is reached through MCP, not a library). Pending independent exact-head review and CI; no self-approval, merge or Done.
+
+## M7.5 / #1050 — end-to-end harness, guide and report — November 30, 2026
+
+Stacked on #1049 (D82). Adds `crates/portfolio-cli/tests/e2e_m7.rs` (3 real-binary tests: one cohort across API, MCP, workbench and planning preview; revocation across every surface; backup, corruption and restore), [M7-OPERATOR.md](M7-OPERATOR.md) and [M7-ACCEPTANCE.md](M7-ACCEPTANCE.md). Implementer evidence only; M7 does not close here. Independent review and exact-head CI pending; no self-approval, merge or Done.
