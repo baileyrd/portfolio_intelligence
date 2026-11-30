@@ -1,4 +1,4 @@
-//! Cargo manifest inventory from revision-pinned bytes (#1029, D81).
+//! Cargo manifest inventory from revision-pinned bytes (#1029).
 //!
 //! A bounded, hand-written reader for the manifest subset that matters here (no `toml` crate). Manifest
 //! text is untrusted evidence (D11): nothing is executed, no build script runs, nothing is fetched.
