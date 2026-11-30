@@ -328,7 +328,7 @@ Not covered: real TLS/network (separately authorized live smoke), a revoked toke
 | No canonical or owner-approved claim without a decision | same |
 | Revoked evidence leaves no capability, provision or count through the registry view | `portfolio-app/tests/registry_model.rs` |
 
-Not covered: a reviewed `contract` vocabulary, versioned contract/fixtures, persisted-ID compatibility (residuals of #1028). The five required checks and three Python capture tests pass locally on Rust 1.93.0.
+Residual increment: [TAXONOMY.md](../contracts/v2/TAXONOMY.md) golden vectors and negative inputs are checked by `portfolio-domain/tests/taxonomy_contract.rs`. Not covered: a reviewed `contract` vocabulary (residual of #1028). The five required checks and three Python capture tests pass locally on Rust 1.93.0.
 
 ## M3.2a — Mill Board #1031 subset (#1470) content reads and extractor (B2)
 
