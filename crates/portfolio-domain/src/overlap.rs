@@ -1,4 +1,4 @@
-//! Advisory overlap candidates over extracted capabilities (#1038 MVP subset, D49).
+//! Advisory overlap candidates over extracted capabilities (#1038, D49; dependency and structure support D81).
 //!
 //! Pure and deterministic. Nothing here consolidates, retires or decides anything: a candidate is a
 //! labelled pointer to compare two cited sides. A shared name alone is never support (D10).
@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Analyzer identity and version of the matching rules below.
-pub const ANALYZER: &str = "overlap/2";
+pub const ANALYZER: &str = "overlap/3";
 const MIN_SHARED: usize = 2;
 const THRESHOLD_PCT: usize = 50;
 const STOPWORDS: &[&str] = &[
@@ -27,6 +27,9 @@ pub enum Kind {
     UnverifiedNameMatch,
     /// Same normalized name, documented text disagrees. A labelled negative.
     SameNameDifferentFunction,
+    /// Related wording, texts do not agree, and one repository declares a dependency on a package
+    /// the other provides: possibly parts of one system, not duplicates. Needs [`RepoFacts`].
+    Complementary,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
@@ -36,6 +39,38 @@ pub enum Flag {
     Stale,
     /// The same contract was read with differing descriptions in one repository.
     Conflicting,
+}
+
+/// Revision-pinned, repository-level facts besides documented capabilities. Supplied by the caller
+/// (no extractor yet, #1029/#1030); a repository without facts is reported as a missing comparison.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct RepoFacts {
+    pub repository_id: String,
+    pub commit: String,
+    /// Package names this repository publishes.
+    pub packages: BTreeSet<String>,
+    /// Package names this repository declares as dependencies.
+    pub dependencies: BTreeSet<String>,
+    /// Source-structure paths (for example top-level directories or module files).
+    pub paths: BTreeSet<String>,
+}
+
+/// Dependency or structure evidence attached to a pair. Support annotates; it never changes a
+/// kind to equivalence, and dependency or name similarity alone is never functional equivalence.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct Support {
+    pub shared_dependencies: Vec<String>,
+    pub shared_paths: Vec<String>,
+    /// `consumer` declares `package`, which `provider` publishes.
+    pub link: Option<Link>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct Link {
+    pub consumer: String,
+    pub provider: String,
+    pub package: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -55,6 +90,7 @@ pub struct Overlap {
     pub b: Side,
     /// Token-set similarity of the documented text, 0-100.
     pub similarity_pct: u8,
+    pub support: Support,
     pub rationale: String,
     pub missing_comparisons: Vec<String>,
     pub next_action: String,
@@ -69,13 +105,15 @@ pub struct Overlaps {
 }
 
 /// Compare candidates from different repositories. The caller must already have removed anything the
-/// current grant does not allow (D43). `is_stale` marks evidence older than policy allows.
+/// current grant does not allow, facts included (D43). Facts are optional; the first per repository wins. `is_stale` marks evidence older than policy allows.
 pub fn compare(
     candidates: &[Candidate],
+    facts: &[RepoFacts],
     is_stale: &dyn Fn(&Candidate) -> bool,
     max: usize,
 ) -> Overlaps {
     let conflicting = conflicts(candidates);
+    let facts = Facts::new(facts);
     let side = |c: &Candidate| {
         let mut flags = Vec::new();
         if c.status == Status::Planned {
@@ -99,7 +137,7 @@ pub fn compare(
     // Saturating: `max` is caller input and may be `usize::MAX` ("no limit").
     let keep = max.saturating_add(1);
     let mut items = Vec::new();
-    for (i, j) in PairIndex::new(candidates).pairs() {
+    for (i, j) in PairIndex::new(candidates, &facts).pairs() {
         let (x, y) = (&candidates[i], &candidates[j]);
         if x.repository_id == y.repository_id {
             continue;
@@ -109,8 +147,15 @@ pub fn compare(
         } else {
             (y, x)
         };
-        if let Some(kind_score) = classify(a, b) {
-            items.push(build(kind_score, side(a), side(b)));
+        let link = facts.link(&a.repository_id, &b.repository_id);
+        if let Some(kind_score) = classify(a, b, link.is_some()) {
+            items.push(build(
+                kind_score,
+                side(a),
+                side(b),
+                support(&facts, a, b, link),
+                &facts,
+            ));
             if items.len() > keep.saturating_mul(2) {
                 settle(&mut items, keep);
             }
@@ -131,17 +176,20 @@ fn settle(items: &mut Vec<Overlap>, keep: usize) {
 }
 
 /// Inverted indexes that restrict comparison to pairs that can match: a shared non-empty
-/// normalized name, or at least `MIN_SHARED` shared significant words. Superset of `classify`'s
+/// normalized name, at least `MIN_SHARED` shared significant words, or one shared word between
+/// repositories linked by a declared dependency. Superset of `classify`'s
 /// matches, so results are unchanged; unrelated candidates are never compared.
-struct PairIndex {
+struct PairIndex<'a> {
     names: Vec<String>,
+    repos: Vec<&'a str>,
+    facts: &'a Facts<'a>,
     tokens: Vec<BTreeSet<String>>,
     by_name: BTreeMap<String, Vec<usize>>,
     by_token: BTreeMap<String, Vec<usize>>,
 }
 
-impl PairIndex {
-    fn new(cs: &[Candidate]) -> Self {
+impl<'a> PairIndex<'a> {
+    fn new(cs: &'a [Candidate], facts: &'a Facts<'a>) -> Self {
         let names: Vec<String> = cs.iter().map(|c| normalize(&c.name)).collect();
         let tokens: Vec<BTreeSet<String>> = cs.iter().map(|c| tokens(&c.label)).collect();
         let mut by_name: BTreeMap<String, Vec<usize>> = BTreeMap::new();
@@ -156,6 +204,8 @@ impl PairIndex {
         }
         Self {
             names,
+            repos: cs.iter().map(|c| c.repository_id.as_str()).collect(),
+            facts,
             tokens,
             by_name,
             by_token,
@@ -173,7 +223,10 @@ impl PairIndex {
             }
             let mut js: BTreeSet<usize> = shared
                 .into_iter()
-                .filter(|&(_, n)| n >= MIN_SHARED)
+                .filter(|&(j, n)| {
+                    n >= MIN_SHARED
+                        || (n >= 1 && self.facts.link(self.repos[i], self.repos[j]).is_some())
+                })
                 .map(|(j, _)| j)
                 .collect();
             if let Some(peers) = self.by_name.get(&self.names[i]) {
@@ -217,7 +270,7 @@ fn conflicts(cs: &[Candidate]) -> BTreeSet<(&str, &str)> {
         .collect()
 }
 
-fn classify(a: &Candidate, b: &Candidate) -> Option<(Kind, u8)> {
+fn classify(a: &Candidate, b: &Candidate, linked: bool) -> Option<(Kind, u8)> {
     // Ids that normalize to nothing (e.g. `-`, `_`) carry no name, so they never match by name.
     let name = normalize(&a.name);
     let same_name = !name.is_empty() && name == normalize(&b.name);
@@ -237,6 +290,7 @@ fn classify(a: &Candidate, b: &Candidate) -> Option<(Kind, u8)> {
         (true, _, _) => Kind::SupportedOverlap,
         (false, true, true) => Kind::SameNameDifferentFunction,
         (false, true, false) => Kind::UnverifiedNameMatch,
+        (false, false, true) if linked && pct.0 >= 1 => Kind::Complementary,
         (false, false, _) => return None,
     };
     Some((kind, pct.1 as u8))
@@ -264,7 +318,7 @@ fn tokens(s: &str) -> BTreeSet<String> {
         .collect()
 }
 
-fn build((kind, pct): (Kind, u8), a: Side, b: Side) -> Overlap {
+fn build((kind, pct): (Kind, u8), a: Side, b: Side, support: Support, facts: &Facts) -> Overlap {
     let (rationale, action) = match kind {
         Kind::SupportedOverlap => (
             format!("Documented descriptions share {pct}% of their significant words."),
@@ -283,11 +337,32 @@ fn build((kind, pct): (Kind, u8), a: Side, b: Side) -> Overlap {
             format!("Same name, but the documented descriptions differ ({pct}% in common)."),
             "Treat as distinct unless the owners say otherwise; no action needed unless naming confuses users.",
         ),
+        Kind::Complementary => (
+            match &support.link {
+                Some(l) => format!(
+                    "Related wording ({pct}% in common) and {} declares dependency {} provided by {}; possibly parts of one system.",
+                    l.consumer, l.package, l.provider
+                ),
+                None => format!("Related wording ({pct}% in common) and a declared dependency link."),
+            },
+            "Compare how the consumer uses the provider before any reuse decision; they may need to stay separate.",
+        ),
     };
     let mut missing = vec![
         "Behavior not compared: only documentation text was read, no code or tests.".to_string(),
     ];
     for s in [&a, &b] {
+        match facts.get(&s.repository_id) {
+            None => missing.push(format!(
+                "Dependencies and source structure not available for {}.",
+                s.repository_id
+            )),
+            Some(f) if f.commit != s.evidence.commit => missing.push(format!(
+                "Dependency facts for {} are pinned to a different revision than its capability evidence.",
+                s.repository_id
+            )),
+            Some(_) => {}
+        }
         if s.flags.contains(&Flag::Stale) {
             missing.push(format!("Evidence for {} may be stale.", s.contract));
         }
@@ -303,9 +378,58 @@ fn build((kind, pct): (Kind, u8), a: Side, b: Side) -> Overlap {
         a,
         b,
         similarity_pct: pct,
+        support,
         rationale,
         missing_comparisons: missing,
         next_action: action.to_string(),
         analyzer: ANALYZER.to_string(),
+    }
+}
+
+/// Repository facts by id; the first entry per repository wins so input order cannot vary output.
+struct Facts<'a>(BTreeMap<&'a str, &'a RepoFacts>);
+
+impl<'a> Facts<'a> {
+    fn new(all: &'a [RepoFacts]) -> Self {
+        let mut m = BTreeMap::new();
+        for f in all {
+            m.entry(f.repository_id.as_str()).or_insert(f);
+        }
+        Self(m)
+    }
+
+    fn get(&self, repo: &str) -> Option<&'a RepoFacts> {
+        self.0.get(repo).copied()
+    }
+
+    /// A declared dependency from one repository on a package the other publishes.
+    fn link(&self, x: &str, y: &str) -> Option<Link> {
+        let (fx, fy) = (self.get(x)?, self.get(y)?);
+        let one = |c: &RepoFacts, p: &RepoFacts| {
+            c.dependencies
+                .intersection(&p.packages)
+                .next()
+                .map(|pkg| Link {
+                    consumer: c.repository_id.clone(),
+                    provider: p.repository_id.clone(),
+                    package: pkg.clone(),
+                })
+        };
+        one(fx, fy).or_else(|| one(fy, fx))
+    }
+}
+
+fn support(facts: &Facts, a: &Candidate, b: &Candidate, link: Option<Link>) -> Support {
+    let (Some(fa), Some(fb)) = (facts.get(&a.repository_id), facts.get(&b.repository_id)) else {
+        return Support::default();
+    };
+    Support {
+        shared_dependencies: fa
+            .dependencies
+            .intersection(&fb.dependencies)
+            .cloned()
+            .collect(),
+        shared_paths: fa.paths.intersection(&fb.paths).cloned().collect(),
+        link,
     }
 }

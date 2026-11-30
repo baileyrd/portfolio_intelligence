@@ -13,7 +13,7 @@ fn cands(repo: &str, text: &str) -> Vec<Candidate> {
     .0
 }
 fn run(all: &[Candidate]) -> Overlaps {
-    compare(all, &|_| false, 10)
+    compare(all, &[], &|_| false, 10)
 }
 fn pair(a: &str, b: &str) -> Vec<Candidate> {
     let mut v = cands("repo-a", &format!("## Capabilities\n{a}\n"));
@@ -35,7 +35,7 @@ fn differently_named_supported_overlap_cites_both_sides() {
     );
     assert!(i.a.evidence.line == 2 && i.b.evidence.sha256.len() == 64);
     assert!(i.missing_comparisons[0].contains("Behavior not compared"));
-    assert!(!i.next_action.is_empty() && i.analyzer == "overlap/2");
+    assert!(!i.next_action.is_empty() && i.analyzer == "overlap/3");
 }
 #[test]
 fn same_name_alone_is_never_support() {
@@ -100,7 +100,7 @@ fn stale_and_conflicting_inputs_stay_labelled() {
         "- `rt`: Routes incoming HTTP requests to services",
     );
     v.retain(|c| c.label != "Totally different description here" || c.repository_id == "repo-a");
-    let o = compare(&v, &|c| c.repository_id == "repo-b", 10);
+    let o = compare(&v, &[], &|c| c.repository_id == "repo-b", 10);
     let i = o
         .items
         .iter()
@@ -124,7 +124,7 @@ fn output_is_bounded_and_independent_of_input_order() {
     assert_eq!(full.items.len(), 2);
     v.reverse();
     assert_eq!(run(&v), full);
-    let one = compare(&v, &|_| false, 1);
+    let one = compare(&v, &[], &|_| false, 1);
     assert!(one.truncated && one.items.len() == 1 && !full.truncated);
     assert_eq!(one.items[0], full.items[0]);
 }
@@ -209,11 +209,126 @@ fn early_trimming_keeps_the_same_prefix_as_a_full_run() {
             cands(&format!("repo{r}"), &format!("## Capabilities\n{body}"))
         })
         .collect();
-    let full = compare(&all, &|_| false, usize::MAX);
+    let full = compare(&all, &[], &|_| false, usize::MAX);
     assert!(full.items.len() > 50 && !full.truncated);
     for max in [0, 1, 3, 10, 25] {
-        let o = compare(&all, &|_| false, max);
+        let o = compare(&all, &[], &|_| false, max);
         assert_eq!(o.items, full.items[..max], "max {max}");
         assert!(o.truncated);
     }
+}
+
+fn facts(repo: &str, commit: &str, pk: &[&str], dep: &[&str], paths: &[&str]) -> RepoFacts {
+    let set = |v: &[&str]| v.iter().map(|s| s.to_string()).collect();
+    RepoFacts {
+        repository_id: repo.into(),
+        commit: commit.into(),
+        packages: set(pk),
+        dependencies: set(dep),
+        paths: set(paths),
+    }
+}
+const A: &str = "- `http-gateway`: Routes incoming HTTP requests to backend services";
+const B: &str = "- `edge-router`: Routes incoming HTTP requests to backend services quickly";
+
+#[test]
+fn shared_dependencies_and_paths_annotate_but_never_change_the_kind() {
+    let f = [
+        facts("repo-a", "c1", &[], &["tokio", "serde"], &["src/router"]),
+        facts(
+            "repo-b",
+            "c1",
+            &[],
+            &["tokio", "hyper"],
+            &["src/router", "src/x"],
+        ),
+    ];
+    let o = compare(&pair(A, B), &f, &|_| false, 10);
+    let i = &o.items[0];
+    assert_eq!(i.kind, Kind::SupportedOverlap);
+    assert_eq!(i.support.shared_dependencies, ["tokio"]);
+    assert_eq!(i.support.shared_paths, ["src/router"]);
+    assert!(i.support.link.is_none());
+    assert!(!i
+        .missing_comparisons
+        .iter()
+        .any(|m| m.contains("not available")));
+}
+#[test]
+fn shared_dependencies_alone_never_create_a_candidate() {
+    let f = [
+        facts("repo-a", "c1", &[], &["tokio"], &["src"]),
+        facts("repo-b", "c1", &[], &["tokio"], &["src"]),
+    ];
+    let o = compare(
+        &pair(
+            "- `gateway`: Routes HTTP requests to services",
+            "- `recorder`: Streams recorded audio files",
+        ),
+        &f,
+        &|_| false,
+        10,
+    );
+    assert!(o.items.is_empty());
+}
+#[test]
+fn declared_dependency_with_related_wording_is_complementary() {
+    let f = [
+        facts("repo-a", "c1", &[], &["edge-core"], &[]),
+        facts("repo-b", "c1", &["edge-core"], &[], &[]),
+    ];
+    let o = compare(
+        &pair(
+            "- `gateway`: Routes incoming HTTP requests to services",
+            "- `core`: Parses HTTP request headers",
+        ),
+        &f,
+        &|_| false,
+        10,
+    );
+    assert_eq!(o.items.len(), 1);
+    let i = &o.items[0];
+    assert_eq!(i.kind, Kind::Complementary);
+    let l = i.support.link.as_ref().unwrap();
+    assert_eq!(
+        (l.consumer.as_str(), l.provider.as_str(), l.package.as_str()),
+        ("repo-a", "repo-b", "edge-core")
+    );
+    assert!(i.next_action.contains("separate"));
+    // Same pair without the declared link stays unreported.
+    assert!(compare(
+        &pair(
+            "- `gateway`: Routes incoming HTTP requests to services",
+            "- `core`: Parses HTTP request headers",
+        ),
+        &[],
+        &|_| false,
+        10
+    )
+    .items
+    .is_empty());
+}
+#[test]
+fn missing_and_wrong_revision_facts_are_missing_comparisons() {
+    let f = [facts("repo-a", "OTHER", &[], &[], &[])];
+    let i = &compare(&pair(A, B), &f, &|_| false, 10).items[0];
+    let m = i.missing_comparisons.join("|");
+    assert!(m.contains("different revision") && m.contains("not available for repo-b"));
+}
+#[test]
+fn facts_do_not_depend_on_input_order() {
+    let f = [
+        facts("repo-a", "c1", &["p"], &["q"], &[]),
+        facts("repo-b", "c1", &["q"], &["p"], &[]),
+    ];
+    let mut r = f.to_vec();
+    r.reverse();
+    let c = pair(
+        "- `gateway`: Routes incoming HTTP requests to services",
+        "- `core`: Parses HTTP request headers",
+    );
+    assert_eq!(
+        compare(&c, &f, &|_| false, 10),
+        compare(&c, &r, &|_| false, 10)
+    );
 }
