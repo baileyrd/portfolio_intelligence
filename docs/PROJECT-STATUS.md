@@ -145,6 +145,10 @@ Base: main `4fb5a3e`; no open Portfolio PR at start. Adds domain-only `taxonomy`
 
 **Residuals stay open on #1028 (D41):** reviewed versioned taxonomy contract/fixtures, compatibility analysis, any normative ID text in contracts/v2 (a contract change needing owner review), and a reviewed `contract` vocabulary (B2 supplies the evidence). Pending independent exact-head review and CI; no self-approval, merge or Done.
 
+## M3.1 / #1028 residual increment — taxonomy identity contract — November 30, 2026
+
+Adds the additive, normative [taxonomy identity contract](../contracts/v2/TAXONOMY.md) (`portfolio-capability-taxonomy-v1`): ID derivation text, golden-vector fixture and a compatibility analysis, checked by `portfolio-domain/tests/taxonomy_contract.rs`. No wire type, schema, CLI, dependency or code change. Scope is option (a/b) of the expert's escalation: owner approval of the contract file is pending on the project thread (recommended: contract text, no vocabulary). **Still open on #1028 (D41):** the reviewed `contract` vocabulary. Pending independent exact-head review and CI; no self-approval, merge or Done.
+
 ## M3.2a / #1470 (child of #1031) — content reads and README/docs extractor (B2) — November 15, 2026
 
 Base: main `7e065a1` (B1/PR #21 merged by the owner without a submitted review, [Q10](handoff/OPEN_QUESTIONS.md)); no open Portfolio PR at start. Child card #1470 created under #1031 with the owner's go-ahead; it lists B1 and #1024, not #1029 ([D47](handoff/DECISIONS.md)). Adds the additive [content-read contract](../contracts/v1/CONTENT-READS.md), a `ContentReadPort`, bounded revision-pinned extraction and a deterministic `docs-capabilities/1` extractor. No network adapter, Cargo parsing, schema, existing contract or dependency change. **#1031 and #1028 residuals stay open (D41).** Pending independent exact-head review (please also read `taxonomy.rs`, Q10) and CI; no self-approval, merge or Done.
