@@ -171,9 +171,12 @@ pub fn epoch_seconds(ts: &str) -> Option<i64> {
     Some(days * 86_400 + h * 3600 + mi * 60 + s - offset)
 }
 
+/// `(subject, predicate, object, is_active)` of one record.
+type Triple = (Option<String>, Option<String>, Option<String>, bool);
+
 /// Mark active records that disagree on the same subject and predicate. Pure and order independent.
 pub fn mark_conflicts(records: &mut [MemoryRecord]) {
-    let snapshot: Vec<(Option<String>, Option<String>, Option<String>, bool)> = records
+    let snapshot: Vec<Triple> = records
         .iter()
         .map(|r| {
             (
