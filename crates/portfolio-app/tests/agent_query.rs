@@ -306,7 +306,12 @@ fn tool_calls_map_to_requests_and_refuse_unknown_tools_arguments_and_types() {
         stale_before: T1.into(),
     };
     assert_eq!(tool_specs().len(), 8);
-    let ok = tool_request("get_project_context", &json!({"project": "p", "limit": 5}), &d).unwrap();
+    let ok = tool_request(
+        "get_project_context",
+        &json!({"project": "p", "limit": 5}),
+        &d,
+    )
+    .unwrap();
     assert_eq!((ok.limit, ok.knowledge.as_str()), (5, NOW));
     for (name, args) in [
         ("delete_project", json!({})),
