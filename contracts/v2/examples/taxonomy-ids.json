@@ -1,0 +1,82 @@
+{
+  "contract": "portfolio-capability-taxonomy-v1",
+  "illustrative": true,
+  "capabilities": [
+    {
+      "registry": "reg-1",
+      "contract": "oauth2-token-refresh",
+      "id": "cap-60686989ccf30e28f59aa62813a42001"
+    },
+    {
+      "registry": "reg-1",
+      "contract": "oauth2-token-refresh-v2",
+      "id": "cap-255ac5ed6ee92b445872fb3eda7f118e"
+    },
+    {
+      "registry": "reg-2",
+      "contract": "oauth2-token-refresh",
+      "id": "cap-94da76718e1238fa23c7644f925c0f62"
+    },
+    {
+      "registry": "reg-1",
+      "contract": "Oauth2-Token-Refresh",
+      "id": "cap-1faee50557befb24964f88d05f983cdd"
+    }
+  ],
+  "implementations": [
+    {
+      "registry": "reg-1",
+      "repository": "repo-gh-1",
+      "locator": "src/auth.rs#refresh",
+      "id": "impl-99e6b500679e50ffb53832f198dc1b53"
+    },
+    {
+      "registry": "reg-1",
+      "repository": "repo-gh-2",
+      "locator": "src/auth.rs#refresh",
+      "id": "impl-82bd593cebb29941f87167eede2e5983"
+    },
+    {
+      "registry": "reg-1",
+      "repository": "repo-gh-1",
+      "locator": "src/auth.rs#renew",
+      "id": "impl-52a09365f72bf482fb5ae3f44c018d03"
+    },
+    {
+      "registry": "reg-2",
+      "repository": "repo-gh-1",
+      "locator": "src/auth.rs#refresh",
+      "id": "impl-f8944d4c8f2ef538bc7369ba50909fc9"
+    }
+  ],
+  "rejected": [
+    {
+      "parts": [
+        "reg-1",
+        ""
+      ],
+      "why": "empty part"
+    },
+    {
+      "parts": [
+        "reg-1",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "why": "over 512 bytes"
+    },
+    {
+      "parts": [
+        "reg-1",
+        "a\u0000b"
+      ],
+      "why": "control character"
+    },
+    {
+      "parts": [
+        "reg-1",
+        "a\nb"
+      ],
+      "why": "control character (newline)"
+    }
+  ]
+}
