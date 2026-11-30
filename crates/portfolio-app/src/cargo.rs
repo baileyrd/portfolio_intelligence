@@ -1,4 +1,4 @@
-//! Bounded, revision-pinned Cargo manifest inventory over a content-read port (#1029, D81).
+//! Bounded, revision-pinned Cargo manifest inventory over a content-read port (#1029).
 //!
 //! Reads only `Cargo.toml` files named in the caller's tree listing, at one exact commit. Nothing is
 //! cloned or executed, so build scripts and proc macros never run.

@@ -1,10 +1,10 @@
 # Cargo inventory (version 1)
 
-Mill Board #1029 (M3.2, D81). Additive: no existing v1 file, fixture or schema changes. Types: [`portfolio_domain::cargo`](../../crates/portfolio-domain/src/cargo.rs); bounded reads: [`portfolio_app::cargo`](../../crates/portfolio-app/src/cargo.rs). Analyzer identity `cargo-inventory/1`. Not persisted or published; no CLI wiring.
+Mill Board #1029 (M3.2). Additive: no existing v1 file, fixture or schema changes. Types: [`portfolio_domain::cargo`](../../crates/portfolio-domain/src/cargo.rs); bounded reads: [`portfolio_app::cargo`](../../crates/portfolio-app/src/cargo.rs). Analyzer identity `cargo-inventory/1`. Not persisted or published; no CLI wiring.
 
 ## Boundary
 
-Manifest text is untrusted evidence (D11). Only `Cargo.toml` files named in the caller's tree listing are read, one file at one exact commit, through the [content-read port](CONTENT-READS.md) (grant rechecked per read, D43). No clone, no `cargo` invocation, no build script, proc macro or repository code ever runs. Reuse assessment: Rusty Mill/Converge extraction was not needed; the `toml` crate was not added (D14, D81), so a bounded hand-written reader covers the subset below.
+Manifest text is untrusted evidence (D11). Only `Cargo.toml` files named in the caller's tree listing are read, one file at one exact commit, through the [content-read port](CONTENT-READS.md) (grant rechecked per read, D43). No clone, no `cargo` invocation, no build script, proc macro or repository code ever runs. Reuse assessment: Rusty Mill/Converge extraction was not needed; the `toml` crate was not added (D14), so a bounded hand-written reader covers the subset below.
 
 ## Records
 
