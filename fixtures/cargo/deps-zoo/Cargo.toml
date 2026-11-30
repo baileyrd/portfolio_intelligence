@@ -30,4 +30,8 @@ winres = { version = "0.1" }
 [package.metadata.note]
 text = """
 multi-line strings are not read
+[dependencies]
+fake-from-string = "1"
+[workspace]
+members = ["fake-member"]
 """

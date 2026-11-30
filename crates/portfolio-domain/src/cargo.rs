@@ -32,8 +32,10 @@ pub enum DepSource {
     Git(String),
     /// `workspace = true`: resolved against a `[workspace.dependencies]` entry.
     Inherited,
-    /// No `version`, `path`, `git` or `workspace`, or an unsafe path.
+    /// No `version`, `path`, `git` or `workspace`.
     Unknown,
+    /// An absolute path or one that leaves the repository. Never read, and no other field overrides it.
+    Unsafe,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
@@ -251,11 +253,18 @@ fn dep(
         match (f, v) {
             ("package", Val::Str(s)) => d.package = s.clone(),
             ("optional", Val::Bool(b)) => d.optional = *b,
-            ("workspace", Val::Bool(true)) => d.source = DepSource::Inherited,
-            ("git", Val::Str(s)) => d.source = DepSource::Git(s.clone()),
-            ("path", Val::Str(s)) => match join(&m.dir, s) {
+            ("workspace", Val::Bool(true)) if d.source != DepSource::Unsafe => {
+                d.source = DepSource::Inherited
+            }
+            ("git", Val::Str(s)) if d.source != DepSource::Unsafe => {
+                d.source = DepSource::Git(s.clone())
+            }
+            ("path", Val::Str(s)) if d.source != DepSource::Unsafe => match join(&m.dir, s) {
                 Some(p) => d.source = DepSource::Path(p),
-                None => gaps.push(gap(file_path, Some(e.line), GapKind::UnsafePath)),
+                None => {
+                    d.source = DepSource::Unsafe;
+                    gaps.push(gap(file_path, Some(e.line), GapKind::UnsafePath));
+                }
             },
             ("version", Val::Str(_)) if d.source == DepSource::Unknown => {
                 d.source = DepSource::Registry
@@ -371,6 +380,22 @@ fn parse(text: &str) -> (Vec<Entry>, Vec<u32>) {
             bad.push(n);
             continue;
         };
+        let delim = value
+            .trim_start()
+            .get(..3)
+            .filter(|d| *d == "\"\"\"" || *d == "'''");
+        if let Some(d) = delim {
+            // Skip the whole string, so its text can never act as a table or key.
+            bad.push(n);
+            let mut rest = value.trim_start()[3..].to_string();
+            while !rest.contains(d) {
+                match lines.next() {
+                    Some((_, more)) => rest = more.to_string(),
+                    None => break,
+                }
+            }
+            continue;
+        }
         let mut joined = 0;
         while depth(&value) > 0 && joined < MAX_VALUE_LINES {
             let Some((_, more)) = lines.next() else { break };
@@ -488,7 +513,7 @@ impl Cur<'_> {
     }
     fn string(&mut self, q: u8) -> Option<String> {
         if self.s[self.i..].starts_with(&[q, q, q]) {
-            return None; // multi-line strings are not read
+            return None; // multi-line strings are consumed by the caller, never read as values
         }
         self.i += 1;
         let mut out = Vec::new();
@@ -496,15 +521,35 @@ impl Cur<'_> {
             self.i += 1;
             match b {
                 _ if b == q => return String::from_utf8(out).ok(),
-                b'\\' if q == b'"' => out.push(*self.s.get(self.i)?),
+                b'\\' if q == b'"' => {
+                    let c = self.escape()?;
+                    out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+                }
                 b'\n' => return None,
                 _ => out.push(b),
             }
-            if b == b'\\' && q == b'"' {
-                self.i += 1;
-            }
         }
         None
+    }
+    /// One TOML escape after the backslash; an unknown or malformed one makes the value unsupported.
+    fn escape(&mut self) -> Option<char> {
+        let b = *self.s.get(self.i)?;
+        self.i += 1;
+        let width = match b {
+            b'b' => return Some('\u{8}'),
+            b't' => return Some('\t'),
+            b'n' => return Some('\n'),
+            b'f' => return Some('\u{c}'),
+            b'r' => return Some('\r'),
+            b'"' => return Some('"'),
+            b'\\' => return Some('\\'),
+            b'u' => 4,
+            b'U' => 8,
+            _ => return None,
+        };
+        let hex = std::str::from_utf8(self.s.get(self.i..self.i + width)?).ok()?;
+        self.i += width;
+        char::from_u32(u32::from_str_radix(hex, 16).ok()?)
     }
     fn value(&mut self, depth: u8) -> Option<Val> {
         if depth > MAX_DEPTH {
@@ -611,5 +656,56 @@ mod tests {
     fn deep_nesting_is_refused_not_recursed() {
         let deep = format!("a = {}1{}", "[".repeat(50), "]".repeat(50));
         assert_eq!(parse(&deep).1, [1]);
+    }
+
+    fn parsed(text: &str) -> (Manifest, Vec<Gap>) {
+        parse_manifest(&ContentFile {
+            repository_id: "r".into(),
+            path: "Cargo.toml".into(),
+            commit: "c".into(),
+            blob_id: "b".into(),
+            text: text.into(),
+        })
+    }
+
+    #[test]
+    fn escapes_are_decoded_or_the_value_is_unsupported() {
+        let (m, g) = parsed(
+            "[dependencies]\na = { path = \"\\u0063rates/core\" }\nb = { path = \"x\\qy\" }\n",
+        );
+        let d = |n: &str| {
+            m.deps
+                .iter()
+                .find(|d| d.name == n)
+                .map(|d| d.source.clone())
+        };
+        assert_eq!(d("a"), Some(DepSource::Path("crates/core".into())));
+        assert_eq!(d("b"), None, "an unknown escape is not read as a value");
+        assert_eq!(g.len(), 1);
+    }
+
+    #[test]
+    fn an_unsafe_path_stays_unsafe_whatever_the_field_order() {
+        let text = "[dependencies]\na = { version = \"1\", path = \"../x\" }\nb = { path = \"../x\", version = \"1\" }\nc.path = \"/abs\"\nc.git = \"u\"\n[dependencies.d]\npath = \"../x\"\nversion = \"1\"\n";
+        let (m, g) = parsed(text);
+        for n in ["a", "b", "c", "d"] {
+            assert_eq!(
+                m.deps.iter().find(|d| d.name == n).unwrap().source,
+                DepSource::Unsafe,
+                "{n}"
+            );
+        }
+        assert_eq!(
+            g.iter().filter(|g| g.kind == GapKind::UnsafePath).count(),
+            4
+        );
+    }
+
+    #[test]
+    fn multi_line_strings_are_skipped_through_their_closing_delimiter() {
+        let text = "[package]\nname = \"p\"\ndescription = \"\"\"\n[dependencies]\nx = \"1\"\n\"\"\"\n[dependencies]\ny = \"1\"\nz = '''a\n[workspace]\n'''\n";
+        let (m, g) = parsed(text);
+        let names: Vec<_> = m.deps.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!((names, m.workspace, g.len()), (vec!["y"], false, 2));
     }
 }

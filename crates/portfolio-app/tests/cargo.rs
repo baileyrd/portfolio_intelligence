@@ -125,7 +125,7 @@ fn layout_comes_from_the_listing_and_unknowns_are_explicit_gaps() {
     // `../../../escape` leaves the repository: unknown source, never read, named as unsafe
     assert_eq!(
         dep(manifest(&i, "tools/cli/Cargo.toml"), "outside").source,
-        DepSource::Unknown
+        DepSource::Unsafe
     );
     assert!(g.contains(&("tools/cli/Cargo.toml".into(), Some(6), GapKind::UnsafePath)));
 }
@@ -160,7 +160,9 @@ fn optional_features_target_edges_git_and_dotted_forms() {
     );
     let extra = z.features.iter().find(|(n, _)| n == "extra").unwrap();
     assert_eq!(extra.1, ["dep:left-pad", "fast"]);
-    // multi-line strings are outside the subset: named gaps, and the rest still parsed
+    // multi-line strings are outside the subset: skipped whole, so their text is never a table or key
+    assert!(!z.workspace && z.members.is_empty());
+    assert!(!z.deps.iter().any(|d| d.name == "fake-from-string"));
     assert!(i
         .gaps
         .iter()
@@ -216,7 +218,7 @@ fn hostile_manifest_text_is_data_never_followed() {
     ]));
     let i = run(&repo, "r4", 5, 4096);
     let m = manifest(&i, "Cargo.toml");
-    assert_eq!(dep(m, "evil").source, DepSource::Unknown);
+    assert_eq!(dep(m, "evil").source, DepSource::Unsafe);
     let g = gaps(&i);
     assert!(g.contains(&("Cargo.toml".into(), Some(5), GapKind::UnsafePath)));
     assert!(g
