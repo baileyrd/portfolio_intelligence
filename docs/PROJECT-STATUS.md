@@ -205,22 +205,16 @@ Owner lifted the M7 deferrals (owner direction 2026-11-30; decision-log entry pe
 
 ## M7.2 / #1047 — MCP stdio server — November 30, 2026
 
-<<<<<<< HEAD
 Stacked on #1046 PR #58 (owner direction 2026-11-30). Adds `portfolio_adapters::mcp` and `portfolio-cli mcp-serve` ([contract](../contracts/v2/MCP.md)): the eight read-only queries as MCP tools over stdio, grant and registry reread per call, no write surface. **No new dependency:** `rusty_mcp_server` was not available to evaluate, so the adapter is a minimal hand-written JSON-RPC loop (D14 untouched); swapping is local to one module. In-flight cancellation is a no-op by design. Pending independent exact-head review and CI; no self-approval, merge or Done.
 
 ## M7.3 / #1048 — local workbench — November 30, 2026
 
-<<<<<<< HEAD
 Stacked on #1047 (owner direction 2026-11-30). Adds `portfolio_app::workbench`, `web/workbench/index.html` and `portfolio-cli workbench` ([contract](../contracts/v2/WORKBENCH.md)): one self-contained, dependency-free page over a single query snapshot for projects, capabilities, evidence-backed relationships, duplicate candidates and claimed priorities. Ranking and decisions stay in the query layer. Keyboard navigation, empty, unavailable, partial and conflicting states, and scope shown on every view. Not covered: serving it live (it is regenerated), and a browser test in CI (the Playwright script is run by hand). Pending independent exact-head review and CI; no self-approval, merge or Done.
 
 ## M7.4 / #1049 — planning preview — November 30, 2026
 
-<<<<<<< HEAD
 Stacked on #1048 (owner direction 2026-11-30). Adds `portfolio_app::planning_preview`, a read-only `BoardRead` port with a file adapter, and `portfolio-cli plan-preview` ([contract](../contracts/v2/PLANNING-PREVIEW.md)): one selected `recommend_next_action` row becomes an existing-card match or a proposed card with evidence, candidate dependencies and a Codex prompt. Also adds a `key` field to those rows (additive). Preview only: no board write path exists; stale, wrong-project, hidden and unavailable-board cases are covered. The adapter reads an exported card file; a live Mill Board read adapter is not built (the board is reached through MCP, not a library). Pending independent exact-head review and CI; no self-approval, merge or Done.
 
 ## M7.5 / #1050 — end-to-end harness, guide and report — November 30, 2026
 
 Stacked on #1049 (owner direction 2026-11-30). Adds `crates/portfolio-cli/tests/e2e_m7.rs` (3 real-binary tests: one cohort across API, MCP, workbench and planning preview; revocation across every surface; backup, corruption and restore), [M7-OPERATOR.md](M7-OPERATOR.md) and [M7-ACCEPTANCE.md](M7-ACCEPTANCE.md). Implementer evidence only; M7 does not close here. Independent review and exact-head CI pending; no self-approval, merge or Done.
->>>>>>> claude/project-thread-6hwdhj-1047
->>>>>>> claude/project-thread-6hwdhj-1048
->>>>>>> claude/project-thread-6hwdhj-1049
