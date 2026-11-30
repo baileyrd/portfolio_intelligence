@@ -16,9 +16,10 @@ Everything else is rejected, not guessed. No other format parser and no new depe
 - Original bytes are kept per revision with their SHA-256; the artifact digest is recorded on the batch.
 - Repeat import of identical bytes is `Unchanged`. Changed bytes append a revision; old revisions are never rewritten.
 - Deletion: only an explicit tombstone, or a batch the operator declares `Coverage::Complete`. Coverage defaults to `Unknown` and then nothing is ever tombstoned. Tombstones keep every revision. A reappearing document is `Restored`.
-- Cancellation is polled between documents. Stored documents are whole; a `Checkpoint` (artifact digest + count) resumes the same artifact and is refused for another one.
+- Cancellation is polled between documents. Stored documents are whole; a `Checkpoint` (digest of scope, artifact and the ordered document sequence, plus a count) resumes only the same batch under the same scope; any other batch, scope or an out-of-range count is refused before anything is written.
 - Limits (defaults in `ImportLimits`): bytes, documents, chunks per document, chunk size. Violations are explicit `ImportError`s.
-- Empty conversations are listed in `skipped_empty`, not dropped silently.
+- Conversations with no text parts are still stored as present documents with no chunks (bytes and presence preserved, never tombstoned by a complete export) and are also listed in `skipped_empty` for the reviewer.
+- The per-document chunk budget is checked before each chunk is allocated, so an oversized message cannot allocate past it.
 
 ## Limits of what this proves
 
