@@ -4,7 +4,9 @@
 //! the old one. Documents leave the active set only by an explicit tombstone, or when the operator
 //! asserts `Coverage::Complete`; an export of unknown coverage never deletes anything (no assumption
 //! of complete history).
-use portfolio_domain::knowledge::{Coverage, ImportBatch, ImportError, KnowledgeDocument};
+use portfolio_domain::knowledge::{
+    sha256_hex, Coverage, ImportBatch, ImportError, KnowledgeDocument,
+};
 use portfolio_domain::source::SourceScope;
 use std::collections::BTreeMap;
 
@@ -77,12 +79,22 @@ pub enum DocumentOutcome {
     Restored,
 }
 
-/// How far an import got. Pass it back as `resume` to continue the same artifact.
+/// How far an import got. Pass it back as `resume` to continue the same batch.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Checkpoint {
-    pub artifact_sha256: String,
+    /// Digest of the scope, artifact and the ordered (source id, document digest) sequence, so a
+    /// checkpoint only fits the batch and scope it came from.
+    pub identity: String,
     /// Documents already processed, in batch order.
     pub done: usize,
+}
+
+fn identity(scope: &SourceScope, batch: &ImportBatch) -> String {
+    let mut text = format!("{}\n{}", scope.id, batch.artifact_sha256);
+    for (doc, _) in &batch.documents {
+        text.push_str(&format!("\n{}\n{}", doc.source_id, doc.sha256));
+    }
+    sha256_hex(text.as_bytes())
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -104,8 +116,9 @@ pub fn import(
     cancel: impl Fn() -> bool,
 ) -> Result<ImportReport, ImportError> {
     portfolio_domain::knowledge::check_scope(scope)?;
+    let id = identity(scope, batch);
     let start = match resume {
-        Some(c) if c.artifact_sha256 == batch.artifact_sha256 => c.done,
+        Some(c) if c.identity == id && c.done <= batch.documents.len() => c.done,
         Some(_) => return Err(ImportError::StaleCheckpoint),
         None => 0,
     };
@@ -127,7 +140,7 @@ pub fn import(
     for (i, (doc, original)) in batch.documents.iter().enumerate().skip(start) {
         if cancel() {
             report.cancelled_at = Some(Checkpoint {
-                artifact_sha256: batch.artifact_sha256.clone(),
+                identity: id,
                 done: i,
             });
             return Ok(report);
