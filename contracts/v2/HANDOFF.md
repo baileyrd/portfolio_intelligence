@@ -1,6 +1,6 @@
 # Owner decision handoff: `portfolio-handoff-v1`
 
-Mill Board #1041 / D80. A proposal tells an owning system what the analysis suggests about one candidate pair. It is **advice to read, never a command**.
+Mill Board #1041. A proposal tells an owning system what the analysis suggests about one candidate pair. It is **advice to read, never a command**.
 
 - Additive: no existing contract changes. Version 1; any other `schema_version`, any unknown field and a missing `authorization` are rejected (`deny_unknown_fields`). The type has no approved, applied or executed state, so approval cannot be expressed in it.
 - `id` is the SHA-256 of the proposal with an empty `id`; a decision names the `id` it answered.
