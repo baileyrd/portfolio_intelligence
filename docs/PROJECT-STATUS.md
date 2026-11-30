@@ -202,3 +202,7 @@ Base: main `a27776e`. Child card #1483 under #1031, scope default [D71](handoff/
 ## M3.2 / #1029 — Cargo workspace inventory — November 30, 2026
 
 Base: main `41bedac`. [D81](handoff/DECISIONS.md) lifted the M3 deferrals (owner, 2026-11-30) and accepts merged PR #53 for the #1028 dependency. Adds the additive [Cargo inventory contract](../contracts/v1/CARGO-INVENTORY.md), a pure bounded `Cargo.toml` reader (`cargo-inventory/1`, no new crate), a revision-pinned inventory over the content-read port, and two fixture workspaces under `fixtures/cargo/` (virtual and nested workspaces, path/git/renamed/inherited dependencies, optional features, target-specific edges, unsafe and missing paths). No graph, analyzer, schema, CLI or existing-contract change. **#1029 stays open until independent exact-head review and CI (D6, D41); no self-approval, merge or Done.**
+
+## M3.3 / #1030 — derived dependency and impact graph — November 30, 2026
+
+Stacked on #1029 (PR #60). Adds the in-memory `portfolio_app::depgraph`: typed package nodes and structural edges from Cargo inventories (observed `path` vs inferred cross-repository `name_match`), forward and reverse traversal, and an impact query that reports unknown repositories (gaps, stale or unlisted commits, duplicates) instead of "no impact". Cycle, missing-node, renamed/inherited, stale-revision, determinism and same-name-in-two-repositories tests over `fixtures/cargo/`. No persistence, contract version, CLI, scheduling or merge output. **#1030 stays open until independent exact-head review and CI (D6, D41).**

@@ -1,0 +1,5 @@
+[package]
+name = "cyc-b"
+
+[dependencies]
+cyc-a = { path = "../a" }

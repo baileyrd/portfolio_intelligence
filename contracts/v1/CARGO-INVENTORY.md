@@ -29,4 +29,10 @@ Gaps are never evidence of absence. `exclude` is recorded but not applied; expan
 
 ## Not covered
 
-Dependency graph and impact (#1030), capability analysis (#1031), `cfg` evaluation, `[patch]`/`[replace]`, `workspace.package` inheritance, edition and publish metadata, persistence, CLI.
+Capability analysis (#1031), `cfg` evaluation, `[patch]`/`[replace]`, `workspace.package` inheritance, edition and publish metadata, persistence, CLI.
+
+## Derived graph (#1030, in memory only)
+
+[`portfolio_app::depgraph`](../../crates/portfolio-app/src/depgraph.rs) rebuilds a typed graph from inventories; nothing is persisted or published, so this contract needs no version bump. Nodes are `(repository_id, package)`. Edges are structural dependencies, not functional equivalence, and carry kind, `cfg`, `optional`, commit, path and line. A `path` edge (directly or via `[workspace.dependencies]`) is `observed`; a registry/git dependency whose package name matches a package in *another* repository is a `name_match`, an inference that counts as a possible dependent only; every candidate is kept when the name is ambiguous. Other registry/git dependencies are `external`; a path dependency with no package is `missing`. Features are not evaluated: optional edges are kept.
+
+`dependencies` and `impact` traverse breadth first, cycle-safe, in sorted edge order, returning the shortest edge chain per package. `impact` also returns `unknown_repositories`: any touched repository with inventory gaps, a duplicate package name, or a commit other than the caller's current one. A non-empty set means impact is unknown, never "none". There is no scheduling, ordering or merge output.
