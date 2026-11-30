@@ -10,18 +10,18 @@ Manifest text is untrusted evidence (D11). Only `Cargo.toml` files named in the 
 
 Every [`Manifest`] is `observed` (what the file says, not proof it builds) and carries commit, path, blob id, SHA-256 of the exact bytes, and the analyzer. Fields: package name, `[workspace]` presence, `members` and `exclude` as written (unexpanded), dependencies, features as written, and a layout.
 
-A [`Dep`] has the key as written, the real `package` name (`package = "..."` renames), kind (normal/dev/build), the `[target.X.*]` condition, `optional`, whether it is declared in `[workspace.dependencies]`, and its line. Its source is `registry`, `path` (repository-relative, normalized), `git`, `inherited` (`workspace = true`) or `unknown`. Dotted keys (`a.path = ".."`), inline tables and `[dependencies.a]` tables are all read.
+A [`Dep`] has the key as written, the real `package` name (`package = "..."` renames), kind (normal/dev/build), the `[target.X.*]` condition, `optional`, whether it is declared in `[workspace.dependencies]`, and its line. Its source is `registry`, `path` (repository-relative, normalized), `git`, `inherited` (`workspace = true`), `unknown` (no source given) or `unsafe` (an absolute path or one leaving the repository: never read, and no other field overrides it, whatever the field order). Dotted keys (`a.path = ".."`), inline tables and `[dependencies.a]` tables are all read.
 
 Layout comes from the tree listing only: `src/lib.rs`, `src/main.rs` (`main`), `src/bin/*.rs` and `tests/*.rs`.
 
 ## Reading rules and gaps
 
-The TOML subset: tables, array tables, dotted/quoted keys, strings, booleans, arrays (multi-line), inline tables, `#` comments; nesting depth is capped. Anything else is an `unsupported` gap at its line; the rest of the file still parses. Multi-line strings are not read. Gap kinds are the existing content kinds, so no extraction schema changes:
+The TOML subset: tables, array tables, dotted/quoted keys, strings, booleans, arrays (multi-line), inline tables, `#` comments; nesting depth is capped. Anything else is an `unsupported` gap at its line; the rest of the file still parses. Basic-string escapes (`\n`, `\t`, `\"`, `\\`, `\uXXXX`, `\UXXXXXXXX`) are decoded and any other escape makes the value `unsupported`; multi-line strings (`"""`, `'''`) are skipped whole through their closing delimiter, so their text can never act as a table or key. Gap kinds are the existing content kinds, so no extraction schema changes:
 
 | Gap | When |
 | --- | --- |
 | `unsupported` | A line outside the subset. |
-| `unsafe_path` | A path dependency that is absolute or leaves the repository (source becomes `unknown`, never read), or an unsafe listing path. |
+| `unsafe_path` | A path dependency that is absolute or leaves the repository (source becomes `unsafe`, never read), or an unsafe listing path. |
 | `missing` | A workspace `members` entry (`*` matches one segment) or path dependency whose directory has no manifest in the listing. |
 | `over_file_limit`, `truncated`, `denied`, `unavailable`, `hash_mismatch`, `wrong_revision` | As for content reads; after `denied` nothing more is read and each unread manifest is a `denied` gap. |
 
