@@ -123,7 +123,7 @@ impl Graph {
                     (Basis::NameMatch, self.by_name(repo, &d.package))
                 }
                 // No usable source: the edge is kept so the dependency is not silently lost.
-                DepSource::Unknown | DepSource::Inherited => {
+                DepSource::Unknown | DepSource::Unsafe | DepSource::Inherited => {
                     (Basis::Path, vec![Target::Missing(d.name.clone())])
                 }
             };
