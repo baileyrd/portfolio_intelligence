@@ -30,7 +30,7 @@ At most `max` candidates, sorted by kind, then descending similarity, then contr
 
 Ids that normalize to nothing no longer name-match; in version 1 two such ids gave `unverified_name_match`. The analyzer is `overlap/2`. Pair pruning and early trimming are output-identical to version 1. Types and kinds are unchanged, and there is no stored output to migrate.
 
-## Version 3 (#1038 residuals, D80, D81)
+## Version 3 (#1038 residuals)
 
 `overlap/3` accepts optional revision-pinned `RepoFacts` per repository (`packages`, `dependencies`, `paths`), supplied by the caller: no extractor exists yet (#1029/#1030). Shared dependencies and shared paths are attached to a pair as `support` and **never change its kind**; dependency or structure similarity alone creates no candidate and is never equivalence. A declared dependency link (`consumer`, `provider`, `package`) is what makes `complementary` possible. A repository without facts, or with facts pinned to a different commit than its capability evidence, is listed in `missing_comparisons`. `CandidatePolicy::can_read_facts` filters facts before matching, like candidates (D43). `compare` and `overlap_candidates` gain a `facts` argument; `Overlap` gains `support`; `Kind` gains `complementary` (no stored output to migrate).
 
