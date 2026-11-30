@@ -463,6 +463,10 @@ fn key_path(s: &str) -> Option<(Vec<String>, &str)> {
             q @ ('"' | '\'') => {
                 let body = &rest[1..];
                 let end = body.find(q)?;
+                // Escapes in basic quoted keys are not decoded: refuse rather than alter an identity.
+                if q == '"' && body[..end].contains('\\') {
+                    return None;
+                }
                 (body[..end].to_string(), &body[end + 1..])
             }
             _ => {
@@ -707,5 +711,18 @@ mod tests {
         let (m, g) = parsed(text);
         let names: Vec<_> = m.deps.iter().map(|d| d.name.as_str()).collect();
         assert_eq!((names, m.workspace, g.len()), (vec!["y"], false, 2));
+    }
+
+    #[test]
+    fn escaped_basic_quoted_keys_are_unsupported_not_altered() {
+        let text = "[dependencies]\n\"a\\u0062\" = \"1\"\n'lit\\x' = \"1\"\n[target.\"cfg\\u0028unix)\".dependencies]\nz = \"1\"\n";
+        let (m, g) = parsed(text);
+        let names: Vec<_> = m.deps.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["lit\\x"],
+            "literal keys keep their backslash; escaped basic keys are refused"
+        );
+        assert!(g.iter().filter(|g| g.kind == GapKind::Unsupported).count() >= 2);
     }
 }
