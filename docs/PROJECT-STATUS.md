@@ -201,7 +201,7 @@ Base: main `a27776e`. Child card #1483 under #1031, scope default [D71](handoff/
 
 ## M4.1 / #1033 — conversation/Markdown export import — November 30, 2026
 
-Deferral lifted by D82. Domain `knowledge`, app `knowledge_import` (port, in-memory store, idempotent/cancellable import, tombstones), adapter parser for Markdown and ChatGPT `conversations.json`, fixture `fixtures/knowledge/conversations.json`. See [KNOWLEDGE-IMPORT.md](KNOWLEDGE-IMPORT.md). Not built: persistent store, CLI wiring, any other format. Pending independent review and exact-head CI.
+Offline import only; it takes no position on the #1026/#1027 deferrals or the #1425 gate, and no decision row is recorded here. Domain `knowledge`, app `knowledge_import` (port, in-memory store, idempotent/cancellable import, tombstones), adapter parser for Markdown and ChatGPT `conversations.json`, fixture `fixtures/knowledge/conversations.json`. See [KNOWLEDGE-IMPORT.md](KNOWLEDGE-IMPORT.md). Not built: persistent store, CLI wiring, any other format. Pending independent review and exact-head CI.
 
 ## M4.2 / #1034 — RemindMe retrieval and provenance — November 30, 2026
 
