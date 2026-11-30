@@ -44,7 +44,7 @@ Recommended: local operator authorization with least-privilege GitHub credential
 | Comprehensive Cargo features/targets/workspaces and impact graph | #1029, #1030; full #1032 milestone acceptance |
 | Full ChatGPT export/history, RemindMe, Ledger and advanced continuity | #1033–#1037; no assumption of comprehensive ChatGPT access |
 | Deep behavioral equivalence and automated consolidation recommendations | #1039–#1041; advisory candidate subset of #1038 is required now |
-| Portfolio scoring, weights, priorities and scenarios | #1042–#1045 (started ahead of the gate per DECISIONS D80, 2026-11-30) |
+| Portfolio scoring, weights, priorities and scenarios | #1042–#1045 |
 | Full agent API, MCP, graphical workbench, planning integration | remainder #1046, #1047–#1050 |
 
 M0/M1 remain accepted. MVP gate completion does not close M2–M7, remove their children or authorize consolidation, retirement, deletion, scheduling or changes to external authoritative data. See [acceptance](MVP-V1-ACCEPTANCE.md), [gaps](MVP-V1-GAP-ANALYSIS.md) and [delivery](MVP-V1-DELIVERY-PLAN.md).

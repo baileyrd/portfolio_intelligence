@@ -1,6 +1,6 @@
 # Prioritization factors and uncertainty (v1)
 
-Additive contract for #1042 (M6.1), authorized by D80. Types: `portfolio_domain::prioritization`.
+Additive contract for #1042 (M6.1). Types: `portfolio_domain::prioritization`. Scope and gate policy (M6 start, upstream waivers, MVP gate #1425) are not decided here; see the separate decision record.
 Examples: `examples/prioritization-assessment.json`, `examples/prioritization-config.json`.
 
 ## Rules
