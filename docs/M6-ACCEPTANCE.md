@@ -1,4 +1,4 @@
-# M6 prioritization acceptance report (#1042-#1045, D80)
+# M6 prioritization acceptance report (#1042-#1045)
 
 Status: implemented, awaiting independent review. Not Done.
 
@@ -20,3 +20,9 @@ unknown stays unknown and is excluded from the score, never zero.
   because upstream cards (#1030-#1041) were waived, not delivered. Measured values need those.
 - The prerequisite `Graph` is caller-supplied, not yet projected from the M3.3 dependency graph.
 - Thresholds (low confidence below 50, 3 alternatives) are documented constants, not owner config.
+
+## Policy note
+Starting M6 ahead of the MVP gate, waiving upstream dependencies and the status of gate #1425 are
+owner direction relayed in the project thread. They are not recorded in the decision log by this
+stack, and #1425 is not treated as independently accepted. Reviewers should not read these PRs as
+evidence that the gate passed.
