@@ -7,6 +7,7 @@ use portfolio_app::{
     registry::{NoAuthority, RegistryAccess},
     registry_query::Request,
     registry_store::RegistryStore,
+    workbench,
 };
 use portfolio_app::{identify_overlaps, project_context, PortfolioStore};
 use portfolio_domain::{registry::SourceRef, Result};
@@ -56,7 +57,7 @@ fn run() -> Result<i32> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.is_empty() || args == ["--help"] {
         println!(
-            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | agent-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | mcp-serve DATABASE REGISTRY_ID POLICY_JSON [KNOWLEDGE EFFECTIVE STALE_BEFORE] | extract CONFIG_JSON OUTPUT_JSON | policy CONFIG_JSON SYNC_DATABASE EXTRACTION_JSON DRAFT_JSON | publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE | activity CONFIG_JSON DATABASE OUTPUT_JSON | city CONFIG_JSON DATABASE [ACTIVITY_JSON]"
+            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | agent-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | mcp-serve DATABASE REGISTRY_ID POLICY_JSON [KNOWLEDGE EFFECTIVE STALE_BEFORE] | workbench DATABASE REGISTRY_ID POLICY_JSON OUTPUT_HTML [KNOWLEDGE EFFECTIVE STALE_BEFORE] | extract CONFIG_JSON OUTPUT_JSON | policy CONFIG_JSON SYNC_DATABASE EXTRACTION_JSON DRAFT_JSON | publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE | activity CONFIG_JSON DATABASE OUTPUT_JSON | city CONFIG_JSON DATABASE [ACTIVITY_JSON]"
         );
         return Ok(0);
     }
@@ -125,6 +126,26 @@ fn run() -> Result<i32> {
             };
             mcp::serve(&host, std::io::stdin().lock(), std::io::stdout().lock())?;
             return Ok(0);
+        }
+        "workbench" if args.len() == 5 || args.len() == 8 => {
+            let now = utc_now();
+            let d = agent_query::Defaults {
+                knowledge: args.get(5).cloned().unwrap_or_else(|| now.clone()),
+                effective: args.get(6).cloned().unwrap_or(now),
+                stale_before: args
+                    .get(7)
+                    .cloned()
+                    .unwrap_or_else(|| "1970-01-01T00:00:00Z".into()),
+            };
+            let policy = read_policy(&args[3])?;
+            let model = RegistrySqliteStore::open_read_only(Path::new(&args[1]))?
+                .query_snapshot(&args[2])?;
+            let bundle = workbench::bundle(&model, &d, policy.0.len(), &policy, &NoAuthority)?;
+            let page =
+                workbench::render(include_str!("../../../web/workbench/index.html"), &bundle)?;
+            std::fs::write(&args[4], page)?;
+            code = if bundle["partial"] == true { 2 } else { 0 };
+            json!({"schema_version":1,"output":args[4],"projects":bundle["projects"].as_array().map_or(0,Vec::len),"partial":bundle["partial"],"truncated":bundle["truncated"]})
         }
         "publish" if args.len() == 7 => {
             let policy = read_policy(&args[6])?;

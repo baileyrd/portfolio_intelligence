@@ -206,3 +206,7 @@ Owner lifted the M7 deferrals ([D82](handoff/DECISIONS.md)). Adds `portfolio_app
 ## M7.2 / #1047 — MCP stdio server — November 30, 2026
 
 Stacked on #1046 PR #58 (D82). Adds `portfolio_adapters::mcp` and `portfolio-cli mcp-serve` ([contract](../contracts/v2/MCP.md)): the eight read-only queries as MCP tools over stdio, grant and registry reread per call, no write surface. **No new dependency:** `rusty_mcp_server` was not available to evaluate, so the adapter is a minimal hand-written JSON-RPC loop (D14 untouched); swapping is local to one module. In-flight cancellation is a no-op by design. Pending independent exact-head review and CI; no self-approval, merge or Done.
+
+## M7.3 / #1048 — local workbench — November 30, 2026
+
+Stacked on #1047 (D82). Adds `portfolio_app::workbench`, `web/workbench/index.html` and `portfolio-cli workbench` ([contract](../contracts/v2/WORKBENCH.md)): one self-contained, dependency-free page over a single query snapshot for projects, capabilities, evidence-backed relationships, duplicate candidates and claimed priorities. Ranking and decisions stay in the query layer. Keyboard navigation, empty, unavailable, partial and conflicting states, and scope shown on every view. Not covered: serving it live (it is regenerated), and a browser test in CI (the Playwright script is run by hand). Pending independent exact-head review and CI; no self-approval, merge or Done.
