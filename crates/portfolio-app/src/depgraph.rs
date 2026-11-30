@@ -1,4 +1,4 @@
-//! Derived, rebuildable dependency and impact graph over Cargo inventories (#1030, D81).
+//! Derived, rebuildable dependency and impact graph over Cargo inventories (#1030).
 //!
 //! Edges are *structural* dependencies read from manifests; they are not verified functional
 //! equivalence (D10) and say nothing about what to build, run, schedule or merge (D1, D9). A path
