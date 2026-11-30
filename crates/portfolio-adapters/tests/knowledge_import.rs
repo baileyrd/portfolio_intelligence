@@ -23,6 +23,12 @@ fn parse(
 fn chatgpt_export_keeps_ids_order_timestamps_and_original_bytes() {
     let p = parse(EXPORT, Coverage::Unknown).unwrap();
     assert_eq!(p.skipped_empty, ["c3"]);
+    assert_eq!(
+        p.batch.documents.len(),
+        3,
+        "empty conversation stays present"
+    );
+    assert!(p.batch.documents[2].0.chunks.is_empty());
     assert_eq!(p.batch.artifact_sha256, sha256_hex(EXPORT));
     let (c1, bytes) = &p.batch.documents[0];
     assert_eq!(c1.source_id, "c1");
@@ -71,7 +77,13 @@ fn cancellation_stops_between_documents_and_resumes() {
     assert_eq!(cp.done, 1);
     assert_eq!(store.active_ids(&scope()), ["c1"]);
     let done = import(&mut store, &scope(), &batch, Some(&cp), || false).unwrap();
-    assert_eq!(done.outcomes, [("c2".to_string(), DocumentOutcome::Added)]);
+    assert_eq!(
+        done.outcomes,
+        [
+            ("c2".to_string(), DocumentOutcome::Added),
+            ("c3".to_string(), DocumentOutcome::Added)
+        ]
+    );
     let other = parse(b"[{\"id\":\"z\",\"mapping\":{\"n\":{\"message\":{\"id\":\"q\",\"content\":{\"parts\":[\"x\"]}}}}}]", Coverage::Unknown).unwrap().batch;
     assert_eq!(
         import(&mut store, &scope(), &other, Some(&cp), || false),
@@ -93,7 +105,7 @@ fn deletion_needs_explicit_tombstone_or_declared_complete_coverage() {
     import(&mut store, &scope(), &only_c2, None, || false).unwrap();
     assert_eq!(
         store.active_ids(&scope()),
-        ["c1", "c2"],
+        ["c1", "c2", "c3"],
         "unknown coverage never deletes"
     );
 
@@ -104,7 +116,7 @@ fn deletion_needs_explicit_tombstone_or_declared_complete_coverage() {
     .unwrap()
     .batch;
     let r = import(&mut store, &scope(), &complete, None, || false).unwrap();
-    assert_eq!(r.tombstoned, ["c1"]);
+    assert_eq!(r.tombstoned, ["c1", "c3"]);
     let rec = store.record(&scope(), "c1").unwrap();
     assert!(
         rec.tombstoned && !rec.revisions.is_empty(),
@@ -183,4 +195,68 @@ fn large_message_is_chunked_not_rejected() {
     let p = parse(json.as_bytes(), Coverage::Unknown).unwrap();
     let chunks = &p.batch.documents[0].0.chunks;
     assert!(chunks.len() > 4 && chunks[1].locator == "message:m/unknown@4096");
+}
+
+#[test]
+fn checkpoint_is_bound_to_scope_and_sequence() {
+    let mut store = MemoryKnowledgeStore::default();
+    let batch = parse(EXPORT, Coverage::Unknown).unwrap().batch;
+    let cp = import(&mut store, &scope(), &batch, None, || true)
+        .unwrap()
+        .cancelled_at
+        .unwrap();
+    // Same bytes under another scope: the checkpoint must not carry over.
+    let other = SourceScope {
+        source: SourceKind::ConversationExport,
+        id: "export-2".into(),
+    };
+    let moved =
+        parse_chatgpt_conversations(&other, EXPORT, Coverage::Unknown, ImportLimits::default())
+            .unwrap()
+            .batch;
+    assert_eq!(
+        import(&mut store, &other, &moved, Some(&cp), || false),
+        Err(ImportError::StaleCheckpoint)
+    );
+    // A forged count past the end is refused before anything is written.
+    let forged = Checkpoint {
+        done: 99,
+        ..cp.clone()
+    };
+    assert_eq!(
+        import(&mut store, &scope(), &batch, Some(&forged), || false),
+        Err(ImportError::StaleCheckpoint)
+    );
+    assert!(store.active_ids(&scope()).is_empty());
+}
+
+#[test]
+fn present_but_textless_conversation_is_not_tombstoned_and_keeps_bytes() {
+    let mut store = MemoryKnowledgeStore::default();
+    let first = parse(EXPORT, Coverage::Unknown).unwrap().batch;
+    import(&mut store, &scope(), &first, None, || false).unwrap();
+    let complete = parse(EXPORT, Coverage::Complete).unwrap().batch;
+    let r = import(&mut store, &scope(), &complete, None, || false).unwrap();
+    assert!(r.tombstoned.is_empty());
+    let c3 = store.record(&scope(), "c3").unwrap();
+    assert!(!c3.tombstoned && c3.revisions[0].original.starts_with(b"{\"id\":\"c3\""));
+}
+
+#[test]
+fn chunk_budget_is_enforced_before_allocating_past_it() {
+    let tiny = ImportLimits {
+        max_chunk_bytes: 4,
+        max_chunks_per_document: 3,
+        ..Default::default()
+    };
+    let big = "x".repeat(10_000_000);
+    let json = format!(
+        r#"[{{"id":"b","mapping":{{"n":{{"message":{{"id":"m","content":{{"parts":["{big}"]}}}}}}}}}}]"#
+    );
+    let r = parse_chatgpt_conversations(&scope(), json.as_bytes(), Coverage::Unknown, tiny);
+    assert_eq!(r, Err(ImportError::TooManyChunks));
+    assert_eq!(
+        markdown_document(&scope(), "a", big.as_bytes(), tiny),
+        Err(ImportError::TooManyChunks)
+    );
 }
