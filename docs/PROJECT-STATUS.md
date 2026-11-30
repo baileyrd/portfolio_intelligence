@@ -210,3 +210,7 @@ Stacked on M4.1. Domain `memory`, app `memory_retrieval` port and `retrieve`, ad
 ## M4.3 / #1035 — Ledger seam — November 30, 2026
 
 Stacked on M4.2. Domain `ledger`, app `LedgerPort`/`DisabledLedger`/`ledger_status`, adapter export parser, fixture `fixtures/ledger/export.json`. See [LEDGER-SEAM.md](LEDGER-SEAM.md). **Live Ledger integration is not complete**: the upstream contract is missing. Pending independent review and exact-head CI.
+
+## M4.4 / #1036 — initiative and decision candidates — November 30, 2026
+
+Stacked on M4.3. Domain `initiative`, app `knowledge_candidates::extract`, annotated fixtures under `fixtures/candidates/`. See [KNOWLEDGE-CANDIDATES.md](KNOWLEDGE-CANDIDATES.md). Advisory only. Pending independent review and exact-head CI.

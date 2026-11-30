@@ -412,3 +412,7 @@ Not covered: transactional publish, crash/stale-writer recovery, grant-filtered 
 ## M4.3 — #1035 Ledger seam
 
 `crates/portfolio-adapters/tests/ledger.rs`: disabled status with prerequisite, available/unavailable/version-mismatch fixtures, exact id/temporal/scope preservation, and malformed/wrong-scope/duplicate/empty-id/bad-digest exports. Python checks are inapplicable.
+
+## M4.4 — #1036 candidates
+
+`crates/portfolio-adapters/tests/candidates.rs`: proposal vs decision stance, exact quotes and locators, repeated names, ambiguous ownership, never-established ideas, superseded/conflicting memories, link-only ids, redacted memories, determinism. Python checks are inapplicable.

@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 pub mod content;
+pub mod initiative;
 pub mod knowledge;
 pub mod ledger;
 pub mod memory;
