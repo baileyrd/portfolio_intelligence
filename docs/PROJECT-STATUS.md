@@ -147,7 +147,7 @@ Base: main `4fb5a3e`; no open Portfolio PR at start. Adds domain-only `taxonomy`
 
 ## M3.1 / #1028 residual increment — taxonomy identity contract — November 30, 2026
 
-Adds the additive, normative [taxonomy identity contract](../contracts/v2/TAXONOMY.md) (`portfolio-capability-taxonomy-v1`): ID derivation text, golden-vector fixture and a compatibility analysis, checked by `portfolio-domain/tests/taxonomy_contract.rs`. No wire type, schema, CLI, dependency or code change. Scope is option (a/b) of the expert's escalation: owner approval of the contract file is pending on the project thread (recommended: contract text, no vocabulary). **Still open on #1028 (D41):** the reviewed `contract` vocabulary. Pending independent exact-head review and CI; no self-approval, merge or Done.
+Adds the additive, normative [taxonomy identity contract](../contracts/v2/TAXONOMY.md) (`portfolio-capability-taxonomy-v1`): ID derivation text, golden-vector fixture and a compatibility analysis, checked by `portfolio-domain/tests/taxonomy_contract.rs`. No wire type, schema, CLI, dependency or code change. Approved by the owner ([D78](handoff/DECISIONS.md), Q25): contract text, no vocabulary. **Still open on #1028 (D41):** the reviewed `contract` vocabulary. Pending independent exact-head review and CI; no self-approval, merge or Done.
 
 ## M3.2a / #1470 (child of #1031) — content reads and README/docs extractor (B2) — November 15, 2026
 
