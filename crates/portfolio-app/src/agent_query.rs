@@ -273,7 +273,7 @@ fn build(c: &Ctx, q: &Query) -> Result<(Rows, &'static str)> {
                     }
                 }
                 _ => {
-                    let mut push = |kind: &str, key: String, detail: Json| rows.push((format!("{kind}:{key}"), json!({"kind": kind, "detail": detail, "advisory_only": true})));
+                    let mut push = |kind: &str, key: String, detail: Json| rows.push((format!("{kind}:{key}"), json!({"key": format!("{kind}:{key}"), "kind": kind, "detail": detail, "advisory_only": true})));
                     for m in c.view.missing.iter().filter(|m| m.subject.as_deref() == Some(project)) {
                         push("fill_gap", m.dimension.clone(), json!(m));
                     }

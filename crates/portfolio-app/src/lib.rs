@@ -7,6 +7,7 @@ pub mod city_view;
 pub mod content;
 pub mod github;
 pub mod overlap;
+pub mod planning_preview;
 pub mod publication;
 pub mod publish_coordinator;
 pub mod registry;

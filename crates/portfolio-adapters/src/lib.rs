@@ -1,4 +1,5 @@
 //! Validated fixture ingestion and transactional local SQLite snapshots.
+pub mod board_file;
 pub mod github;
 pub mod mcp;
 pub mod publication_journal;

@@ -412,3 +412,7 @@ Not covered: transactional publish, crash/stale-writer recovery, grant-filtered 
 ## M7.3 — #1048 workbench (local implementer evidence)
 
 `crates/portfolio-cli/tests/workbench.rs` (2): self-contained page with no external reference, bundle content, revoked source leaves no trace, partial exit 2, hostile `</script>` escaped, template marker check. `scripts/test_workbench.js` (Chromium, run by hand, passed): list and scope, arrow keys, view switching with persistent scope, filter empty state, relationship navigation and Backspace, no page errors, no network. Not covered: CI browser run, screen-reader testing.
+
+## M7.4 — #1049 planning preview (local implementer evidence)
+
+`crates/portfolio-app/tests/planning_preview.rs` (5): proposal with evidence and prompt with exactly one board read, existing-card match, other-project cards ignored, unavailable board labelled, stale/hidden/unknown selection and the board not consulted. `crates/portfolio-cli/tests/plan_preview.rs` (1, real binary): board export untouched, missing board unavailable, unknown field refused. Not covered: live board.
