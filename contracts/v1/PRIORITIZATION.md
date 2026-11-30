@@ -29,3 +29,12 @@ and dependency counts are clamped at the configured ceiling (integer, rounds dow
 Owner-supplied `weights` (one per factor, 0-100, 0 ignores it, not all zero), `effort_ceiling_days`
 and `dependency_ceiling` (both > 0). No default weights, ceilings or measurements exist.
 `schema_version` must be 1. Scoring, freshness and confidence labelling belong to #1043.
+
+## Scoring (#1043, `portfolio_app::scoring`)
+`score = sum(weight * normalized) * 1000 / known_weight`, in thousandths (0-100000). Unknown
+weighted factors leave the average and are listed in `unknown`; `coverage_pct` is the known share
+of configured weight. Zero-weight factors are ignored. Each contribution carries its raw value,
+normalized value, weight, provenance label and a `stale` flag (caller policy over cited evidence
+ids; stale evidence is flagged, not dropped). `low_confidence` is set when coverage or the
+normalized `evidence_confidence` is below 50, or when nothing is known (no score). Ranking is
+score descending, unscored last, ties by subject, with `tied_with_previous` set.

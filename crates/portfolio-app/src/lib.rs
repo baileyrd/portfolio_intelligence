@@ -12,6 +12,7 @@ pub mod registry;
 pub mod registry_query;
 pub mod registry_store;
 pub mod registry_transition;
+pub mod scoring;
 pub mod sync;
 pub mod sync_view;
 use portfolio_domain::source::{
