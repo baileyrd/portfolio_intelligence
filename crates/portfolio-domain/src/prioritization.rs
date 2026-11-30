@@ -323,6 +323,14 @@ impl PriorityConfig {
         })
     }
 
+    pub fn effort_ceiling_days(&self) -> u32 {
+        self.effort_ceiling_days
+    }
+
+    pub fn dependency_ceiling(&self) -> u32 {
+        self.dependency_ceiling
+    }
+
     pub fn weight(&self, factor: Factor) -> u32 {
         self.weights[&factor]
     }

@@ -47,3 +47,13 @@ changes, transitive downstream dependents, assumptions and a feasibility state: 
 (unresolved prerequisites), `cyclic`, `unknown` (unknown node, consolidation target or remaining
 effort) or `no_known_blocker`, which is an assumption and not a plan. Downstream score impact is
 unknown unless an override states it. Nothing is applied, scheduled or written to Mill Board.
+
+## Priority report (#1045, `portfolio_app::priority_report`)
+`report(assessments, config, graph, is_stale)` returns a serializable `Report` (`schema_version` 1):
+the ranking, at most one `next_action` (resume one subject, only when no known blocker exists),
+`why_now`, cited `evidence_ids`, `estimated_factors` (owner estimates and inferences), up to three
+`alternatives` with their feasibility, per-factor `factor_coverage` (measured / owner estimate /
+inferred / unknown counts) and the owner `knobs` (weights and ceilings). With no unblocked scored
+subject, `next_action` is null and `reason` says so. Output is deterministic and independent of
+input order. No CLI subcommand or registry `Query` variant exists yet: adding one is a
+query-contract decision (D52, D77).

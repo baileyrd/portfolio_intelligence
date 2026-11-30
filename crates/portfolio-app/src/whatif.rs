@@ -132,7 +132,8 @@ fn known(g: &Graph, n: &str) -> bool {
         || g.prerequisites.values().any(|v| v.contains(n))
 }
 
-fn feasibility(g: &Graph, s: &Scenario, subject: Option<&Assessment>) -> Feasibility {
+/// Feasibility of `s` over `g`. `subject` is the scenario subject's assessment, if any.
+pub fn feasibility(g: &Graph, s: &Scenario, subject: Option<&Assessment>) -> Feasibility {
     let mut reasons = Vec::new();
     if !known(g, &s.subject) {
         reasons.push(format!(
