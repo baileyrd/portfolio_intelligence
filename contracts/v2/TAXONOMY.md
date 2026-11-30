@@ -15,7 +15,7 @@ Rules:
 - Display labels, names, URLs, crate and project associations are never inputs; relabelling never changes an ID.
 - `contract` is an opaque, analyzer-supplied identifier. Equal values are an analyzer assertion backed by claim evidence, not proof of equivalence. Different values are different capabilities, so the same documented name with a different contract stays distinct.
 - Each part is 1..=512 bytes with no Cc control characters. Nothing is trimmed, case-folded or Unicode-normalized, so `A` and `a`, or look-alike Cf characters, give different IDs.
-- Tags and length prefixes separate kinds and field boundaries; `("ab","c")` and `("a","bc")` cannot collide.
+- Tags and length prefixes give different field boundaries different hash inputs, so `("ab","c")` and `("a","bc")` are hashed as distinct byte strings. The ID keeps only 128 bits of the SHA-256 digest, so distinct inputs are not guaranteed to have distinct IDs; collisions are cryptographically improbable, not impossible.
 - A move or rename of the locator, or a different repository, is a different implementation; relocation continuity needs an explicit later decision, never inference.
 
 ## What the taxonomy does not do
@@ -28,7 +28,8 @@ It infers no equivalence, overlap, canonical choice or approval. `taxonomy::inde
 | --- | --- |
 | `portfolio-registry-model-v2`, [capability query v1](CAPABILITY-QUERY.md), [publication mapping](PUBLICATION-MAPPING.md), persistence | None. IDs are opaque strings already produced by this algorithm; these contracts gain no field. |
 | Persisted and published IDs | Frozen by the [golden vectors](examples/taxonomy-ids.json), checked by `portfolio-domain/tests/taxonomy_contract.rs`. |
-| Changing the algorithm, bounds or normalization | Breaking: every capability and implementation ID changes. Needs a new contract id (`-v2`), an explicit crosswalk from old IDs, and owner review. Tightening input bounds alone is also breaking because previously accepted inputs would fail. |
+| Changing the algorithm, tag, framing, digest truncation or normalization | Breaking: IDs change. Needs a new contract id (`-v2`), an explicit crosswalk from old IDs, and owner review. |
+| Changing the allowed input bounds or character rules | A validation and compatibility change, not an ID change: inputs still accepted derive the same IDs under the same algorithm. Tightening makes some previously accepted inputs fail and loosening admits new ones, so either needs compatibility review and fixtures, but no crosswalk unless the derivation also changes. |
 | Adding `contract` vocabulary entries | Compatible, since `contract` stays opaque. The vocabulary is a separate owner decision (D40) and is not defined here. |
 
 ## Fixtures and tests
