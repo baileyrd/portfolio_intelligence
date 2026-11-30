@@ -400,3 +400,7 @@ Not covered: transactional publish, crash/stale-writer recovery, grant-filtered 
 ## M5.1h — #1483 extract command (local implementer evidence)
 
 `crates/portfolio-cli/tests/extract.rs` (6 tests, real binary, URL-routed stand-in curl): extract pins the resolved commit, writes exactly the `publish` file shape with the expected contract IDs and commit in evidence, never requests recursive, `/contents` or raw routes and never writes the token; a re-run is identical except the read time; an absent file is a listed `missing` gap with exit 0; a denied repository exits 2, writes the gap and requests nothing further; an unavailable blob exits 2; no `content` section, an unknown route, a missing bound and an unknown key exit 1 with no output file and no request. Not covered: live GitHub, a chained sync-extract-publish run.
+
+## M7.1 — #1046 remainder agent query (local implementer evidence)
+
+`crates/portfolio-app/tests/agent_query.rs` (8 tests): describe, label-only similarity/duplicates, evidence-only context/relationships/priorities/next actions, hidden = missing = absent, revocation equals never-existed across seven queries (no hidden IDs), paging covers each row once with a stable snapshot and one cursor error, contract/limit refusal, partial marking. `crates/portfolio-cli/tests/agent_query.rs` (2 tests, real binary): read-only, exit 2 when partial, revoked source and bad cursor. Not covered: live data, hosted API.
