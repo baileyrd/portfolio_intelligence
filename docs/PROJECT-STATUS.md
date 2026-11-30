@@ -198,3 +198,7 @@ Base: `claude/github-activity-1481` head `783db79` (PR #35), stacked on it; #35 
 
 
 Base: main `a27776e`. Child card #1483 under #1031, scope default [D71](handoff/DECISIONS.md) after the owner's "Yes" (ambiguous; read as go-ahead, [Q21](handoff/OPEN_QUESTIONS.md)). Adds `portfolio-cli extract CONFIG OUTPUT` ([doc](../contracts/v2/EXTRACT-CLI.md)): per configured repository it resolves the branch once, pins the commit, reads the operator-listed files through the merged content adapter and writes the extraction file `publish` already reads, so Q1 and Q13 no longer need a hand-made file. Additive `content` config section (branch, paths, both bounds required); exit 2 on denied, unavailable or hash-mismatched reads. No new crate, endpoint, schema, contract version or change to `publish`. **No live call was made.** **#1046 stays open (D41):** independent acceptance (D31), live smoke #1425 (needs operator credentials). Pending independent exact-head review and CI; no self-approval, merge or Done.
+
+## M4.1 / #1033 — conversation/Markdown export import — November 30, 2026
+
+Deferral lifted by D82. Domain `knowledge`, app `knowledge_import` (port, in-memory store, idempotent/cancellable import, tombstones), adapter parser for Markdown and ChatGPT `conversations.json`, fixture `fixtures/knowledge/conversations.json`. See [KNOWLEDGE-IMPORT.md](KNOWLEDGE-IMPORT.md). Not built: persistent store, CLI wiring, any other format. Pending independent review and exact-head CI.

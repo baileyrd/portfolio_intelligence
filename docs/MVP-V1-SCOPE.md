@@ -47,4 +47,6 @@ Recommended: local operator authorization with least-privilege GitHub credential
 | Portfolio scoring, weights, priorities and scenarios | #1042–#1045 |
 | Full agent API, MCP, graphical workbench, planning integration | remainder #1046, #1047–#1050 |
 
+> 2026-11-30 update (DECISIONS.md D82): the owner lifted these deferrals; #1026-#1027, the M3 pieces M4 needs, and #1033-#1037 are now buildable, one PR per card, in order. The table above is preserved as the roadmap record. D1/D9/D6 limits below are unchanged.
+
 M0/M1 remain accepted. MVP gate completion does not close M2–M7, remove their children or authorize consolidation, retirement, deletion, scheduling or changes to external authoritative data. See [acceptance](MVP-V1-ACCEPTANCE.md), [gaps](MVP-V1-GAP-ANALYSIS.md) and [delivery](MVP-V1-DELIVERY-PLAN.md).
