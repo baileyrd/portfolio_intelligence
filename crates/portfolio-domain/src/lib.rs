@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 pub mod content;
+pub mod dossier;
 pub mod overlap;
 pub mod registry;
 pub mod source;

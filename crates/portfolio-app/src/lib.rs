@@ -4,6 +4,7 @@ pub mod capability_query;
 pub mod capability_view;
 pub mod city_view;
 pub mod content;
+pub mod dossier;
 pub mod github;
 pub mod overlap;
 pub mod publication;
