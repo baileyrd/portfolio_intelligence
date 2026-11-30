@@ -295,3 +295,24 @@ fn incomplete_sync_marks_the_answer_partial() {
     assert!(!ask(&full, &open(), Query::IdentifyDuplicates).partial);
     assert!(ask(&partial, &open(), Query::IdentifyDuplicates).partial);
 }
+
+#[test]
+fn provisions_keep_applicability_and_selection() {
+    let m = registry(&[1], &[], T1);
+    let caps = ask(
+        &m,
+        &open(),
+        Query::FindExistingCapability { capability: None },
+    );
+    let p = &caps.items[0]["provisions"][0];
+    assert_eq!(
+        (p["applicability"].as_str(), p["selection"].as_str()),
+        (Some("uncertain"), Some("candidate"))
+    );
+    let ctx = ask(&m, &open(), repo(1));
+    let p = &ctx.items[0]["provisions"][0]["provision"];
+    assert_eq!(
+        (p["applicability"].as_str(), p["selection"].as_str()),
+        (Some("uncertain"), Some("candidate"))
+    );
+}
