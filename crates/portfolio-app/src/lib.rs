@@ -9,6 +9,7 @@ pub mod github;
 pub mod overlap;
 pub mod publication;
 pub mod publish_coordinator;
+pub mod recommendation;
 pub mod registry;
 pub mod registry_query;
 pub mod registry_store;
