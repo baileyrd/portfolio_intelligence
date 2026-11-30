@@ -1,4 +1,4 @@
-//! Advisory overlap candidates over extracted capabilities (#1038, D49; dependency and structure support D81).
+//! Advisory overlap candidates over extracted capabilities (#1038, D49; dependency and structure support).
 //!
 //! Pure and deterministic. Nothing here consolidates, retires or decides anything: a candidate is a
 //! labelled pointer to compare two cited sides. A shared name alone is never support (D10).
