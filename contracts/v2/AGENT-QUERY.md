@@ -1,6 +1,6 @@
 # portfolio-agent-query-v1
 
-Additive local contract (D82). `portfolio-cli agent-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON`.
+Additive local contract (owner direction 2026-11-30). `portfolio-cli agent-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON`.
 Reads the committed registry only, rechecks the grant on every call, never writes. Exit 0 complete,
 2 valid but partial (whole-registry gap, e.g. incomplete sync), 1 error.
 
