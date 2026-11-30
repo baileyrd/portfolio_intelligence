@@ -386,7 +386,10 @@ pub fn tool_specs() -> Vec<Json> {
                 "stale_before": text("evidence retrieved earlier is labelled stale"),
             });
             let mut required: Vec<&str> = Vec::new();
-            if name.ends_with("project") || name.ends_with("projects") || name.ends_with("action") || name.ends_with("relationships") {
+            if !matches!(
+                name,
+                "find_existing_capability" | "identify_duplicates" | "recommend_consolidation" | "get_portfolio_priorities"
+            ) {
                 props["project"] = text("Project or repository entity id");
                 required.push("project");
             }
