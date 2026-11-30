@@ -150,13 +150,34 @@ fn status(s: Status) -> &'static str {
         Status::Planned => "planned",
     }
 }
+fn applicability_name(a: Applicability) -> &'static str {
+    match a {
+        Applicability::Certain => "certain",
+        Applicability::Uncertain => "uncertain",
+        Applicability::Outside => "outside",
+    }
+}
+fn selection_name(s: Selection) -> &'static str {
+    match s {
+        Selection::Candidate => "candidate",
+        Selection::Superseded => "superseded",
+        Selection::PossiblySuperseded => "possibly_superseded",
+    }
+}
+/// A conflict is worth a next action only while unresolved and not itself superseded by a later
+/// recognition (a verified resolution keeps the original record as superseded history).
+pub fn is_open(state: ConflictState, selection: Selection) -> bool {
+    state == ConflictState::Unresolved && selection != Selection::Superseded
+}
 fn provision_rows(c: &Ctx, e: &CapabilityEntry) -> Vec<Json> {
     e.provisions
         .iter()
         .map(|p| {
             json!({"implementation_id": p.implementation.id, "implementation_label": p.implementation.label,
                 "repositories": p.repositories, "status": status(p.status), "basis": p.basis,
-                "claim_id": p.claim_id, "evidence_ids": p.evidence_ids, "stale": c.is_stale(p.evidence_ids)})
+                "claim_id": p.claim_id, "evidence_ids": p.evidence_ids, "stale": c.is_stale(p.evidence_ids),
+                "applicability": c.view.claims.iter().find(|v| v.claim.id == p.claim_id).map(|v| applicability_name(v.applicability)),
+                "selection": c.view.claims.iter().find(|v| v.claim.id == p.claim_id).map(|v| selection_name(v.selection))})
         })
         .collect()
 }
@@ -287,7 +308,7 @@ fn build(c: &Ctx, q: &Query) -> Result<(Rows, &'static str)> {
                             if j["stale"] == json!(true) { push("refresh_stale", p.claim_id.to_string(), j) }
                         }
                     }
-                    for k in c.view.conflicts.iter().filter(|k| k.state == ConflictState::Unresolved) {
+                    for k in c.view.conflicts.iter().filter(|k| is_open(k.state, k.selection)) {
                         let mine_claim = k.conflict.claim_ids.iter().any(|id| c.view.claims.iter().any(|v| &v.claim.id == id && (v.claim.subject == *project || mine.contains(&v.claim.subject.as_str()))));
                         if mine_claim { push("resolve_conflict", k.conflict.id.clone(), json!(k.conflict)) }
                     }
