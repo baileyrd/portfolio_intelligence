@@ -4,6 +4,7 @@ pub mod capability_query;
 pub mod capability_view;
 pub mod city_view;
 pub mod content;
+pub mod continuity;
 pub mod github;
 pub mod knowledge_candidates;
 pub mod knowledge_import;

@@ -210,3 +210,24 @@ fn extraction_is_deterministic_and_idempotent() {
     let ids: std::collections::BTreeSet<_> = a.items.iter().map(|i| &i.id).collect();
     assert_eq!(ids.len(), a.items.len());
 }
+
+#[test]
+fn candidates_feed_resumption_only_as_decisions_and_goals() {
+    use portfolio_domain::continuity::{Basis, Family, Field};
+    let obs = portfolio_app::continuity::from_candidates(&extract(&docs(), &[], &[]));
+    assert!(obs
+        .iter()
+        .all(|o| matches!(o.field, Field::Decisions | Field::Goals)));
+    let dec = obs
+        .iter()
+        .find(|o| o.field == Field::Decisions && o.text.contains("SQLite"))
+        .unwrap();
+    assert_eq!(
+        (dec.basis, dec.source.family),
+        (Basis::Inferred, Family::Knowledge)
+    );
+    assert!(
+        !obs.iter().any(|o| o.text.contains("Atlas")),
+        "ideas are not status facts"
+    );
+}
