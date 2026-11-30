@@ -18,7 +18,7 @@ Cohort: five fixture repositories pinned at one commit (`fixtures/cargo/`: `virt
 
 ## Reuse seams
 
-Reused from this repository: `ContentReadPort` (grant rechecked per read), the shared `read_file` classification (factored out of the docs extractor in #1029), the `Gap`/`GapKind` vocabulary (no new kinds, so the v2 extraction schema is unchanged), `Excerpt` provenance, and `bound_gaps`. All three new modules call the same port and none opens a second read path. No dependency was added (D14, D81): the TOML subset reader is hand-written.
+Reused from this repository: `ContentReadPort` (grant rechecked per read), the shared `read_file` classification (factored out of the docs extractor in #1029), the `Gap`/`GapKind` vocabulary (no new kinds, so the v2 extraction schema is unchanged), `Excerpt` provenance, and `bound_gaps`. All three new modules call the same port and none opens a second read path. No dependency was added (D14): the TOML subset reader is hand-written.
 
 **Not assessed:** Rusty Mill extraction conventions and Converge analyzer contracts. Their interfaces were not available to this thread, so the card's comparison against them is open and the "reuse decision" in the contract text covers only this repository's seams.
 
