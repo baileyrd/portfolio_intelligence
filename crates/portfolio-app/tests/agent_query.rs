@@ -323,4 +323,22 @@ fn tool_calls_map_to_requests_and_refuse_unknown_tools_arguments_and_types() {
     ] {
         assert!(tool_request(name, &args, &d).is_err(), "{name} {args}");
     }
+fn provisions_keep_applicability_and_selection() {
+    let m = registry(&[1], &[], T1);
+    let caps = ask(
+        &m,
+        &open(),
+        Query::FindExistingCapability { capability: None },
+    );
+    let p = &caps.items[0]["provisions"][0];
+    assert_eq!(
+        (p["applicability"].as_str(), p["selection"].as_str()),
+        (Some("uncertain"), Some("candidate"))
+    );
+    let ctx = ask(&m, &open(), repo(1));
+    let p = &ctx.items[0]["provisions"][0]["provision"];
+    assert_eq!(
+        (p["applicability"].as_str(), p["selection"].as_str()),
+        (Some("uncertain"), Some("candidate"))
+    );
 }
