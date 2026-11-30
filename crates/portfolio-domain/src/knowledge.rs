@@ -121,32 +121,45 @@ pub fn chunk(index: u32, locator: String, text: String) -> Chunk {
     }
 }
 
+/// Append `text` as chunks of at most `max_chunk_bytes`, failing before any chunk beyond the
+/// per-document budget is allocated. `locator(offset)` names each piece.
+pub fn push_pieces(
+    out: &mut Vec<Chunk>,
+    text: &str,
+    limits: ImportLimits,
+    locator: impl Fn(usize) -> String,
+) -> Result<(), ImportError> {
+    for (offset, piece) in pieces(text, limits.max_chunk_bytes) {
+        if out.len() >= limits.max_chunks_per_document {
+            return Err(ImportError::TooManyChunks);
+        }
+        out.push(chunk(out.len() as u32, locator(offset), piece.to_string()));
+    }
+    Ok(())
+}
+
 /// Split Markdown into blank-line separated blocks with 1-based line locators. A block over
 /// `max_chunk_bytes` is cut at char boundaries and its pieces carry a byte offset (`L5@4096`).
 pub fn chunk_markdown(text: &str, limits: ImportLimits) -> Result<Vec<Chunk>, ImportError> {
     let mut out: Vec<Chunk> = Vec::new();
     let mut block = String::new();
-    let mut start = 0usize;
-    let mut last = 0usize;
-    let flush = |block: &mut String, start: usize, last: usize, out: &mut Vec<Chunk>| {
+    let (mut start, mut last) = (0usize, 0usize);
+    let mut flush = |block: &mut String, start: usize, last: usize| -> Result<(), ImportError> {
         if block.is_empty() {
-            return;
+            return Ok(());
         }
-        let single = start == last;
-        for (offset, piece) in split_at_boundaries(block, limits.max_chunk_bytes) {
-            let locator = match (offset, single) {
-                (0, false) => format!("L{start}-L{last}"),
-                (0, true) => format!("L{start}"),
-                (o, _) => format!("L{start}@{o}"),
-            };
-            out.push(chunk(out.len() as u32, locator, piece.to_string()));
-        }
+        push_pieces(&mut out, block, limits, |o| match (o, start == last) {
+            (0, false) => format!("L{start}-L{last}"),
+            (0, true) => format!("L{start}"),
+            (o, _) => format!("L{start}@{o}"),
+        })?;
         block.clear();
+        Ok(())
     };
     for (i, line) in text.lines().enumerate() {
         let n = i + 1;
         if line.trim().is_empty() {
-            flush(&mut block, start, last, &mut out);
+            flush(&mut block, start, last)?;
         } else {
             if block.is_empty() {
                 start = n;
@@ -156,34 +169,31 @@ pub fn chunk_markdown(text: &str, limits: ImportLimits) -> Result<Vec<Chunk>, Im
             block.push_str(line);
             last = n;
         }
-        if out.len() > limits.max_chunks_per_document {
-            return Err(ImportError::TooManyChunks);
-        }
     }
-    flush(&mut block, start, last, &mut out);
-    if out.len() > limits.max_chunks_per_document {
-        return Err(ImportError::TooManyChunks);
-    }
+    flush(&mut block, start, last)?;
     if out.is_empty() {
         return Err(ImportError::Empty);
     }
     Ok(out)
 }
 
-/// Pieces of at most `max` bytes, cut on char boundaries, with their byte offsets.
-pub fn split_at_boundaries(s: &str, max: usize) -> Vec<(usize, &str)> {
+/// Pieces of at most `max` bytes, cut on char boundaries, with their byte offsets. Lazy: nothing
+/// is allocated for pieces the caller never asks for.
+pub fn pieces(s: &str, max: usize) -> impl Iterator<Item = (usize, &str)> {
     let max = max.max(4);
-    let mut pieces = Vec::new();
     let mut at = 0;
-    while at < s.len() {
+    std::iter::from_fn(move || {
+        if at >= s.len() {
+            return None;
+        }
         let mut end = (at + max).min(s.len());
         while !s.is_char_boundary(end) {
             end -= 1;
         }
-        pieces.push((at, &s[at..end]));
+        let piece = (at, &s[at..end]);
         at = end;
-    }
-    pieces
+        Some(piece)
+    })
 }
 
 /// Markdown document from raw bytes. No timestamps are invented.

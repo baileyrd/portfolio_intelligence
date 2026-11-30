@@ -3,8 +3,8 @@
 //! Only `conversations.json` from a ChatGPT data export is understood; its Project and full-history
 //! operations are unsupported, so nothing here claims coverage beyond the bytes supplied.
 use portfolio_domain::knowledge::{
-    check_scope, chunk, sha256_hex, split_at_boundaries, Chunk, Coverage, ExportFormat,
-    ImportBatch, ImportError, ImportLimits, KnowledgeDocument, CHUNKER,
+    check_scope, push_pieces, sha256_hex, Chunk, Coverage, ExportFormat, ImportBatch, ImportError,
+    ImportLimits, KnowledgeDocument, CHUNKER,
 };
 use portfolio_domain::source::SourceScope;
 use serde::Deserialize;
@@ -14,7 +14,8 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Debug, Eq, PartialEq)]
 pub struct ParsedExport {
     pub batch: ImportBatch,
-    /// Conversations with no text messages: reported, never silently dropped.
+    /// Conversations with no text messages: still stored as present documents with no chunks
+    /// (their bytes and presence matter for reconciliation), and listed here for the reviewer.
     pub skipped_empty: Vec<String>,
 }
 
@@ -87,8 +88,7 @@ pub fn parse_chatgpt_conversations(
         }
         let chunks = conversation_chunks(&conv, limits)?;
         if chunks.is_empty() {
-            skipped_empty.push(id);
-            continue;
+            skipped_empty.push(id.clone());
         }
         let original = item.get().as_bytes().to_vec();
         let document = KnowledgeDocument {
@@ -146,16 +146,10 @@ fn conversation_chunks(
     msgs.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
     let mut out = Vec::new();
     for (_, id, role, text) in msgs {
-        for (offset, piece) in split_at_boundaries(&text, limits.max_chunk_bytes) {
-            let locator = match offset {
-                0 => format!("message:{id}/{role}"),
-                o => format!("message:{id}/{role}@{o}"),
-            };
-            out.push(chunk(out.len() as u32, locator, piece.to_string()));
-        }
-        if out.len() > limits.max_chunks_per_document {
-            return Err(ImportError::TooManyChunks);
-        }
+        push_pieces(&mut out, &text, limits, |o| match o {
+            0 => format!("message:{id}/{role}"),
+            o => format!("message:{id}/{role}@{o}"),
+        })?;
     }
     Ok(out)
 }
