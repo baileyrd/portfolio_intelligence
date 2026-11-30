@@ -2,7 +2,7 @@
 use portfolio_app::cargo::*;
 use portfolio_app::content::{ContentRead, ContentReadPort};
 use portfolio_domain::cargo::*;
-use portfolio_domain::content::{ContentFile, ContentOutcome, GapKind};
+use portfolio_domain::content::{ContentOutcome, GapKind};
 use portfolio_domain::source::{SourceKind, SourceReadError, SourceScope};
 use std::collections::BTreeMap;
 
