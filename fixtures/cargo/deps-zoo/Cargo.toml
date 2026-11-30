@@ -1,0 +1,33 @@
+[package]
+name = "zoo"   # trailing comment with "quotes" # and hash
+
+[features]
+default = ["fast"]
+fast = ["dep:rayon", "serde/std"]
+extra = [
+    "dep:left-pad",  # multi-line array
+    "fast",
+]
+
+[dependencies]
+serde = "1"
+rayon = { version = "1", optional = true }
+left-pad = { git = "https://example.com/left-pad.git", optional = true }
+tinyjson = { package = "json", version = "0.12" }
+mystery = { features = ["x"] }
+local.path = "vendor/local"
+
+[dependencies.nested-table]
+version = "2"
+optional = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.x86_64-pc-windows-msvc.build-dependencies]
+winres = { version = "0.1" }
+
+[package.metadata.note]
+text = """
+multi-line strings are not read
+"""

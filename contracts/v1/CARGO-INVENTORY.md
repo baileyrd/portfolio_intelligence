@@ -1,0 +1,32 @@
+# Cargo inventory (version 1)
+
+Mill Board #1029 (M3.2, D81). Additive: no existing v1 file, fixture or schema changes. Types: [`portfolio_domain::cargo`](../../crates/portfolio-domain/src/cargo.rs); bounded reads: [`portfolio_app::cargo`](../../crates/portfolio-app/src/cargo.rs). Analyzer identity `cargo-inventory/1`. Not persisted or published; no CLI wiring.
+
+## Boundary
+
+Manifest text is untrusted evidence (D11). Only `Cargo.toml` files named in the caller's tree listing are read, one file at one exact commit, through the [content-read port](CONTENT-READS.md) (grant rechecked per read, D43). No clone, no `cargo` invocation, no build script, proc macro or repository code ever runs. Reuse assessment: Rusty Mill/Converge extraction was not needed; the `toml` crate was not added (D14, D81), so a bounded hand-written reader covers the subset below.
+
+## Records
+
+Every [`Manifest`] is `observed` (what the file says, not proof it builds) and carries commit, path, blob id, SHA-256 of the exact bytes, and the analyzer. Fields: package name, `[workspace]` presence, `members` and `exclude` as written (unexpanded), dependencies, features as written, and a layout.
+
+A [`Dep`] has the key as written, the real `package` name (`package = "..."` renames), kind (normal/dev/build), the `[target.X.*]` condition, `optional`, whether it is declared in `[workspace.dependencies]`, and its line. Its source is `registry`, `path` (repository-relative, normalized), `git`, `inherited` (`workspace = true`) or `unknown`. Dotted keys (`a.path = ".."`), inline tables and `[dependencies.a]` tables are all read.
+
+Layout comes from the tree listing only: `src/lib.rs`, `src/main.rs` (`main`), `src/bin/*.rs` and `tests/*.rs`.
+
+## Reading rules and gaps
+
+The TOML subset: tables, array tables, dotted/quoted keys, strings, booleans, arrays (multi-line), inline tables, `#` comments; nesting depth is capped. Anything else is an `unsupported` gap at its line; the rest of the file still parses. Multi-line strings are not read. Gap kinds are the existing content kinds, so no extraction schema changes:
+
+| Gap | When |
+| --- | --- |
+| `unsupported` | A line outside the subset. |
+| `unsafe_path` | A path dependency that is absolute or leaves the repository (source becomes `unknown`, never read), or an unsafe listing path. |
+| `missing` | A workspace `members` entry (`*` matches one segment) or path dependency whose directory has no manifest in the listing. |
+| `over_file_limit`, `truncated`, `denied`, `unavailable`, `hash_mismatch`, `wrong_revision` | As for content reads; after `denied` nothing more is read and each unread manifest is a `denied` gap. |
+
+Gaps are never evidence of absence. `exclude` is recorded but not applied; expansion and resolution belong to the graph (#1030).
+
+## Not covered
+
+Dependency graph and impact (#1030), capability analysis (#1031), `cfg` evaluation, `[patch]`/`[replace]`, `workspace.package` inheritance, edition and publish metadata, persistence, CLI.

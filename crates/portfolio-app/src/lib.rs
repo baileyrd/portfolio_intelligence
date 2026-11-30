@@ -2,6 +2,7 @@
 pub mod activity;
 pub mod capability_query;
 pub mod capability_view;
+pub mod cargo;
 pub mod city_view;
 pub mod content;
 pub mod github;
