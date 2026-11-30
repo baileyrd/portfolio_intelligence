@@ -6,6 +6,7 @@ pub mod city_view;
 pub mod content;
 pub mod github;
 pub mod knowledge_import;
+pub mod memory_retrieval;
 pub mod overlap;
 pub mod publication;
 pub mod publish_coordinator;
