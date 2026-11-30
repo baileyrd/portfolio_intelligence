@@ -1,4 +1,4 @@
-//! Access-filtered comparison dossier for one selected candidate pair (#1039, D80).
+//! Access-filtered comparison dossier for one selected candidate pair (#1039).
 use crate::overlap::CandidatePolicy;
 use portfolio_domain::content::Candidate;
 use portfolio_domain::dossier::{build, Dossier, OwnerDecision};
