@@ -1,4 +1,4 @@
-//! Bounded, revision-pinned capability evidence over a Cargo inventory (#1031 residual, D81).
+//! Bounded, revision-pinned capability evidence over a Cargo inventory (#1031 residual).
 //!
 //! Reads only `src/lib.rs` and `tests/*.rs` of inventoried packages at one exact commit. Results are
 //! heuristic candidates (see [`portfolio_domain::evidence`]); unchanged content is not re-derived.
