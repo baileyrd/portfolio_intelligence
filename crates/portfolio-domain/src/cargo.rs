@@ -792,17 +792,7 @@ mod tests {
         let text = "[package]\nname = \"p\"\nd = \"\"\"\nends here \\\\\"\"\"\n[dependencies]\nok = \"1\"\nk = \"\"\"a \\\"\"\" b\"\"\"\nafter = \"1\"\n";
         let (m, _) = parsed(text);
         let names: Vec<_> = m.deps.iter().map(|d| d.name.as_str()).collect();
-        assert_eq!(
-            names,
-            ["after", "ok"]
-                .iter()
-                .filter(|n| **n == "ok")
-                .copied()
-                .collect::<Vec<_>>()
-                .into_iter()
-                .chain(["after"])
-                .collect::<Vec<_>>()
-        );
+        assert_eq!(names, ["after", "ok"], "deps are sorted; both survive");
     }
 
     #[test]
