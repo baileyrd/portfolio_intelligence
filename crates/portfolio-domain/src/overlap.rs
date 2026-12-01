@@ -182,14 +182,14 @@ fn settle(items: &mut Vec<Overlap>, keep: usize) {
 struct PairIndex<'a> {
     names: Vec<String>,
     repos: Vec<&'a str>,
-    facts: &'a Facts<'a>,
+    facts: &'a Facts,
     tokens: Vec<BTreeSet<String>>,
     by_name: BTreeMap<String, Vec<usize>>,
     by_token: BTreeMap<String, Vec<usize>>,
 }
 
 impl<'a> PairIndex<'a> {
-    fn new(cs: &'a [Candidate], facts: &'a Facts<'a>) -> Self {
+    fn new(cs: &'a [Candidate], facts: &'a Facts) -> Self {
         let names: Vec<String> = cs.iter().map(|c| normalize(&c.name)).collect();
         let tokens: Vec<BTreeSet<String>> = cs.iter().map(|c| tokens(&c.label)).collect();
         let mut by_name: BTreeMap<String, Vec<usize>> = BTreeMap::new();
@@ -386,20 +386,34 @@ fn build((kind, pct): (Kind, u8), a: Side, b: Side, support: Support, facts: &Fa
     }
 }
 
-/// Repository facts by id; the first entry per repository wins so input order cannot vary output.
-struct Facts<'a>(BTreeMap<&'a str, &'a RepoFacts>);
+/// Repository facts by id. Entries repeating a repository are merged (union of sets, smallest commit)
+/// so input order cannot vary output. Blank names carry no information and are dropped.
+struct Facts(BTreeMap<String, RepoFacts>);
 
-impl<'a> Facts<'a> {
-    fn new(all: &'a [RepoFacts]) -> Self {
-        let mut m = BTreeMap::new();
+impl Facts {
+    fn new(all: &[RepoFacts]) -> Self {
+        let named = |s: &BTreeSet<String>| -> BTreeSet<String> {
+            s.iter().filter(|x| !x.trim().is_empty()).cloned().collect()
+        };
+        let mut m: BTreeMap<String, RepoFacts> = BTreeMap::new();
         for f in all {
-            m.entry(f.repository_id.as_str()).or_insert(f);
+            let e = m
+                .entry(f.repository_id.clone())
+                .or_insert_with(|| RepoFacts {
+                    repository_id: f.repository_id.clone(),
+                    commit: f.commit.clone(),
+                    ..RepoFacts::default()
+                });
+            e.commit = e.commit.clone().min(f.commit.clone());
+            e.packages.extend(named(&f.packages));
+            e.dependencies.extend(named(&f.dependencies));
+            e.paths.extend(named(&f.paths));
         }
         Self(m)
     }
 
-    fn get(&self, repo: &str) -> Option<&'a RepoFacts> {
-        self.0.get(repo).copied()
+    fn get(&self, repo: &str) -> Option<&RepoFacts> {
+        self.0.get(repo)
     }
 
     /// A declared dependency from one repository on a package the other publishes.
