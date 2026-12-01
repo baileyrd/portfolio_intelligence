@@ -377,7 +377,7 @@ fn parse(text: &str) -> (Vec<Entry>, Vec<u32>) {
         if let Some((d, after)) = multiline_opener(&line) {
             bad.push(n);
             let mut rest = after.to_string();
-            while !rest.contains(d) {
+            while !closes(&rest, d) {
                 match lines.next() {
                     Some((_, more)) => rest = more.to_string(),
                     None => break,
@@ -435,6 +435,24 @@ fn multiline_opener(line: &str) -> Option<(&'static str, &str)> {
         esc = false;
     }
     None
+}
+
+/// Whether `s` holds the closing delimiter of a multi-line string. In a basic (`"""`) string a
+/// backslash escapes the next character, so `\"""` does not close it while `\\"""` does. Literal
+/// (`\'\'\'`) strings have no escapes. Per line: an escaped line break cannot start a closer.
+fn closes(s: &str, d: &str) -> bool {
+    let (b, d) = (s.as_bytes(), d.as_bytes());
+    let mut i = 0;
+    while i < b.len() {
+        if d[0] == b'"' && b[i] == b'\\' {
+            i += 2;
+        } else if b[i..].starts_with(d) {
+            return true;
+        } else {
+            i += 1;
+        }
+    }
+    false
 }
 
 /// Remove a `#` comment that is outside a string.
@@ -758,5 +776,39 @@ mod tests {
             ["y"],
             "no dependency may come from inside the string"
         );
+    }
+
+    #[test]
+    fn an_escaped_quote_run_does_not_close_a_multi_line_string() {
+        // `\"""` is content; the string really ends at the last line, so nothing inside may parse.
+        let text = "[package]\nname = \"p\"\nd = \"\"\"\nprose \\\"\"\" still inside\n[dependencies]\nevil = \"1\"\n\"\"\"\n[dependencies]\nok = \"1\"\n";
+        let (m, _) = parsed(text);
+        let names: Vec<_> = m.deps.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(names, ["ok"]);
+    }
+
+    #[test]
+    fn an_escaped_backslash_before_the_delimiter_does_close_it() {
+        let text = "[package]\nname = \"p\"\nd = \"\"\"\nends here \\\\\"\"\"\n[dependencies]\nok = \"1\"\nk = \"\"\"a \\\"\"\" b\"\"\"\nafter = \"1\"\n";
+        let (m, _) = parsed(text);
+        let names: Vec<_> = m.deps.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["after", "ok"]
+                .iter()
+                .filter(|n| **n == "ok")
+                .copied()
+                .collect::<Vec<_>>()
+                .into_iter()
+                .chain(["after"])
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn an_unterminated_multi_line_string_swallows_the_rest_and_never_parses_it() {
+        let (m, g) = parsed("[package]\nname = \"p\"\nd = \"\"\"\n[dependencies]\nx = \"1\"\n");
+        assert!(m.deps.is_empty());
+        assert_eq!(g.len(), 1);
     }
 }
