@@ -313,7 +313,7 @@ fn missing_and_wrong_revision_facts_are_missing_comparisons() {
     let f = [facts("repo-a", "OTHER", &[], &[], &[])];
     let i = &compare(&pair(A, B), &f, &|_| false, 10).items[0];
     let m = i.missing_comparisons.join("|");
-    assert!(m.contains("different revision") && m.contains("not available for repo-b"));
+    assert!(m.contains("not pinned to the revision") && m.contains("not available for repo-b"));
 }
 #[test]
 fn facts_do_not_depend_on_input_order() {
@@ -369,4 +369,50 @@ fn repeated_repository_facts_merge_independently_of_order() {
     );
     assert_eq!(x, y);
     assert_eq!(x.items[0].kind, Kind::Complementary);
+}
+
+#[test]
+fn a_link_cannot_borrow_evidence_across_revisions() {
+    // Capability evidence is at c1. Consumer facts at c1 lack the dependency; only c2 declares it.
+    let split = [
+        facts("repo-a", "c1", &[], &[], &[]),
+        facts("repo-a", "c2", &[], &["edge-core"], &[]),
+        facts("repo-b", "c1", &["edge-core"], &[], &[]),
+    ];
+    let mut rev = split.to_vec();
+    rev.reverse();
+    let c = pair(
+        "- `gateway`: Routes incoming HTTP requests to services",
+        "- `core`: Parses HTTP request headers",
+    );
+    for input in [&split[..], &rev[..]] {
+        assert!(compare(&c, input, &|_| false, 10).items.is_empty());
+    }
+    // Same revision still unions, in either order.
+    let same = [
+        facts("repo-a", "c1", &[], &[], &[]),
+        facts("repo-a", "c1", &[], &["edge-core"], &[]),
+        facts("repo-b", "c1", &["edge-core"], &[], &[]),
+    ];
+    let mut rev = same.to_vec();
+    rev.reverse();
+    let (x, y) = (
+        compare(&c, &same, &|_| false, 10),
+        compare(&c, &rev, &|_| false, 10),
+    );
+    assert_eq!(x, y);
+    assert_eq!(x.items[0].kind, Kind::Complementary);
+}
+#[test]
+fn mixed_revision_facts_are_reported_as_a_missing_comparison() {
+    let only_c2 = [
+        facts("repo-a", "c2", &[], &["tokio"], &[]),
+        facts("repo-b", "c1", &[], &["tokio"], &[]),
+    ];
+    let i = &compare(&pair(A, B), &only_c2, &|_| false, 10).items[0];
+    assert!(i.support.shared_dependencies.is_empty());
+    assert!(i
+        .missing_comparisons
+        .iter()
+        .any(|m| m.contains("repo-a") && m.contains("not pinned to the revision")));
 }
