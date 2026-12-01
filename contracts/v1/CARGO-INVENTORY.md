@@ -16,11 +16,11 @@ Layout comes from the tree listing only: `src/lib.rs`, `src/main.rs` (`main`), `
 
 ## Reading rules and gaps
 
-The TOML subset: tables, array tables, dotted/quoted keys, strings, booleans, arrays (multi-line), inline tables, `#` comments; nesting depth is capped. Anything else is an `unsupported` gap at its line; the rest of the file still parses. Basic-string escapes (`\n`, `\t`, `\"`, `\\`, `\uXXXX`, `\UXXXXXXXX`) are decoded and any other escape makes the value `unsupported`; multi-line strings (`"""`, `'''`) are skipped whole through their closing delimiter, so their text can never act as a table or key. Gap kinds are the existing content kinds, so no extraction schema changes:
+The TOML subset is read by one tokenizer over the whole text: tables, array tables, dotted/quoted keys, strings, booleans, arrays, inline tables, `#` comments; nesting depth is capped. Bare values are limited to alphanumerics and `_+-.:`. Basic-string escapes (`\n`, `\t`, `\"`, `\\`, `\uXXXX`, `\UXXXXXXXX`) are decoded; any other escape, and any escape in a basic key, is unreadable. Multi-line strings (`"""`, `'''`) are read as real tokens: the closing delimiter is the first unescaped run of three quotes (a run of 4-5 keeps the extra quotes as content), so their text can never act as a table or key. Parsing fails closed: at the first unreadable or unterminated construct it records one `unsupported` gap at that line and reads nothing further. Gap kinds are the existing content kinds, so no extraction schema changes:
 
 | Gap | When |
 | --- | --- |
-| `unsupported` | A line outside the subset. |
+| `unsupported` | The first construct outside the subset; later content is not read. |
 | `unsafe_path` | A path dependency that is absolute or leaves the repository (source becomes `unsafe`, never read), or an unsafe listing path. |
 | `missing` | A workspace `members` entry (`*` matches one segment) or path dependency whose directory has no manifest in the listing. |
 | `over_file_limit`, `truncated`, `denied`, `unavailable`, `hash_mismatch`, `wrong_revision` | As for content reads; after `denied` nothing more is read and each unread manifest is a `denied` gap. |
