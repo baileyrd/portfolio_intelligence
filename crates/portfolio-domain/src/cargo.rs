@@ -574,10 +574,10 @@ impl Scan<'_> {
                     if run > 5 {
                         return None;
                     }
-                    out.extend(std::iter::repeat(q).take(run - 3));
+                    out.extend(std::iter::repeat_n(q, run - 3));
                     return String::from_utf8(out).ok().map(Val::Str);
                 }
-                out.extend(std::iter::repeat(q).take(run));
+                out.extend(std::iter::repeat_n(q, run));
                 continue;
             }
             self.i += 1;
