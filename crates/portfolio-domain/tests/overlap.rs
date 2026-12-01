@@ -332,3 +332,41 @@ fn facts_do_not_depend_on_input_order() {
         compare(&c, &r, &|_| false, 10)
     );
 }
+
+#[test]
+fn blank_package_names_never_create_a_link() {
+    let f = [
+        facts("repo-a", "c1", &[], &["", " "], &[""]),
+        facts("repo-b", "c1", &["", " "], &["", " "], &[""]),
+    ];
+    let c = pair(
+        "- `gateway`: Routes incoming HTTP requests to services",
+        "- `core`: Parses HTTP request headers",
+    );
+    assert!(compare(&c, &f, &|_| false, 10).items.is_empty());
+    let o = compare(&pair(A, B), &f, &|_| false, 10);
+    assert!(
+        o.items[0].support.shared_dependencies.is_empty()
+            && o.items[0].support.shared_paths.is_empty()
+    );
+}
+#[test]
+fn repeated_repository_facts_merge_independently_of_order() {
+    let split = [
+        facts("repo-a", "c1", &[], &[], &[]),
+        facts("repo-a", "c1", &[], &["edge-core"], &[]),
+        facts("repo-b", "c1", &["edge-core"], &[], &[]),
+    ];
+    let c = pair(
+        "- `gateway`: Routes incoming HTTP requests to services",
+        "- `core`: Parses HTTP request headers",
+    );
+    let mut rev = split.to_vec();
+    rev.reverse();
+    let (x, y) = (
+        compare(&c, &split, &|_| false, 10),
+        compare(&c, &rev, &|_| false, 10),
+    );
+    assert_eq!(x, y);
+    assert_eq!(x.items[0].kind, Kind::Complementary);
+}
