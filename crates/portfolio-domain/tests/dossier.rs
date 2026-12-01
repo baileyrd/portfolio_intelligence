@@ -151,3 +151,15 @@ fn output_is_deterministic_and_analyzer_is_recorded() {
     assert_eq!(dossier(&a, &b, &[], &[]), dossier(&a, &b, &[], &[]));
     assert_eq!(dossier(&a, &b, &[], &[]).analyzer, "dossier/1");
 }
+
+#[test]
+fn dossier_ignores_facts_pinned_to_another_revision() {
+    let a = caps("repo-a", GW);
+    let b = caps("repo-b", ER);
+    let mut other = facts("repo-a", &[], &["tokio"], &["tests"]);
+    other.commit = "c2".into();
+    let f = [other, facts("repo-b", &[], &["tokio"], &[])];
+    let d = dossier(&a, &b, &f, &[]);
+    assert_eq!(verdict(&d, Dimension::Interfaces), Verdict::Unknown);
+    assert!(d.findings[2].summary.contains("no / no"));
+}
