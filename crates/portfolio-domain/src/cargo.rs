@@ -372,22 +372,11 @@ fn parse(text: &str) -> (Vec<Entry>, Vec<u32>) {
             }
             continue;
         }
-        let Some((key, rest)) = key_path(&line) else {
+        // A multi-line string value is skipped whole, whatever its key looks like, so its text can
+        // never act as a table or key.
+        if let Some((d, after)) = multiline_opener(&line) {
             bad.push(n);
-            continue;
-        };
-        let Some(mut value) = rest.trim_start().strip_prefix('=').map(str::to_string) else {
-            bad.push(n);
-            continue;
-        };
-        let delim = value
-            .trim_start()
-            .get(..3)
-            .filter(|d| *d == "\"\"\"" || *d == "'''");
-        if let Some(d) = delim {
-            // Skip the whole string, so its text can never act as a table or key.
-            bad.push(n);
-            let mut rest = value.trim_start()[3..].to_string();
+            let mut rest = after.to_string();
             while !rest.contains(d) {
                 match lines.next() {
                     Some((_, more)) => rest = more.to_string(),
@@ -396,6 +385,14 @@ fn parse(text: &str) -> (Vec<Entry>, Vec<u32>) {
             }
             continue;
         }
+        let Some((key, rest)) = key_path(&line) else {
+            bad.push(n);
+            continue;
+        };
+        let Some(mut value) = rest.trim_start().strip_prefix('=').map(str::to_string) else {
+            bad.push(n);
+            continue;
+        };
         let mut joined = 0;
         while depth(&value) > 0 && joined < MAX_VALUE_LINES {
             let Some((_, more)) = lines.next() else { break };
@@ -413,6 +410,31 @@ fn parse(text: &str) -> (Vec<Entry>, Vec<u32>) {
         }
     }
     (out, bad)
+}
+
+/// `key = """..."""` or `key = \'\'\'...\'\'\'`: the delimiter and the text after it, found from the first `=`
+/// outside quotes, so a malformed key cannot hide the opener.
+fn multiline_opener(line: &str) -> Option<(&'static str, &str)> {
+    let (mut quote, mut esc) = (None, false);
+    for (i, c) in line.char_indices() {
+        match (quote, c) {
+            (Some('"'), '\\') if !esc => {
+                esc = true;
+                continue;
+            }
+            (Some(q), c) if c == q && !esc => quote = None,
+            (None, '"' | '\'') => quote = Some(c),
+            (None, '=') => {
+                let rest = line[i + 1..].trim_start();
+                return [r#"""""#, "\'\'\'"]
+                    .into_iter()
+                    .find_map(|d| rest.strip_prefix(d).map(|after| (d, after)));
+            }
+            _ => {}
+        }
+        esc = false;
+    }
+    None
 }
 
 /// Remove a `#` comment that is outside a string.
@@ -724,5 +746,17 @@ mod tests {
             "literal keys keep their backslash; escaped basic keys are refused"
         );
         assert!(g.iter().filter(|g| g.kind == GapKind::Unsupported).count() >= 2);
+    }
+
+    #[test]
+    fn a_multi_line_value_under_a_refused_key_is_still_skipped() {
+        let text = "[package]\nname = \"p\"\n\"a\\u0062\" = \"\"\"\n[dependencies]\nx = \"1\"\n\"\"\"\n'lit = \"\"\"' = 1\n[dependencies]\ny = \"1\"\n";
+        let (m, _) = parsed(text);
+        let names: Vec<_> = m.deps.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["y"],
+            "no dependency may come from inside the string"
+        );
     }
 }
