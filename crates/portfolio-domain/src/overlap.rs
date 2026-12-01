@@ -147,7 +147,7 @@ pub fn compare(
         } else {
             (y, x)
         };
-        let link = facts.link(&a.repository_id, &b.repository_id);
+        let link = facts.link(a, b);
         if let Some(kind_score) = classify(a, b, link.is_some()) {
             items.push(build(
                 kind_score,
@@ -181,7 +181,7 @@ fn settle(items: &mut Vec<Overlap>, keep: usize) {
 /// matches, so results are unchanged; unrelated candidates are never compared.
 struct PairIndex<'a> {
     names: Vec<String>,
-    repos: Vec<&'a str>,
+    cands: &'a [Candidate],
     facts: &'a Facts,
     tokens: Vec<BTreeSet<String>>,
     by_name: BTreeMap<String, Vec<usize>>,
@@ -204,7 +204,7 @@ impl<'a> PairIndex<'a> {
         }
         Self {
             names,
-            repos: cs.iter().map(|c| c.repository_id.as_str()).collect(),
+            cands: cs,
             facts,
             tokens,
             by_name,
@@ -225,7 +225,7 @@ impl<'a> PairIndex<'a> {
                 .into_iter()
                 .filter(|&(j, n)| {
                     n >= MIN_SHARED
-                        || (n >= 1 && self.facts.link(self.repos[i], self.repos[j]).is_some())
+                        || (n >= 1 && self.facts.link(&self.cands[i], &self.cands[j]).is_some())
                 })
                 .map(|(j, _)| j)
                 .collect();
@@ -352,16 +352,18 @@ fn build((kind, pct): (Kind, u8), a: Side, b: Side, support: Support, facts: &Fa
         "Behavior not compared: only documentation text was read, no code or tests.".to_string(),
     ];
     for s in [&a, &b] {
-        match facts.get(&s.repository_id) {
-            None => missing.push(format!(
-                "Dependencies and source structure not available for {}.",
-                s.repository_id
-            )),
-            Some(f) if f.commit != s.evidence.commit => missing.push(format!(
-                "Dependency facts for {} are pinned to a different revision than its capability evidence.",
-                s.repository_id
-            )),
-            Some(_) => {}
+        if facts.at(&s.repository_id, &s.evidence.commit).is_none() {
+            missing.push(if facts.has(&s.repository_id) {
+                format!(
+                    "Dependency facts for {} are not pinned to the revision of its capability evidence ({}).",
+                    s.repository_id, s.evidence.commit
+                )
+            } else {
+                format!(
+                    "Dependencies and source structure not available for {}.",
+                    s.repository_id
+                )
+            });
         }
         if s.flags.contains(&Flag::Stale) {
             missing.push(format!("Evidence for {} may be stale.", s.contract));
@@ -386,25 +388,25 @@ fn build((kind, pct): (Kind, u8), a: Side, b: Side, support: Support, facts: &Fa
     }
 }
 
-/// Repository facts by id. Entries repeating a repository are merged (union of sets, smallest commit)
-/// so input order cannot vary output. Blank names carry no information and are dropped.
-struct Facts(BTreeMap<String, RepoFacts>);
+/// Repository facts by exact revision. Entries for the same repository and commit are merged by union
+/// (order-independent); entries for different commits are never combined, so evidence is only ever
+/// used with the revision that contained it. Blank names carry no information and are dropped.
+struct Facts(BTreeMap<(String, String), RepoFacts>);
 
 impl Facts {
     fn new(all: &[RepoFacts]) -> Self {
         let named = |s: &BTreeSet<String>| -> BTreeSet<String> {
             s.iter().filter(|x| !x.trim().is_empty()).cloned().collect()
         };
-        let mut m: BTreeMap<String, RepoFacts> = BTreeMap::new();
+        let mut m: BTreeMap<(String, String), RepoFacts> = BTreeMap::new();
         for f in all {
             let e = m
-                .entry(f.repository_id.clone())
+                .entry((f.repository_id.clone(), f.commit.clone()))
                 .or_insert_with(|| RepoFacts {
                     repository_id: f.repository_id.clone(),
                     commit: f.commit.clone(),
                     ..RepoFacts::default()
                 });
-            e.commit = e.commit.clone().min(f.commit.clone());
             e.packages.extend(named(&f.packages));
             e.dependencies.extend(named(&f.dependencies));
             e.paths.extend(named(&f.paths));
@@ -412,13 +414,24 @@ impl Facts {
         Self(m)
     }
 
-    fn get(&self, repo: &str) -> Option<&RepoFacts> {
-        self.0.get(repo)
+    /// Facts pinned to exactly this revision.
+    fn at(&self, repo: &str, commit: &str) -> Option<&RepoFacts> {
+        self.0.get(&(repo.to_string(), commit.to_string()))
     }
 
-    /// A declared dependency from one repository on a package the other publishes.
-    fn link(&self, x: &str, y: &str) -> Option<Link> {
-        let (fx, fy) = (self.get(x)?, self.get(y)?);
+    /// Whether any revision of this repository has facts.
+    fn has(&self, repo: &str) -> bool {
+        self.0.keys().any(|(r, _)| r == repo)
+    }
+
+    fn of(&self, c: &Candidate) -> Option<&RepoFacts> {
+        self.at(&c.repository_id, &c.evidence.commit)
+    }
+
+    /// A declared dependency from one repository on a package the other publishes, using only facts
+    /// pinned to each side's own evidence revision.
+    fn link(&self, x: &Candidate, y: &Candidate) -> Option<Link> {
+        let (fx, fy) = (self.of(x)?, self.of(y)?);
         let one = |c: &RepoFacts, p: &RepoFacts| {
             c.dependencies
                 .intersection(&p.packages)
@@ -434,7 +447,7 @@ impl Facts {
 }
 
 fn support(facts: &Facts, a: &Candidate, b: &Candidate, link: Option<Link>) -> Support {
-    let (Some(fa), Some(fb)) = (facts.get(&a.repository_id), facts.get(&b.repository_id)) else {
+    let (Some(fa), Some(fb)) = (facts.of(a), facts.of(b)) else {
         return Support::default();
     };
     Support {
