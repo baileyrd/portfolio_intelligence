@@ -35,3 +35,6 @@ fake-from-string = "1"
 [workspace]
 members = ["fake-member"]
 """
+
+[lints]
+weird = @unsupported
