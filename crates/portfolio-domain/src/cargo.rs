@@ -12,8 +12,6 @@ use sha2::{Digest, Sha256};
 /// Analyzer identity and version.
 pub const ANALYZER: &str = "cargo-inventory/1";
 const MAX_DEPTH: u8 = 8;
-/// Longest multi-line value (lines) joined before the reader gives up.
-const MAX_VALUE_LINES: usize = 500;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -340,242 +338,268 @@ pub fn member_matches(pattern: &str, dir: &str) -> bool {
 
 // ---- TOML subset ----
 
-/// Returns entries and the 1-based numbers of lines that could not be read.
+/// Entries read, and the 1-based line of the first construct the reader could not read. Parsing stops
+/// there (fail closed): text after an unreadable construct may be the inside of a string or container,
+/// so none of it is interpreted. Everything before it is kept.
 fn parse(text: &str) -> (Vec<Entry>, Vec<u32>) {
-    let (mut out, mut bad) = (Vec::new(), Vec::new());
-    let (mut table, mut lines): (Vec<String>, _) = (vec![], text.lines().enumerate());
-    while let Some((i, raw)) = lines.next() {
-        let n = (i + 1) as u32;
-        let line = strip_comment(raw).trim().to_string();
-        if line.is_empty() {
-            continue;
-        }
-        if let Some(h) = line.strip_prefix('[') {
-            let inner = h.strip_prefix('[').unwrap_or(h);
-            let inner = inner
-                .strip_suffix(']')
-                .and_then(|s| s.strip_suffix(']').or(Some(s)));
-            match inner.and_then(|s| key_path(s).filter(|(_, rest)| rest.is_empty())) {
-                Some((path, _)) => {
-                    // A header with no keys still declares its table (`[workspace]`, `[dependencies.x]`).
-                    out.push(Entry {
-                        path: path.clone(),
-                        value: Val::Table(vec![]),
-                        line: n,
-                    });
-                    table = path;
-                }
-                None => {
-                    bad.push(n);
-                    table = vec![];
-                }
-            }
-            continue;
-        }
-        // A multi-line string value is skipped whole, whatever its key looks like, so its text can
-        // never act as a table or key.
-        if let Some((d, after)) = multiline_opener(&line) {
-            bad.push(n);
-            let mut rest = after.to_string();
-            while !closes(&rest, d) {
-                match lines.next() {
-                    Some((_, more)) => rest = more.to_string(),
-                    None => break,
-                }
-            }
-            continue;
-        }
-        let Some((key, rest)) = key_path(&line) else {
-            bad.push(n);
-            continue;
-        };
-        let Some(mut value) = rest.trim_start().strip_prefix('=').map(str::to_string) else {
-            bad.push(n);
-            continue;
-        };
-        let mut joined = 0;
-        while depth(&value) > 0 && joined < MAX_VALUE_LINES {
-            let Some((_, more)) = lines.next() else { break };
-            value.push('\n');
-            value.push_str(strip_comment(more));
-            joined += 1;
-        }
-        match parse_value(&value) {
-            Some(v) => out.push(Entry {
-                path: table.iter().chain(&key).cloned().collect(),
-                value: v,
-                line: n,
-            }),
-            None => bad.push(n),
-        }
-    }
-    (out, bad)
-}
-
-/// `key = """..."""` or `key = \'\'\'...\'\'\'`: the delimiter and the text after it, found from the first `=`
-/// outside quotes, so a malformed key cannot hide the opener.
-fn multiline_opener(line: &str) -> Option<(&'static str, &str)> {
-    let (mut quote, mut esc) = (None, false);
-    for (i, c) in line.char_indices() {
-        match (quote, c) {
-            (Some('"'), '\\') if !esc => {
-                esc = true;
-                continue;
-            }
-            (Some(q), c) if c == q && !esc => quote = None,
-            (None, '"' | '\'') => quote = Some(c),
-            (None, '=') => {
-                let rest = line[i + 1..].trim_start();
-                return [r#"""""#, "\'\'\'"]
-                    .into_iter()
-                    .find_map(|d| rest.strip_prefix(d).map(|after| (d, after)));
-            }
-            _ => {}
-        }
-        esc = false;
-    }
-    None
-}
-
-/// Whether `s` holds the closing delimiter of a multi-line string. In a basic (`"""`) string a
-/// backslash escapes the next character, so `\"""` does not close it while `\\"""` does. Literal
-/// (`\'\'\'`) strings have no escapes. Per line: an escaped line break cannot start a closer.
-fn closes(s: &str, d: &str) -> bool {
-    let (b, d) = (s.as_bytes(), d.as_bytes());
-    let mut i = 0;
-    while i < b.len() {
-        if d[0] == b'"' && b[i] == b'\\' {
-            i += 2;
-        } else if b[i..].starts_with(d) {
-            return true;
-        } else {
-            i += 1;
-        }
-    }
-    false
-}
-
-/// Remove a `#` comment that is outside a string.
-fn strip_comment(line: &str) -> &str {
-    let (mut quote, mut esc) = (None, false);
-    for (i, c) in line.char_indices() {
-        match (quote, c) {
-            (Some('"'), '\\') if !esc => {
-                esc = true;
-                continue;
-            }
-            (Some(q), c) if c == q && !esc => quote = None,
-            (None, '"' | '\'') => quote = Some(c),
-            (None, '#') => return &line[..i],
-            _ => {}
-        }
-        esc = false;
-    }
-    line
-}
-
-/// Open brackets minus closed ones, outside strings.
-fn depth(s: &str) -> i32 {
-    let (mut d, mut quote, mut esc) = (0, None, false);
-    for c in s.chars() {
-        match (quote, c) {
-            (Some('"'), '\\') if !esc => {
-                esc = true;
-                continue;
-            }
-            (Some(q), c) if c == q && !esc => quote = None,
-            (None, '"' | '\'') => quote = Some(c),
-            (None, '[' | '{') => d += 1,
-            (None, ']' | '}') => d -= 1,
-            _ => {}
-        }
-        esc = false;
-    }
-    d
-}
-
-/// `a.'b c'."d"` -> (segments, rest after the key, untrimmed).
-fn key_path(s: &str) -> Option<(Vec<String>, &str)> {
-    let mut segs = Vec::new();
-    let mut rest = s.trim_start();
-    loop {
-        let (seg, r) = match rest.chars().next()? {
-            q @ ('"' | '\'') => {
-                let body = &rest[1..];
-                let end = body.find(q)?;
-                // Escapes in basic quoted keys are not decoded: refuse rather than alter an identity.
-                if q == '"' && body[..end].contains('\\') {
-                    return None;
-                }
-                (body[..end].to_string(), &body[end + 1..])
-            }
-            _ => {
-                let end = rest
-                    .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
-                    .unwrap_or(rest.len());
-                if end == 0 {
-                    return None;
-                }
-                (rest[..end].to_string(), &rest[end..])
-            }
-        };
-        segs.push(seg);
-        rest = r.trim_start();
-        match rest.strip_prefix('.') {
-            Some(r) => rest = r.trim_start(),
-            None => return Some((segs, rest)),
-        }
-    }
-}
-
-fn parse_value(s: &str) -> Option<Val> {
-    let mut c = Cur {
-        s: s.as_bytes(),
+    let starts: Vec<usize> = std::iter::once(0)
+        .chain(text.match_indices('\n').map(|(i, _)| i + 1))
+        .collect();
+    let line = |at: usize| starts.partition_point(|&s| s <= at) as u32;
+    let mut p = Scan {
+        s: text.as_bytes(),
         i: 0,
     };
-    let v = c.value(0)?;
-    c.ws();
-    (c.i == c.s.len()).then_some(v)
+    let (mut out, mut table) = (Vec::new(), Vec::<String>::new());
+    loop {
+        p.skip_blank();
+        if p.i >= p.s.len() {
+            return (out, vec![]);
+        }
+        let at = p.i;
+        match p.statement(&mut table) {
+            Some((path, value)) => out.push(Entry {
+                path,
+                value,
+                line: line(at),
+            }),
+            None => return (out, vec![line(at)]),
+        }
+    }
 }
 
-struct Cur<'a> {
+/// One scanner over the whole text, so strings and containers are read as the tokens they are rather
+/// than line by line: nothing inside a (multi-line) string can be mistaken for a header or key.
+struct Scan<'a> {
     s: &'a [u8],
     i: usize,
 }
 
-impl Cur<'_> {
+impl Scan<'_> {
+    fn peek(&self) -> Option<u8> {
+        self.s.get(self.i).copied()
+    }
+    /// Spaces and tabs.
     fn ws(&mut self) {
-        while self.s.get(self.i).is_some_and(u8::is_ascii_whitespace) {
+        while matches!(self.peek(), Some(b' ' | b'\t')) {
             self.i += 1;
+        }
+    }
+    fn comment(&mut self) {
+        while !matches!(self.peek(), None | Some(b'\n')) {
+            self.i += 1;
+        }
+    }
+    /// Whitespace, line breaks and comments.
+    fn skip_blank(&mut self) {
+        loop {
+            self.ws();
+            match self.peek() {
+                Some(b'\n' | b'\r') => self.i += 1,
+                Some(b'#') => self.comment(),
+                _ => return,
+            }
         }
     }
     fn eat(&mut self, b: u8) -> bool {
         self.ws();
-        let ok = self.s.get(self.i) == Some(&b);
+        let ok = self.peek() == Some(b);
         self.i += usize::from(ok);
         ok
     }
-    fn string(&mut self, q: u8) -> Option<String> {
-        if self.s[self.i..].starts_with(&[q, q, q]) {
-            return None; // multi-line strings are consumed by the caller, never read as values
+    /// Only blanks and an optional comment may follow a statement on its line.
+    fn eol(&mut self) -> Option<()> {
+        self.ws();
+        match self.peek() {
+            None | Some(b'\n' | b'\r') => Some(()),
+            Some(b'#') => {
+                self.comment();
+                Some(())
+            }
+            _ => None,
         }
-        self.i += 1;
+    }
+
+    /// A table header (returned as an empty table) or `key = value`; headers set the current table.
+    fn statement(&mut self, table: &mut Vec<String>) -> Option<(Vec<String>, Val)> {
+        if self.peek() == Some(b'[') {
+            self.i += 1;
+            let array = self.peek() == Some(b'[');
+            self.i += usize::from(array);
+            let path = self.key()?;
+            if !self.eat(b']') || (array && !self.eat(b']')) {
+                return None;
+            }
+            self.eol()?;
+            *table = path.clone();
+            return Some((path, Val::Table(vec![])));
+        }
+        let key = self.key()?;
+        if !self.eat(b'=') {
+            return None;
+        }
+        let value = self.value(0)?;
+        self.eol()?;
+        Some((table.iter().chain(&key).cloned().collect(), value))
+    }
+
+    /// `a.'b c'."d"` -> segments. Escapes in basic quoted keys are refused, not altered.
+    fn key(&mut self) -> Option<Vec<String>> {
+        let mut segs = Vec::new();
+        loop {
+            self.ws();
+            let seg = match self.peek()? {
+                q @ (b'"' | b'\'') => {
+                    let body = self.i + 1;
+                    let end = body + self.s[body..].iter().position(|&b| b == q || b == b'\n')?;
+                    if self.s[end] != q || (q == b'"' && self.s[body..end].contains(&b'\\')) {
+                        return None;
+                    }
+                    self.i = end + 1;
+                    String::from_utf8(self.s[body..end].to_vec()).ok()?
+                }
+                _ => {
+                    let start = self.i;
+                    while self
+                        .peek()
+                        .is_some_and(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+                    {
+                        self.i += 1;
+                    }
+                    if self.i == start {
+                        return None;
+                    }
+                    String::from_utf8(self.s[start..self.i].to_vec()).ok()?
+                }
+            };
+            segs.push(seg);
+            self.ws();
+            if self.peek() != Some(b'.') {
+                return Some(segs);
+            }
+            self.i += 1;
+        }
+    }
+
+    fn value(&mut self, depth: u8) -> Option<Val> {
+        if depth > MAX_DEPTH {
+            return None;
+        }
+        self.ws();
+        match self.peek()? {
+            q @ (b'"' | b'\'') => self.string(q),
+            b'[' => {
+                self.i += 1;
+                let mut items = Vec::new();
+                loop {
+                    self.skip_blank();
+                    if self.peek() == Some(b']') {
+                        self.i += 1;
+                        return Some(Val::List(items));
+                    }
+                    items.push(self.value(depth + 1)?);
+                    self.skip_blank();
+                    match self.peek()? {
+                        b',' => self.i += 1,
+                        b']' => {}
+                        _ => return None,
+                    }
+                }
+            }
+            b'{' => {
+                self.i += 1;
+                let mut fields = Vec::new();
+                loop {
+                    self.skip_blank();
+                    if self.peek() == Some(b'}') {
+                        self.i += 1;
+                        return Some(Val::Table(fields));
+                    }
+                    let key = self.key()?;
+                    if !self.eat(b'=') {
+                        return None;
+                    }
+                    // Dotted keys inside an inline table nest as one name; only the first segment matters here.
+                    fields.push((key.join("."), self.value(depth + 1)?));
+                    self.skip_blank();
+                    match self.peek()? {
+                        b',' => self.i += 1,
+                        b'}' => {}
+                        _ => return None,
+                    }
+                }
+            }
+            _ => {
+                let start = self.i;
+                while self
+                    .peek()
+                    .is_some_and(|b| b.is_ascii_alphanumeric() || b"_+-.:".contains(&b))
+                {
+                    self.i += 1;
+                }
+                match &self.s[start..self.i] {
+                    b"true" => Some(Val::Bool(true)),
+                    b"false" => Some(Val::Bool(false)),
+                    [] => None,
+                    _ => Some(Val::Other), // numbers, dates and the like: valid, not needed
+                }
+            }
+        }
+    }
+
+    /// A basic (`"`) or literal (`'`) string, single or multi-line. In a multi-line string the closing
+    /// delimiter is the first unescaped run of three quotes (up to two more are content); a basic string
+    /// decodes escapes and anything unknown makes the value unreadable.
+    fn string(&mut self, q: u8) -> Option<Val> {
+        let triple = self.s[self.i..].starts_with(&[q, q, q]);
+        self.i += if triple { 3 } else { 1 };
+        if triple {
+            if self.s[self.i..].starts_with(b"\r\n") {
+                self.i += 2;
+            } else if self.peek() == Some(b'\n') {
+                self.i += 1;
+            }
+        }
         let mut out = Vec::new();
-        while let Some(&b) = self.s.get(self.i) {
+        loop {
+            let b = self.peek()?;
+            if b == q {
+                let run = self.s[self.i..].iter().take_while(|&&c| c == q).count();
+                if !triple {
+                    self.i += 1;
+                    return String::from_utf8(out).ok().map(Val::Str);
+                }
+                self.i += run;
+                if run >= 3 {
+                    if run > 5 {
+                        return None;
+                    }
+                    out.extend(std::iter::repeat(q).take(run - 3));
+                    return String::from_utf8(out).ok().map(Val::Str);
+                }
+                out.extend(std::iter::repeat(q).take(run));
+                continue;
+            }
             self.i += 1;
             match b {
-                _ if b == q => return String::from_utf8(out).ok(),
                 b'\\' if q == b'"' => {
-                    let c = self.escape()?;
-                    out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+                    if triple && matches!(self.peek(), Some(b' ' | b'\t' | b'\n' | b'\r')) {
+                        // line-ending backslash: trims the whitespace and breaks that follow
+                        while matches!(self.peek(), Some(b' ' | b'\t' | b'\n' | b'\r')) {
+                            self.i += 1;
+                        }
+                    } else {
+                        let c = self.escape()?;
+                        out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+                    }
                 }
-                b'\n' => return None,
+                b'\n' if !triple => return None,
                 _ => out.push(b),
             }
         }
-        None
     }
-    /// One TOML escape after the backslash; an unknown or malformed one makes the value unsupported.
+
+    /// One TOML escape after the backslash; an unknown or malformed one makes the value unreadable.
     fn escape(&mut self) -> Option<char> {
         let b = *self.s.get(self.i)?;
         self.i += 1;
@@ -594,75 +618,6 @@ impl Cur<'_> {
         let hex = std::str::from_utf8(self.s.get(self.i..self.i + width)?).ok()?;
         self.i += width;
         char::from_u32(u32::from_str_radix(hex, 16).ok()?)
-    }
-    fn value(&mut self, depth: u8) -> Option<Val> {
-        if depth > MAX_DEPTH {
-            return None;
-        }
-        self.ws();
-        match *self.s.get(self.i)? {
-            q @ (b'"' | b'\'') => self.string(q).map(Val::Str),
-            b'[' => {
-                self.i += 1;
-                let mut items = Vec::new();
-                while !self.eat(b']') {
-                    items.push(self.value(depth + 1)?);
-                    if !self.eat(b',')
-                        && self
-                            .s
-                            .get(self.i..)?
-                            .iter()
-                            .find(|b| !b.is_ascii_whitespace())
-                            != Some(&b']')
-                    {
-                        return None;
-                    }
-                }
-                Some(Val::List(items))
-            }
-            b'{' => {
-                self.i += 1;
-                let mut fields = Vec::new();
-                while !self.eat(b'}') {
-                    let text = std::str::from_utf8(&self.s[self.i..]).ok()?;
-                    let (key, rest) = key_path(text)?;
-                    self.i = self.s.len() - rest.len();
-                    if !self.eat(b'=') {
-                        return None;
-                    }
-                    let v = self.value(depth + 1)?;
-                    // Dotted keys inside an inline table nest as one name; only the first segment matters here.
-                    fields.push((key.join("."), v));
-                    if !self.eat(b',')
-                        && self
-                            .s
-                            .get(self.i..)?
-                            .iter()
-                            .find(|b| !b.is_ascii_whitespace())
-                            != Some(&b'}')
-                    {
-                        return None;
-                    }
-                }
-                Some(Val::Table(fields))
-            }
-            _ => {
-                let start = self.i;
-                while self
-                    .s
-                    .get(self.i)
-                    .is_some_and(|b| !b",]} \t\r\n".contains(b))
-                {
-                    self.i += 1;
-                }
-                match &self.s[start..self.i] {
-                    b"true" => Some(Val::Bool(true)),
-                    b"false" => Some(Val::Bool(false)),
-                    [] => None,
-                    _ => Some(Val::Other),
-                }
-            }
-        }
     }
 }
 
@@ -690,10 +645,11 @@ mod tests {
     }
 
     #[test]
-    fn comments_inside_strings_are_kept() {
-        assert_eq!(strip_comment(r#"a = "x # y" # z"#), r#"a = "x # y" "#);
-        assert_eq!(strip_comment(r#"a = 'it''s' #c"#), "a = 'it''s' ");
-        assert_eq!(depth(r#"x = ["]", "[""#), 1);
+    fn comments_and_hashes_inside_strings_are_kept() {
+        let (m, g) = parsed("[dependencies]\na = { path = \"x # y\" } # note\nb = 'it # s'\n");
+        assert_eq!(m.deps.len(), 2);
+        assert_eq!(m.deps[0].source, DepSource::Path("x # y".into()));
+        assert!(g.is_empty());
     }
 
     #[test]
@@ -746,36 +702,47 @@ mod tests {
     }
 
     #[test]
-    fn multi_line_strings_are_skipped_through_their_closing_delimiter() {
+    fn multi_line_strings_are_read_whole_so_their_text_is_never_a_table_or_key() {
         let text = "[package]\nname = \"p\"\ndescription = \"\"\"\n[dependencies]\nx = \"1\"\n\"\"\"\n[dependencies]\ny = \"1\"\nz = '''a\n[workspace]\n'''\n";
         let (m, g) = parsed(text);
         let names: Vec<_> = m.deps.iter().map(|d| d.name.as_str()).collect();
-        assert_eq!((names, m.workspace, g.len()), (vec!["y"], false, 2));
+        assert_eq!((names, m.workspace, g.len()), (vec!["y", "z"], false, 0));
     }
 
     #[test]
-    fn escaped_basic_quoted_keys_are_unsupported_not_altered() {
-        let text = "[dependencies]\n\"a\\u0062\" = \"1\"\n'lit\\x' = \"1\"\n[target.\"cfg\\u0028unix)\".dependencies]\nz = \"1\"\n";
+    fn escaped_basic_quoted_keys_are_unreadable_not_altered() {
+        let (m, g) =
+            parsed("[dependencies]\n'lit\\x' = \"1\"\n\"a\\u0062\" = \"1\"\nlater = \"1\"\n");
+        let names: Vec<_> = m.deps.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(names, ["lit\\x"], "literal keys keep their backslash");
+        assert_eq!(g.iter().map(|g| g.line).collect::<Vec<_>>(), [Some(3)]);
+        let (m, g) = parsed("[target.\"cfg\\u0028unix)\".dependencies]\nz = \"1\"\n");
+        assert!(m.deps.is_empty() && g.len() == 1);
+    }
+
+    #[test]
+    fn parsing_stops_at_the_first_unreadable_construct_so_nothing_after_it_is_interpreted() {
+        let text = "[package]\nname = \"p\"\n\"a\\u0062\" = \"\"\"\n[dependencies]\nx = \"1\"\n\"\"\"\n[dependencies]\ny = \"1\"\n";
+        let (m, g) = parsed(text);
+        assert!(m.deps.is_empty(), "nothing after the refused key is read");
+        assert_eq!(m.package.as_deref(), Some("p"), "what came before is kept");
+        assert_eq!(g.iter().map(|g| g.line).collect::<Vec<_>>(), [Some(3)]);
+    }
+
+    #[test]
+    fn a_hash_or_quote_inside_a_multi_line_string_cannot_end_it_early() {
+        let text = "first = \"\"\"a \"#\"\"\"\nsecond = \"\"\"\n[dependencies]\nphantom = \"1\"\n\"\"\"\n[dependencies]\nreal = \"1\"\n";
         let (m, g) = parsed(text);
         let names: Vec<_> = m.deps.iter().map(|d| d.name.as_str()).collect();
-        assert_eq!(
-            names,
-            ["lit\\x"],
-            "literal keys keep their backslash; escaped basic keys are refused"
-        );
-        assert!(g.iter().filter(|g| g.kind == GapKind::Unsupported).count() >= 2);
+        assert_eq!((names, g.len()), (vec!["real"], 0));
     }
 
     #[test]
-    fn a_multi_line_value_under_a_refused_key_is_still_skipped() {
-        let text = "[package]\nname = \"p\"\n\"a\\u0062\" = \"\"\"\n[dependencies]\nx = \"1\"\n\"\"\"\n'lit = \"\"\"' = 1\n[dependencies]\ny = \"1\"\n";
-        let (m, _) = parsed(text);
+    fn multi_line_strings_inside_arrays_are_tracked_to_their_end() {
+        let text = "[package]\nnotes = [\"\"\"\n\"]\n[dependencies]\nphantom = \"1\"\n\"\"\", '''\n]\n[workspace]\n''']\n[dependencies]\nreal = \"1\"\n";
+        let (m, g) = parsed(text);
         let names: Vec<_> = m.deps.iter().map(|d| d.name.as_str()).collect();
-        assert_eq!(
-            names,
-            ["y"],
-            "no dependency may come from inside the string"
-        );
+        assert_eq!((names, m.workspace, g.len()), (vec!["real"], false, 0));
     }
 
     #[test]
@@ -792,7 +759,11 @@ mod tests {
         let text = "[package]\nname = \"p\"\nd = \"\"\"\nends here \\\\\"\"\"\n[dependencies]\nok = \"1\"\nk = \"\"\"a \\\"\"\" b\"\"\"\nafter = \"1\"\n";
         let (m, _) = parsed(text);
         let names: Vec<_> = m.deps.iter().map(|d| d.name.as_str()).collect();
-        assert_eq!(names, ["after", "ok"], "deps are sorted; both survive");
+        assert_eq!(
+            names,
+            ["after", "k", "ok"],
+            "deps are sorted; all three keys survive the strings"
+        );
     }
 
     #[test]

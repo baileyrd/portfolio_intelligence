@@ -160,7 +160,7 @@ fn optional_features_target_edges_git_and_dotted_forms() {
     );
     let extra = z.features.iter().find(|(n, _)| n == "extra").unwrap();
     assert_eq!(extra.1, ["dep:left-pad", "fast"]);
-    // multi-line strings are outside the subset: skipped whole, so their text is never a table or key
+    // a multi-line string is read whole, so its text is never a table or key; the unreadable last line is a gap
     assert!(!z.workspace && z.members.is_empty());
     assert!(!z.deps.iter().any(|d| d.name == "fake-from-string"));
     assert!(i
@@ -224,9 +224,8 @@ fn hostile_manifest_text_is_data_never_followed() {
     assert!(g
         .iter()
         .any(|(_, l, k)| *l == Some(6) && *k == GapKind::Unsupported));
-    assert!(g
-        .iter()
-        .any(|(_, l, k)| *l == Some(7) && *k == GapKind::Unsupported));
+    // parsing stops at the first unreadable line: `broken` on line 7 is never read or guessed
+    assert!(!g.iter().any(|(_, l, _)| *l == Some(7)));
 }
 
 #[test]
