@@ -108,8 +108,14 @@ pub fn build(
     is_stale: &dyn Fn(&Candidate) -> bool,
 ) -> Dossier {
     let (ra, rb) = (&overlap.a.repository_id, &overlap.b.repository_id);
-    let fa = facts.iter().find(|f| &f.repository_id == ra);
-    let fb = facts.iter().find(|f| &f.repository_id == rb);
+    // Facts count only at the exact revision of each side's capability evidence.
+    let at = |s: &Side| -> Vec<&RepoFacts> {
+        facts
+            .iter()
+            .filter(|f| f.repository_id == s.repository_id && f.commit == s.evidence.commit)
+            .collect()
+    };
+    let (fa, fb) = (at(&overlap.a), at(&overlap.b));
     let both: Vec<Candidate> = a_caps.iter().chain(b_caps).cloned().collect();
     let all = compare(&both, facts, is_stale, usize::MAX);
     let matched = |repo: &String, contract: &String| {
@@ -142,7 +148,7 @@ pub fn build(
     };
     let findings = ALL
         .iter()
-        .map(|&d| finding(d, overlap, fa, fb, &decisions))
+        .map(|&d| finding(d, overlap, &fa, &fb, &decisions))
         .collect();
     Dossier {
         overlap: overlap.clone(),
@@ -176,8 +182,8 @@ fn unknown(dimension: Dimension, why: &str) -> Finding {
 fn finding(
     d: Dimension,
     o: &Overlap,
-    fa: Option<&RepoFacts>,
-    fb: Option<&RepoFacts>,
+    fa: &[&RepoFacts],
+    fb: &[&RepoFacts],
     decisions: &[OwnerDecision],
 ) -> Finding {
     let both = vec![cite(&o.a), cite(&o.b)];
@@ -211,8 +217,8 @@ fn finding(
                 cites: both,
             }
         }
-        Dimension::Interfaces => match (fa, fb) {
-            (Some(_), Some(_)) => {
+        Dimension::Interfaces => match (fa.is_empty(), fb.is_empty()) {
+            (false, false) => {
                 let s = &o.support;
                 let (verdict, summary) = match &s.link {
                     Some(l) => (
@@ -245,8 +251,8 @@ fn finding(
             ),
         },
         Dimension::Behavior => {
-            let tests = |f: Option<&RepoFacts>| {
-                f.is_some_and(|f| {
+            let tests = |f: &[&RepoFacts]| {
+                f.iter().any(|f| {
                     f.paths
                         .iter()
                         .any(|p| p.to_ascii_lowercase().contains("test"))
