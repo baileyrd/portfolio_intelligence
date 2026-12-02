@@ -91,6 +91,8 @@ pub struct Dossier {
     /// One finding per [`Dimension`], in declaration order.
     pub findings: Vec<Finding>,
     /// Documented contracts of the first side's repository with no counterpart in the second's.
+    /// Only a shipped, agreeing match counts as a counterpart: planned, name-only and complementary
+    /// matches stay listed, so coverage is never inferred from them.
     pub only_a: Vec<String>,
     pub only_b: Vec<String>,
     pub decisions: Vec<OwnerDecision>,
@@ -124,7 +126,7 @@ pub fn build(
             sides
                 .iter()
                 .any(|s| &s.repository_id == repo && &s.contract == contract)
-                && matches!(o.kind, Kind::SupportedOverlap | Kind::PlannedOverlap)
+                && o.kind == Kind::SupportedOverlap
         })
     };
     let only = |caps: &[Candidate]| -> Vec<String> {
