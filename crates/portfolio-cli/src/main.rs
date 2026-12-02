@@ -1,6 +1,7 @@
 use portfolio_adapters::registry::RegistrySqliteStore;
 use portfolio_adapters::{read_fixture, SqliteStore};
 use portfolio_app::{
+    agent_query,
     capability_query::{self, WireRequest},
     registry::{NoAuthority, RegistryAccess},
     registry_query::Request,
@@ -32,7 +33,7 @@ fn run() -> Result<i32> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.is_empty() || args == ["--help"] {
         println!(
-            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | extract CONFIG_JSON OUTPUT_JSON | policy CONFIG_JSON SYNC_DATABASE EXTRACTION_JSON DRAFT_JSON | publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE | activity CONFIG_JSON DATABASE OUTPUT_JSON | city CONFIG_JSON DATABASE [ACTIVITY_JSON] | resume INPUT_JSON"
+            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | agent-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | extract CONFIG_JSON OUTPUT_JSON | policy CONFIG_JSON SYNC_DATABASE EXTRACTION_JSON DRAFT_JSON | publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE | activity CONFIG_JSON DATABASE OUTPUT_JSON | city CONFIG_JSON DATABASE [ACTIVITY_JSON] | resume INPUT_JSON"
         );
         return Ok(0);
     }
@@ -52,6 +53,16 @@ fn run() -> Result<i32> {
                 .query_snapshot(&args[2])?;
             let response = capability_query::query(&model, &request, &policy, &NoAuthority)?;
             // Valid but partial output has its own exit status, like a partial sync.
+            code = if response.partial { 2 } else { 0 };
+            serde_json::to_value(response)?
+        }
+        "agent-query" if args.len() == 5 => {
+            let policy = read_policy(&args[4])?;
+            let request: agent_query::WireRequest =
+                serde_json::from_slice(&std::fs::read(&args[3])?)?;
+            let model = RegistrySqliteStore::open_read_only(Path::new(&args[1]))?
+                .query_snapshot(&args[2])?;
+            let response = agent_query::query(&model, &request, &policy, &NoAuthority)?;
             code = if response.partial { 2 } else { 0 };
             serde_json::to_value(response)?
         }

@@ -23,6 +23,7 @@ The first import reports `inserted: true`; the second reports `false`. Report/co
 - `github-discovery`: Read-only GitHub repository metadata sync with checkpoints and conditional refresh
 - `overlap-candidates`: Advisory overlap candidates between documented capabilities
 - `capability-query`: Read-only capability queries filtered by the current grant
+- `agent-query`: The eight agent queries (`portfolio-agent-query-v1`, [contract](contracts/v2/AGENT-QUERY.md)): read-only, grant-filtered, paged, candidates and gaps only
 
 ## Validate
 
