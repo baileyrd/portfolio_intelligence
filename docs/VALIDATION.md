@@ -411,7 +411,7 @@ Not covered: transactional publish, crash/stale-writer recovery, grant-filtered 
 
 ## M7.3 — #1048 workbench (local implementer evidence)
 
-`crates/portfolio-cli/tests/workbench.rs` (2): self-contained page with no external reference, bundle content, revoked source leaves no trace, partial exit 2, hostile `</script>` escaped, template marker check. `scripts/test_workbench.js` (Chromium, run by hand, passed): list and scope, arrow keys, view switching with persistent scope, filter empty state, relationship navigation and Backspace, no page errors, no network. Not covered: CI browser run, screen-reader testing.
+`crates/portfolio-cli/tests/workbench.rs` (2): self-contained page with no external reference, bundle content, revoked source leaves no trace, partial exit 2, hostile `</script>` escaped, template marker check. `scripts/test_workbench.js` (Chromium, run by hand, passed): list and scope, arrow keys, view switching with persistent scope, filter empty state, relationship navigation and Backspace, no page errors, no network. `scripts/test_workbench_qualifiers.js` (Chromium, synthetic bundle, run by hand, passed; fails on the template before the fix): Priorities shows `dates uncertain` and `stale` for the uncertain, stale claim and neither for the certain, fresh one. Not covered: CI browser run, screen-reader testing.
 
 ## M7.4 — #1049 planning preview (local implementer evidence)
 
