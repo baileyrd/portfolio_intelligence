@@ -217,39 +217,36 @@ fn finding(
                 cites: both,
             }
         }
-        Dimension::Interfaces => match (fa.is_empty(), fb.is_empty()) {
-            (false, false) => {
-                let s = &o.support;
-                let (verdict, summary) = match &s.link {
-                    Some(l) => (
-                        Verdict::Difference,
-                        format!(
-                            "{} depends on package {} published by {}: separate contracts, one consumes the other.",
-                            l.consumer, l.package, l.provider
-                        ),
-                    ),
-                    None if !s.shared_dependencies.is_empty() || !s.shared_paths.is_empty() => (
-                        Verdict::Agreement,
-                        format!(
-                            "Shared dependencies: {}; shared structure: {}. Shared parts do not make interfaces equal.",
-                            list(&s.shared_dependencies),
-                            list(&s.shared_paths)
-                        ),
-                    ),
-                    None => (Verdict::Difference, "No shared declared dependencies or structure.".into()),
-                };
-                Finding {
-                    dimension: d,
-                    verdict,
-                    summary,
-                    cites: both,
-                }
+        Dimension::Interfaces => {
+            if fa.is_empty() || fb.is_empty() {
+                return unknown(
+                    d,
+                    "Dependency and structure facts are missing at the evidence revision for a side; interfaces not compared.",
+                );
             }
-            _ => unknown(
-                d,
-                "Dependency and structure facts are missing for a side; interfaces not compared.",
-            ),
-        },
+            let s = &o.support;
+            // Only a declared dependency between the two repositories is interface evidence. Shared
+            // dependencies or paths are structure, reported but never a verdict.
+            match &s.link {
+                Some(l) => Finding {
+                    dimension: d,
+                    verdict: Verdict::Difference,
+                    summary: format!(
+                        "{} depends on package {} published by {}: separate contracts, one consumes the other.",
+                        l.consumer, l.package, l.provider
+                    ),
+                    cites: both,
+                },
+                None => unknown(
+                    d,
+                    &format!(
+                        "No comparable interface evidence. Structure only (not a verdict): shared dependencies: {}; shared paths: {}.",
+                        list(&s.shared_dependencies),
+                        list(&s.shared_paths)
+                    ),
+                ),
+            }
+        }
         Dimension::Behavior => {
             let tests = |f: &[&RepoFacts]| {
                 f.iter().any(|f| {

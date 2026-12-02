@@ -52,7 +52,9 @@ fn positive_overlap_shows_agreement_differences_and_unknowns() {
     let d = dossier(&a, &b, &f, &[]);
     assert_eq!(d.findings.len(), 7);
     assert_eq!(verdict(&d, Dimension::Operations), Verdict::Agreement);
-    assert_eq!(verdict(&d, Dimension::Interfaces), Verdict::Agreement);
+    // Shared tokio/src are structure, not interface evidence: the verdict stays unknown.
+    assert_eq!(verdict(&d, Dimension::Interfaces), Verdict::Unknown);
+    assert!(d.findings[1].summary.contains("shared dependencies: tokio"));
     for u in [
         Dimension::Behavior,
         Dimension::Constraints,
@@ -162,4 +164,25 @@ fn dossier_ignores_facts_pinned_to_another_revision() {
     let d = dossier(&a, &b, &f, &[]);
     assert_eq!(verdict(&d, Dimension::Interfaces), Verdict::Unknown);
     assert!(d.findings[2].summary.contains("no / no"));
+}
+
+#[test]
+fn interface_verdicts_need_a_declared_dependency_not_bare_structure() {
+    let a = caps("repo-a", GW);
+    let b = caps("repo-b", ER);
+    for f in [
+        vec![
+            facts("repo-a", &[], &[], &[]),
+            facts("repo-b", &[], &[], &[]),
+        ],
+        vec![
+            facts("repo-a", &[], &[], &["src"]),
+            facts("repo-b", &[], &[], &["src"]),
+        ],
+    ] {
+        assert_eq!(
+            verdict(&dossier(&a, &b, &f, &[]), Dimension::Interfaces),
+            Verdict::Unknown
+        );
+    }
 }
