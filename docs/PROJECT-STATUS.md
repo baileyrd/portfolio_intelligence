@@ -210,3 +210,7 @@ Stacked on #1029 (PR #60). Adds the in-memory `portfolio_app::depgraph`: typed p
 ## M3.4 / #1031 residual — capability evidence from Cargo and sources — November 30, 2026
 
 Stacked on #1030. Adds the additive [capability evidence contract](../contracts/v1/CAPABILITY-EVIDENCE.md) and `capability-evidence/1`: inferred, heuristic candidates (package, dependency, feature, export, test) with exact commit/path/blob/hash/line evidence and low/medium confidence, plus unchanged-content skipping keyed on content hashes (not commit). Tests: same names across repositories never share a contract, dependency-only guesses stay low confidence, hostile source text, file limits, failed reads never reused. Reuses the #1029 inventory; no new crate, CLI or persistence. **#1031 stays open until independent exact-head review and CI (D6, D41).**
+
+## M3.5 / #1032 — capability inventory acceptance evidence — November 30, 2026
+
+Stacked on the #1031 residual. Adds an end-to-end cohort test (five pinned fixture repositories through inventory, graph, evidence and impact queries, with golden counts and false-overlap checks) and the [acceptance report](M3-CAPABILITY-ACCEPTANCE.md) with reuse seams and explicit semantic-coverage gaps. The Rusty Mill/Converge comparison is **not** done (interfaces unavailable). **No independent acceptance is recorded; #1032 stays open (D6, D41).**
