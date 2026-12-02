@@ -126,6 +126,8 @@ fn owner_decisions_govern_and_retire_is_never_inferred() {
             (Some(stance), Confidence::OwnerDecided)
         );
         assert_eq!(r.decisions, ["D1"]);
+        // Decisions carry no target side, so none is derived from capability counts.
+        assert!(r.canonical_candidate.is_none());
     }
     let all_inferred = [
         rec(GW, ER, &known(), &[]),

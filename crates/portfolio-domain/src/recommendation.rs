@@ -85,10 +85,9 @@ pub fn recommend(d: &Dossier) -> Recommendation {
         r.action = Some(stance);
         r.confidence = Confidence::OwnerDecided;
         r.rationale = format!(
-            "The owner already decided {}; that governs.",
+            "The owner already decided {}; that governs. A decision records no target side, so agreement on direction is not established and no canonical side is inferred: read the cited decisions.",
             join(&stances)
         );
-        r.canonical_candidate = canonical(d, stance);
         r.tradeoffs = tradeoffs(stance, &r.potential_loss);
         return r;
     }
