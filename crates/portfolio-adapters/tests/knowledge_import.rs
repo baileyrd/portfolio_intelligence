@@ -175,6 +175,14 @@ fn malformed_large_and_wrong_scope_inputs_fail_explicitly() {
         one(br#"[{"id":"a"},[[[]]]]"#),
         Err(ImportError::TooManyDocuments)
     );
+    assert_eq!(
+        one(br#"[{"id":"a"},{"id":"b"} "#),
+        Err(ImportError::Malformed)
+    );
+    assert_eq!(
+        one(br#"[{"id":"a"},{"id":"b"}] x"#),
+        Err(ImportError::Malformed)
+    );
     assert_eq!(one(br#"[{"id":"a"},"#), Err(ImportError::Malformed));
     assert_eq!(one(br#"[{"id":"a"}] x"#), Err(ImportError::Malformed));
     assert_eq!(one(b"[]"), Err(ImportError::Empty));
