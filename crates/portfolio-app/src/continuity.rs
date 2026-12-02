@@ -29,20 +29,23 @@ pub fn from_candidates(c: &Candidates) -> Vec<Observation> {
             };
             let (family, locator) = match &i.origin {
                 Origin::Knowledge {
+                    scope_id,
                     source_id,
                     sha256,
                     locator,
-                    ..
-                } => (Family::Knowledge, format!("{source_id}:{locator}@{sha256}")),
+                } => (
+                    Family::Knowledge,
+                    format!("{scope_id}/{source_id}:{locator}@{sha256}"),
+                ),
                 Origin::Memory {
+                    scope_id,
                     memory_id,
                     revision,
-                    ..
                 } => (
                     Family::Memory,
                     match revision {
-                        Some(r) => format!("{memory_id}@{r}"),
-                        None => memory_id.clone(),
+                        Some(r) => format!("{scope_id}/{memory_id}@{r}"),
+                        None => format!("{scope_id}/{memory_id}"),
                     },
                 ),
             };

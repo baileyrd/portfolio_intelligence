@@ -387,7 +387,7 @@ fn same_decision_text_stays_distinct_when_current_expired_or_superseded() {
     assert_eq!(of(Standing::Current).sources.len(), 1);
     assert!(of(Standing::Current).sources[0]
         .locator
-        .starts_with("m-active"));
+        .starts_with("mem/m-active"));
     assert_eq!(of(Standing::Historical).sources.len(), 3);
     assert_eq!(of(Standing::Uncertain).sources.len(), 2);
     assert_eq!(r.dormancy, Dormancy::Unknown);
@@ -406,7 +406,7 @@ fn historical_evidence_alone_is_never_a_current_decision_and_cites_its_revision(
     let rev = h.citation.revision.clone().unwrap();
     let obs =
         portfolio_app::continuity::from_candidates(&extract(&[], &[h], &[], &Grant::default()));
-    assert_eq!(obs[0].source.locator, format!("m1@{rev}"));
+    assert_eq!(obs[0].source.locator, format!("mem/m1@{rev}"));
     let input = ResumeInput {
         project_id: "p".into(),
         name: "P".into(),
@@ -422,4 +422,47 @@ fn historical_evidence_alone_is_never_a_current_decision_and_cites_its_revision(
         panic!("known")
     };
     assert!(items.iter().all(|i| i.standing == Standing::Historical));
+}
+
+#[test]
+fn identical_memory_ids_from_different_scopes_stay_separate_sources() {
+    use portfolio_domain::continuity::{resume, Field, FieldState, ResumeInput};
+    let a = hit(
+        "m1",
+        "Decision: Use SQLite",
+        "decision",
+        Writer::Human,
+        MemoryState::Active,
+    );
+    let mut b = hit(
+        "m1",
+        "Decision: Use SQLite",
+        "decision",
+        Writer::Human,
+        MemoryState::Active,
+    );
+    b.citation.scope.id = "other-store".into();
+    let obs =
+        portfolio_app::continuity::from_candidates(&extract(&[], &[a, b], &[], &Grant::default()));
+    let input = ResumeInput {
+        project_id: "p".into(),
+        name: "P".into(),
+        as_of: "2026-12-01T00:00:00Z".into(),
+        stale_after_days: 30,
+        dormant_after_days: 30,
+        sources: Default::default(),
+        last_push: None,
+        observations: obs,
+    };
+    let r = resume(&input).unwrap();
+    let FieldState::Known { items } = &r.fields[&Field::Decisions] else {
+        panic!("known")
+    };
+    assert_eq!(items.len(), 1);
+    let loc: Vec<_> = items[0]
+        .sources
+        .iter()
+        .map(|c| c.locator.as_str())
+        .collect();
+    assert_eq!(items[0].sources.len(), 2, "{loc:?}");
 }
