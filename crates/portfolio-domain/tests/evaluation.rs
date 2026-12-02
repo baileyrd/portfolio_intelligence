@@ -240,3 +240,18 @@ fn repeated_pair_labels_are_rejected_even_reversed() {
     f.labels.push(dup);
     assert!(evaluate(&f).is_err());
 }
+#[test]
+fn handoff_id_must_match_the_content_it_names() {
+    let p = proposal().unwrap();
+    let v = serde_json::to_value(&p).unwrap();
+    assert_eq!(serde_json::from_value::<Proposal>(v.clone()).unwrap(), p);
+    for (k, bad) in [
+        ("rationale", serde_json::json!("edited")),
+        ("proposed_action", serde_json::json!("retire")),
+        ("id", serde_json::json!("0".repeat(64))),
+    ] {
+        let mut e = v.clone();
+        e[k] = bad;
+        assert!(serde_json::from_value::<Proposal>(e).is_err(), "{k}");
+    }
+}
