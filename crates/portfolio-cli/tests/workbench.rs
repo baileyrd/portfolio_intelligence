@@ -152,4 +152,30 @@ fn the_template_check_refuses_a_missing_or_repeated_marker() {
     assert!(render("null /*BUNDLE*/ null /*BUNDLE*/", &json!({})).is_err());
     let hostile = render("[null /*BUNDLE*/]", &json!({"x":"</script><b>"})).unwrap();
     assert!(!hostile.contains("</script"));
+    // An HTML comment opener followed by a script opener would otherwise put the tokenizer in its
+    // double-escaped script state, so the data element never closes.
+    let tricky = render("[null /*BUNDLE*/]", &json!({"x":"<!--<script>"})).unwrap();
+    assert!(!tricky.contains('<') && !tricky.contains("<!--"));
+    let body: serde_json::Value = serde_json::from_str(&tricky).unwrap();
+    assert_eq!(
+        body[0]["x"], "<!--<script>",
+        "escaping round-trips through JSON"
+    );
+}
+
+#[test]
+fn the_page_shows_applicability_and_selection_qualifiers() {
+    let page = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../web/workbench/index.html"
+    ))
+    .unwrap();
+    for needle in [
+        "c.applicability",
+        "c.selection",
+        "qualifiers(r, p)",
+        "qualifiers(r, e)",
+    ] {
+        assert!(page.contains(needle), "template renders {needle}");
+    }
 }
