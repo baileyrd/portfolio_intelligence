@@ -1,0 +1,77 @@
+{
+ "project_id": "proj-dormant",
+ "name": "Atlas",
+ "as_of": "2026-11-30T00:00:00Z",
+ "stale_after_days": 90,
+ "dormant_after_days": 60,
+ "sources": {
+  "registry": "available",
+  "activity": "available",
+  "knowledge": "available",
+  "memory": "available",
+  "board": "available"
+ },
+ "last_push": "2026-10-20T00:00:00Z",
+ "observations": [
+  {
+   "field": "purpose",
+   "text": "Import external knowledge as evidence",
+   "basis": "observed",
+   "source": {
+    "family": "registry",
+    "locator": "claim-1"
+   },
+   "observed_at": "2026-06-01T00:00:00Z"
+  },
+  {
+   "field": "last_meaningful_activity",
+   "text": "Merged parser PR",
+   "basis": "observed",
+   "source": {
+    "family": "activity",
+    "locator": "pr-12"
+   },
+   "observed_at": "2026-08-01T00:00:00Z"
+  },
+  {
+   "field": "unfinished",
+   "text": "Persistent knowledge store",
+   "basis": "planned",
+   "source": {
+    "family": "board",
+    "locator": "#1033"
+   },
+   "observed_at": null
+  },
+  {
+   "field": "blockers",
+   "text": "Waiting on export format decision",
+   "basis": "observed",
+   "source": {
+    "family": "memory",
+    "locator": "mem-7"
+   },
+   "observed_at": "2026-08-02T00:00:00Z"
+  },
+  {
+   "field": "next_action",
+   "text": "Choose export formats",
+   "basis": "planned",
+   "source": {
+    "family": "board",
+    "locator": "#1033"
+   },
+   "observed_at": null
+  },
+  {
+   "field": "next_action",
+   "text": "choose export formats",
+   "basis": "planned",
+   "source": {
+    "family": "memory",
+    "locator": "mem-8"
+   },
+   "observed_at": null
+  }
+ ]
+}

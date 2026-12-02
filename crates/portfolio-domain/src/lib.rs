@@ -2,9 +2,17 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
+pub mod cargo;
 pub mod content;
+pub mod continuity;
 pub mod dossier;
+pub mod evidence;
+pub mod initiative;
+pub mod knowledge;
+pub mod ledger;
+pub mod memory;
 pub mod overlap;
+pub mod prioritization;
 pub mod recommendation;
 pub mod registry;
 pub mod source;
