@@ -113,14 +113,16 @@ impl Graph {
     fn add_edges(&mut self, repo: &str, m: &Manifest, all: &[Manifest]) {
         let Some(from) = node_id(m) else { return };
         for d in m.deps.iter().filter(|d| !d.workspace_decl) {
-            let source = match &d.source {
-                DepSource::Inherited => inherited(m, all, &d.name).unwrap_or(DepSource::Unknown),
-                s => s.clone(),
+            let (source, package) = match &d.source {
+                DepSource::Inherited => {
+                    inherited(m, all, &d.name).unwrap_or((DepSource::Unknown, d.package.clone()))
+                }
+                s => (s.clone(), d.package.clone()),
             };
             let (basis, targets) = match source {
                 DepSource::Path(dir) => (Basis::Path, vec![self.at_dir(repo, &dir)]),
                 DepSource::Registry | DepSource::Git(_) => {
-                    (Basis::NameMatch, self.by_name(repo, &d.package))
+                    (Basis::NameMatch, self.by_name(repo, &package))
                 }
                 // No usable source: the edge is kept so the dependency is not silently lost.
                 DepSource::Unknown | DepSource::Unsafe | DepSource::Inherited => {
@@ -195,12 +197,16 @@ impl Graph {
         current: &BTreeMap<String, String>,
     ) -> Result<Impact, UnknownPackage> {
         let reached = self.walk(changed, true)?;
-        let mut touched: BTreeSet<&str> = BTreeSet::from([changed.repository_id.as_str()]);
-        touched.extend(reached.iter().map(|r| r.node.repository_id.as_str()));
-        let unknown_repositories = touched
-            .into_iter()
+        // Every known repository counts, not only reached ones: an incomplete or stale repository
+        // may hold an unobserved dependent that traversal cannot reach.
+        let unknown_repositories = self
+            .commits
+            .keys()
+            .chain(&self.incomplete)
+            .chain(current.keys())
+            .chain([&changed.repository_id])
             .filter(|r| self.incomplete.contains(*r) || current.get(*r) != self.commits.get(*r))
-            .map(String::from)
+            .cloned()
             .collect();
         Ok(Impact {
             reached,
@@ -240,7 +246,7 @@ impl Graph {
 }
 
 /// Resolve `name = { workspace = true }` against the nearest enclosing `[workspace.dependencies]`.
-fn inherited(m: &Manifest, all: &[Manifest], name: &str) -> Option<DepSource> {
+fn inherited(m: &Manifest, all: &[Manifest], name: &str) -> Option<(DepSource, String)> {
     all.iter()
         .filter(|w| {
             w.workspace
@@ -253,5 +259,5 @@ fn inherited(m: &Manifest, all: &[Manifest], name: &str) -> Option<DepSource> {
                 .map(|d| (w.dir.len(), d))
         })
         .max_by_key(|(depth, _)| *depth)
-        .map(|(_, d)| d.source.clone())
+        .map(|(_, d)| (d.source.clone(), d.package.clone()))
 }
