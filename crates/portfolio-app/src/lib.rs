@@ -15,14 +15,17 @@ pub mod knowledge_import;
 pub mod ledger;
 pub mod memory_retrieval;
 pub mod overlap;
+pub mod priority_report;
 pub mod publication;
 pub mod publish_coordinator;
 pub mod registry;
 pub mod registry_query;
 pub mod registry_store;
 pub mod registry_transition;
+pub mod scoring;
 pub mod sync;
 pub mod sync_view;
+pub mod whatif;
 pub mod workbench;
 use portfolio_domain::source::{
     SourceCapabilities, SourcePage, SourceReadError, SourceReadRequest, SourceScope,
