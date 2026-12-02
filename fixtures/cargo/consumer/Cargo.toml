@@ -1,0 +1,6 @@
+[package]
+name = "consumer"
+
+[dependencies]
+vn-core = "0.1"
+serde = "1"

@@ -5,6 +5,7 @@ pub mod capability_view;
 pub mod cargo;
 pub mod city_view;
 pub mod content;
+pub mod depgraph;
 pub mod github;
 pub mod overlap;
 pub mod publication;

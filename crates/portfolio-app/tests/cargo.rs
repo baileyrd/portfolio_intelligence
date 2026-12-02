@@ -2,54 +2,12 @@
 use portfolio_app::cargo::*;
 use portfolio_app::content::{ContentRead, ContentReadPort};
 use portfolio_domain::cargo::*;
-use portfolio_domain::content::{ContentFile, ContentOutcome, GapKind};
+use portfolio_domain::content::{ContentOutcome, GapKind};
 use portfolio_domain::source::{SourceKind, SourceReadError, SourceScope};
 use std::collections::BTreeMap;
-use std::fs;
-use std::path::Path;
 
-const COMMIT: &str = "c1";
-
-/// A fixture directory as one repository at `COMMIT`; the blob id is the path (opaque).
-struct Repo(BTreeMap<String, String>);
-
-fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, String>) {
-    for e in fs::read_dir(dir).unwrap() {
-        let p = e.unwrap().path();
-        if p.is_dir() {
-            walk(root, &p, out);
-        } else {
-            let rel = p.strip_prefix(root).unwrap().to_str().unwrap().to_string();
-            out.insert(rel, fs::read_to_string(&p).unwrap());
-        }
-    }
-}
-
-fn fixture(name: &str) -> Repo {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../fixtures/cargo")
-        .join(name);
-    let mut files = BTreeMap::new();
-    walk(&root, &root, &mut files);
-    Repo(files)
-}
-
-impl ContentReadPort for Repo {
-    fn read(&self, r: &ContentRead) -> Result<ContentOutcome, SourceReadError> {
-        Ok(match self.0.get(r.path) {
-            None => ContentOutcome::Missing,
-            Some(t) => ContentOutcome::Found {
-                file: ContentFile {
-                    repository_id: r.repository_id.into(),
-                    path: r.path.into(),
-                    commit: r.commit.into(),
-                    blob_id: format!("blob:{}", r.path),
-                    text: t.clone(),
-                },
-            },
-        })
-    }
-}
+mod common;
+use common::*;
 
 fn run(repo: &Repo, id: &str, max_manifests: usize, max_bytes: usize) -> Inventory {
     let scope = SourceScope {
