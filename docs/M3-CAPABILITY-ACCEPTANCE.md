@@ -4,13 +4,13 @@ Prepared 2026-11-30 by the implementing thread. **This is evidence for review, n
 
 ## Scope evaluated
 
-Cohort: five fixture repositories pinned at one commit (`fixtures/cargo/`: `virtual-nested`, `consumer`, `exports`, `cycle`, `deps-zoo`). Pipeline, all in memory and read-only: Cargo inventory ([#1029](../contracts/v1/CARGO-INVENTORY.md), PR #60) -> dependency/impact graph (#1030, PR #65) -> capability evidence ([#1031 residual](../contracts/v1/CAPABILITY-EVIDENCE.md)) -> impact and dependency queries. The test is `crates/portfolio-app/tests/m3_acceptance.rs`.
+Cohort: five synthetic fixture repositories read from the working tree under one synthetic commit label `c1` (`fixtures/cargo/`: `virtual-nested`, `consumer`, `exports`, `cycle`, `deps-zoo`). Pipeline, all in memory and read-only: Cargo inventory ([#1029](../contracts/v1/CARGO-INVENTORY.md), PR #60) -> dependency/impact graph (#1030, PR #65) -> capability evidence ([#1031 residual](../contracts/v1/CAPABILITY-EVIDENCE.md)) -> impact and dependency queries. The test is `crates/portfolio-app/tests/m3_acceptance.rs`.
 
 ## Results against the acceptance criteria
 
 | Criterion | Result | Evidence |
 | --- | --- | --- |
-| Reproducible from pinned inputs | The whole pipeline run twice gives equal inventories, candidates and edges. Golden counts: 12 manifests, 9 packages, 24 edges, 40 candidates. | `cohort_results_are_reproducible_from_pinned_inputs` |
+| Deterministic over the supplied fixture bytes | The whole pipeline run twice gives equal inventories, candidates and edges. Golden counts: 12 manifests, 9 packages, 24 edges, 40 candidates. This is determinism for these bytes only. Binding to a real source commit is **not established**: the test reader echoes the requested commit and repository id, and no fixture identity (blob id or hash) is checked against a captured revision. | `cohort_results_are_deterministic_over_synthetic_fixtures` |
 | Observed / inferred / planned / approved distinctions | Manifest facts are `observed`; every capability candidate is `inferred`; path edges are certain, cross-repository name matches are only possible dependents. Nothing in the cohort is verified or owner-approved, and no type can express that. Planned status exists only in the documentation extractor (`docs-capabilities/1`), which this cohort does not exercise. | `observed_inferred_and_unapproved_stay_distinct` |
 | False-overlap fixtures | A dependency shared by several repositories (`serde`) stays a low-confidence `dependency` candidate with a distinct contract per package; an unrelated package gains no dependents. | `false_overlaps_do_not_become_shared_capabilities`, `same_names_in_two_repositories_never_share_a_contract` |
 | Unknowns explicit | Missing members, escaping paths, stale or unlisted commits and failed reads surface as gaps or `unknown_repositories`; an empty dependents list is never "no impact". | `unknown_impact_is_reported_not_hidden`, #1029 and #1030 tests |

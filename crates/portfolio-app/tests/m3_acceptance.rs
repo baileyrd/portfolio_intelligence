@@ -1,4 +1,4 @@
-//! #1032: the M3 cohort end to end from pinned inputs: inventory -> graph -> capability evidence -> queries.
+//! #1032: the M3 cohort end to end over synthetic fixtures (determinism only; no real source revision is bound): inventory -> graph -> capability evidence -> queries.
 mod common;
 use common::*;
 use portfolio_app::capability_evidence::{analyze, Limits as EvLimits, Outcome, Revision};
@@ -9,7 +9,7 @@ use portfolio_domain::source::{SourceKind, SourceScope};
 use portfolio_domain::Classification;
 use std::collections::BTreeMap;
 
-/// (fixture directory, repository id): five repositories pinned at `COMMIT`.
+/// (fixture directory, repository id): five synthetic repositories under the label `COMMIT`.
 const COHORT: [(&str, &str); 5] = [
     ("virtual-nested", "r1"),
     ("consumer", "r2"),
@@ -85,7 +85,7 @@ fn current() -> BTreeMap<String, String> {
 }
 
 #[test]
-fn cohort_results_are_reproducible_from_pinned_inputs() {
+fn cohort_results_are_deterministic_over_synthetic_fixtures() {
     let (a, b) = (pipeline(), pipeline());
     assert_eq!(a.inventories, b.inventories);
     assert_eq!(a.candidates, b.candidates);
