@@ -38,3 +38,12 @@ normalized value, weight, provenance label and a `stale` flag (caller policy ove
 ids; stale evidence is flagged, not dropped). `low_confidence` is set when coverage or the
 normalized `evidence_confidence` is below 50, or when nothing is known (no score). Ranking is
 score descending, unscored last, ties by subject, with `tied_with_previous` set.
+
+## What-if comparisons (#1044, `portfolio_app::whatif`)
+A scenario (`resume`, `consolidate{into}` or `archive` of one subject, plus owner estimate
+overrides) is compared with the baseline ranking over a read-only prerequisite graph
+(`examples/prioritization-whatif.json`). The report gives baseline and projected rankings, rank
+changes, transitive downstream dependents, assumptions and a feasibility state: `blocked`
+(unresolved prerequisites), `cyclic`, `unknown` (unknown node, consolidation target or remaining
+effort) or `no_known_blocker`, which is an assumption and not a plan. Downstream score impact is
+unknown unless an override states it. Nothing is applied, scheduled or written to Mill Board.

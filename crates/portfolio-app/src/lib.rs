@@ -24,6 +24,7 @@ pub mod registry_transition;
 pub mod scoring;
 pub mod sync;
 pub mod sync_view;
+pub mod whatif;
 use portfolio_domain::source::{
     SourceCapabilities, SourcePage, SourceReadError, SourceReadRequest, SourceScope,
 };
