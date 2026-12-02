@@ -174,7 +174,7 @@ fn the_page_shows_applicability_and_selection_qualifiers() {
         "c.applicability",
         "c.selection",
         "qualifiers(r, p)",
-        "qualifiers(r, e)",
+        "qualifiers(r, e); if (e.stale) r.append(badge(\"stale\")); return r; }), \"Nothing claims to pursue this.\"",
     ] {
         assert!(page.contains(needle), "template renders {needle}");
     }

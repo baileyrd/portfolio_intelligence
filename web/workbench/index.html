@@ -103,7 +103,7 @@ function renderGeneric(row) {
   if (state.tab === 1) box.append(section("Provisions", row.data.provisions.map(provision), "None claimed."));
   if (state.tab === 2) { box.append(el("p", "Candidate only: " + row.data.note, "dim")); box.append(section("Provisions", row.data.provisions.map(provision), "None."));
     const c = B.consolidation.find((x) => x.label === row.key); if (c) box.append(el("p", "Consolidation would need an owner decision. " + c.tradeoffs, "dim")); }
-  if (state.tab === 3) box.append(section("Pursued by", row.data.pursued_by.map((e) => { const r = el("div", undefined, "row"); r.append(ref(e.subject), badge(e.basis), badge(e.status)); return r; }), "Nothing claims to pursue this."));
+  if (state.tab === 3) box.append(section("Pursued by", row.data.pursued_by.map((e) => { const r = el("div", undefined, "row"); r.append(ref(e.subject), badge(e.basis), badge(e.status)); qualifiers(r, e); if (e.stale) r.append(badge("stale")); return r; }), "Nothing claims to pursue this."));
 }
 function renderDetail() {
   const rows = visible(), row = rows[state.sel], box = $("detail");
