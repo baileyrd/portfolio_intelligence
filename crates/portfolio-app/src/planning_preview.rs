@@ -102,7 +102,13 @@ fn norm(s: &str) -> String {
     lowered.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn title_for(row: &Json, label: &str) -> String {
+/// Whole-word containment on normalised text: `repo gh 1` is not found in `repo gh 10`.
+fn has_words(hay: &str, needle: &str) -> bool {
+    !needle.is_empty() && format!(" {hay} ").contains(&format!(" {needle} "))
+}
+
+/// The row key is part of the title so that two rows of one kind never share a card.
+fn title_for(row: &Json, label: &str, key: &str) -> String {
     let what = match row["kind"].as_str().unwrap_or("") {
         "fill_gap" => "Establish evidence for",
         "verify_planned" => "Verify planned capability of",
@@ -110,7 +116,7 @@ fn title_for(row: &Json, label: &str) -> String {
         "resolve_conflict" => "Resolve conflicting claims about",
         _ => "Follow up on",
     };
-    format!("{what} {label}")
+    format!("{what} {label} [{key}]")
 }
 
 fn prompt(p: &Choice, label: &str, row: &Json, title: &str) -> String {
@@ -183,7 +189,7 @@ pub fn preview(
             .find(|e| e.id == sel.project)
             .map_or(sel.project.clone(), |e| e.label.clone())
     };
-    let title = title_for(row, &label);
+    let title = title_for(row, &label, &sel.key);
     let fetched = board.cards(&sel.board_project);
     let unavailable = fetched.is_err();
     let cards: Vec<BoardCard> = fetched
@@ -195,8 +201,8 @@ pub fn preview(
     let same: Vec<BoardCard> = cards
         .iter()
         .filter(|c| {
-            norm(&c.title) == wanted
-                || (norm(&c.title).contains(&key) && norm(&c.title).contains(&project_id))
+            let t = norm(&c.title);
+            t == wanted || (has_words(&t, &key) && has_words(&t, &project_id))
         })
         .cloned()
         .collect();
@@ -208,7 +214,7 @@ pub fn preview(
         .into_iter()
         .filter(|c| {
             let t = norm(&c.title);
-            t.contains(&nl) || t.contains(&np)
+            has_words(&t, &nl) || has_words(&t, &np)
         })
         .collect();
     let proposal = Proposal {
