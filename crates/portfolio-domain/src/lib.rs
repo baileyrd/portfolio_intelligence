@@ -2,6 +2,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
+pub mod cargo;
 pub mod content;
 pub mod overlap;
 pub mod registry;
