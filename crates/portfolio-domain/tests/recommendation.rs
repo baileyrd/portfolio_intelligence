@@ -192,7 +192,7 @@ fn missing_facts_cap_confidence_and_report_is_stable() {
 }
 
 #[test]
-fn medium_confidence_needs_a_declared_dependency_and_no_loss() {
+fn a_declared_dependency_alone_does_not_raise_confidence() {
     let f = [
         facts("repo-a", &[], &["edge-core"]),
         facts("repo-b", &["edge-core"], &[]),
@@ -205,7 +205,7 @@ fn medium_confidence_needs_a_declared_dependency_and_no_loss() {
     );
     assert_eq!(
         (r.action, r.confidence),
-        (Some(Action::Retain), Confidence::Medium)
+        (Some(Action::Retain), Confidence::Low)
     );
 }
 #[test]
