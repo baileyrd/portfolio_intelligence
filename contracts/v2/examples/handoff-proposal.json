@@ -1,7 +1,7 @@
 {
   "contract": "portfolio-handoff-v1",
   "schema_version": 1,
-  "id": "a4450a5c4304ffc452749718977ed95fcc8991ef033dd8ffc6b8513d5ad1e88f",
+  "id": "46786051c3bdfcd4651ba34073c4eb71646905c47e9cfee5cfffdb70c0a3f159",
   "owner_system": "mill-board",
   "a": "docs-capabilities/1/repo-a/http-gateway",
   "b": "docs-capabilities/1/repo-b/edge-router",
@@ -14,6 +14,7 @@
     "docs-capabilities/1/repo-b/store"
   ],
   "remaining_validation": [
+    "Interfaces: No comparable interface evidence. Structure only (not a verdict): shared dependencies: none; shared paths: none.",
     "Behavior: Behavior not compared: no code run or read. Test paths present: no / no.",
     "Constraints: No constraint evidence (limits, licences, platforms) was read for either side.",
     "Security: No security evidence was read for either side.",
