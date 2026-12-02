@@ -1,0 +1,5 @@
+{"budget":800,"returned":3,"total_candidates":6,"trimmed":0,"memories":[
+ {"score":0.9,"memory":{"id":"m-a","content":"Decision: keep the parser shared.","memory_type":"decision","status":"active","sensitive":false,"written_by":"human","confidence":1.0,"valid_until":null,"updated_at":"2026-11-01T10:00:00+00:00","subject":"parser","predicate":"strategy","object":"shared","source_capture_id":"cap-1"}},
+ {"score":0.8,"memory":{"id":"m-b","content":"Decision: each repo keeps its own parser.","memory_type":"decision","status":"active","written_by":"model:x","confidence":0.6,"updated_at":"2026-11-02T10:00:00+00:00","subject":"parser","predicate":"strategy","object":"separate","doc_id":"doc-gone"}},
+ {"score":0.7,"memory":{"id":"m-c","content":"Use token ghp_abcdefghijklmnop1234 for CI.","memory_type":"fact","status":"active","written_by":"hook","valid_until":"2020-01-01T00:00:00Z","updated_at":"2019-12-01T00:00:00Z"}}
+]}
