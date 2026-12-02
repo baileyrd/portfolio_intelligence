@@ -202,3 +202,23 @@ fn interface_verdicts_need_a_declared_dependency_not_bare_structure() {
         );
     }
 }
+#[test]
+fn planned_counterparts_do_not_count_as_coverage() {
+    let a = caps(
+        "repo-a",
+        &format!("{GW}\n- `auth`: Verifies signed session tokens"),
+    );
+    let mut b = caps("repo-b", ER);
+    b.extend(
+        extract(&ContentFile {
+            repository_id: "repo-b".into(),
+            path: "PLAN.md".into(),
+            commit: "c1".into(),
+            blob_id: "b".into(),
+            text: "## Planned capabilities\n- `login`: Verifies signed session tokens\n".into(),
+        })
+        .0,
+    );
+    let d = dossier(&a, &b, &[], &[]);
+    assert!(d.only_a.iter().any(|c| c.contains("auth")));
+}
