@@ -1,6 +1,6 @@
 //! Bounded, revision-pinned extraction over a content-read port (#1031 MVP subset, D47).
 use portfolio_domain::content::{
-    bound_gaps, extract, gap, select_docs, Candidate, ContentOutcome, Gap, GapKind,
+    bound_gaps, extract, gap, select_docs, Candidate, ContentFile, ContentOutcome, Gap, GapKind,
 };
 use portfolio_domain::source::{SourceReadError, SourceScope};
 
@@ -34,6 +34,44 @@ pub struct Extraction {
     pub gaps: Vec<Gap>,
 }
 
+/// Read one file and classify every non-success as its distinct gap. A file that is not exactly the
+/// requested repository, commit and path is `WrongRevision`; one over the bound is `Truncated`.
+pub fn read_file(
+    port: &impl ContentReadPort,
+    scope: &SourceScope,
+    repository_id: &str,
+    commit: &str,
+    path: &str,
+    max_bytes: usize,
+) -> Result<ContentFile, GapKind> {
+    let request = ContentRead {
+        scope,
+        repository_id,
+        commit,
+        path,
+        max_bytes,
+    };
+    match port.read(&request) {
+        Ok(ContentOutcome::Found { file })
+            if file.commit != commit
+                || file.path != path
+                || file.repository_id != repository_id =>
+        {
+            Err(GapKind::WrongRevision)
+        }
+        Ok(ContentOutcome::Found { file }) if file.text.len() > max_bytes => {
+            Err(GapKind::Truncated)
+        }
+        Ok(ContentOutcome::Found { file }) => Ok(file),
+        Ok(ContentOutcome::Truncated) => Err(GapKind::Truncated),
+        Ok(ContentOutcome::Missing) => Err(GapKind::Missing),
+        Ok(ContentOutcome::Unsupported) => Err(GapKind::Unsupported),
+        Ok(ContentOutcome::HashMismatch) => Err(GapKind::HashMismatch),
+        Err(SourceReadError::Unauthorized) => Err(GapKind::Denied),
+        Err(_) => Err(GapKind::Unavailable),
+    }
+}
+
 /// Select, read and extract. `paths` is the caller's tree listing for `commit`. A truncated file
 /// yields no candidates (a prefix could hide a section) and an explicit gap.
 pub fn extract_repository(
@@ -56,39 +94,24 @@ pub fn extract_repository(
             gaps.push(gap(path, None, GapKind::Denied));
             continue;
         }
-        let request = ContentRead {
+        match read_file(
+            port,
             scope,
             repository_id,
             commit,
             path,
-            max_bytes: limits.max_bytes_per_file,
-        };
-        let kind = match port.read(&request) {
-            Ok(ContentOutcome::Found { file })
-                if file.commit != commit
-                    || file.path != path
-                    || file.repository_id != repository_id =>
-            {
-                GapKind::WrongRevision
-            }
-            Ok(ContentOutcome::Found { file }) if file.text.len() > limits.max_bytes_per_file => {
-                GapKind::Truncated
-            }
-            Ok(ContentOutcome::Found { file }) => {
+            limits.max_bytes_per_file,
+        ) {
+            Ok(file) => {
                 let (c, g) = extract(&file);
                 candidates.extend(c);
                 gaps.extend(g);
-                continue;
             }
-            Ok(ContentOutcome::Truncated) => GapKind::Truncated,
-            Ok(ContentOutcome::Missing) => GapKind::Missing,
-            Ok(ContentOutcome::Unsupported) => GapKind::Unsupported,
-            Ok(ContentOutcome::HashMismatch) => GapKind::HashMismatch,
-            Err(SourceReadError::Unauthorized) => GapKind::Denied,
-            Err(_) => GapKind::Unavailable,
-        };
-        gaps.push(gap(path, None, kind));
-        refused = kind == GapKind::Denied;
+            Err(kind) => {
+                gaps.push(gap(path, None, kind));
+                refused = kind == GapKind::Denied;
+            }
+        }
     }
     Extraction {
         candidates,

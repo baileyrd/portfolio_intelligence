@@ -1,6 +1,8 @@
+use portfolio_adapters::mcp;
 use portfolio_adapters::registry::RegistrySqliteStore;
 use portfolio_adapters::{read_fixture, SqliteStore};
 use portfolio_app::{
+    agent_query,
     capability_query::{self, WireRequest},
     registry::{NoAuthority, RegistryAccess},
     registry_query::Request,
@@ -28,11 +30,33 @@ fn read_policy(path: &str) -> Result<LocalReadPolicy> {
 use serde_json::json;
 mod live;
 use std::path::Path;
+/// Current UTC time as RFC 3339, from the system clock (civil-from-days, no dependency).
+fn utc_now() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
+    let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        rem / 3600,
+        rem % 3600 / 60,
+        rem % 60
+    )
+}
 fn run() -> Result<i32> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.is_empty() || args == ["--help"] {
         println!(
-            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | extract CONFIG_JSON OUTPUT_JSON | policy CONFIG_JSON SYNC_DATABASE EXTRACTION_JSON DRAFT_JSON | publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE | activity CONFIG_JSON DATABASE OUTPUT_JSON | city CONFIG_JSON DATABASE [ACTIVITY_JSON]"
+            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | agent-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | mcp-serve DATABASE REGISTRY_ID POLICY_JSON [KNOWLEDGE EFFECTIVE STALE_BEFORE] | extract CONFIG_JSON OUTPUT_JSON | policy CONFIG_JSON SYNC_DATABASE EXTRACTION_JSON DRAFT_JSON | publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE | activity CONFIG_JSON DATABASE OUTPUT_JSON | city CONFIG_JSON DATABASE [ACTIVITY_JSON] | resume INPUT_JSON"
         );
         return Ok(0);
     }
@@ -54,6 +78,53 @@ fn run() -> Result<i32> {
             // Valid but partial output has its own exit status, like a partial sync.
             code = if response.partial { 2 } else { 0 };
             serde_json::to_value(response)?
+        }
+        "agent-query" if args.len() == 5 => {
+            let policy = read_policy(&args[4])?;
+            let request: agent_query::WireRequest =
+                serde_json::from_slice(&std::fs::read(&args[3])?)?;
+            let model = RegistrySqliteStore::open_read_only(Path::new(&args[1]))?
+                .query_snapshot(&args[2])?;
+            let response = agent_query::query(&model, &request, &policy, &NoAuthority)?;
+            code = if response.partial { 2 } else { 0 };
+            serde_json::to_value(response)?
+        }
+        "mcp-serve" if args.len() == 4 || args.len() == 7 => {
+            let now = utc_now();
+            let d = agent_query::Defaults {
+                knowledge: args.get(4).cloned().unwrap_or_else(|| now.clone()),
+                effective: args.get(5).cloned().unwrap_or_else(|| now.clone()),
+                stale_before: args
+                    .get(6)
+                    .cloned()
+                    .unwrap_or_else(|| "1970-01-01T00:00:00Z".into()),
+            };
+            // Registry and policy are reread on every call: a revoked grant takes effect at once.
+            let call = |name: &str,
+                        a: &serde_json::Value|
+             -> std::result::Result<serde_json::Value, String> {
+                let run = || -> Result<serde_json::Value> {
+                    let request = agent_query::tool_request(name, a, &d)?;
+                    let model = RegistrySqliteStore::open_read_only(Path::new(&args[1]))?
+                        .query_snapshot(&args[2])?;
+                    let response = agent_query::query(
+                        &model,
+                        &request,
+                        &read_policy(&args[3])?,
+                        &NoAuthority,
+                    )?;
+                    Ok(serde_json::to_value(response)?)
+                };
+                run().map_err(|e| e.to_string())
+            };
+            let host = mcp::Host {
+                name: "portfolio-intelligence",
+                version: env!("CARGO_PKG_VERSION"),
+                tools: agent_query::tool_specs(),
+                call: &call,
+            };
+            mcp::serve(&host, std::io::stdin().lock(), std::io::stdout().lock())?;
+            return Ok(0);
         }
         "publish" if args.len() == 7 => {
             let policy = read_policy(&args[6])?;
@@ -99,6 +170,14 @@ fn run() -> Result<i32> {
             Path::new(&args[2]),
             args.get(3).map(Path::new),
         )?,
+        "resume" if args.len() == 2 => {
+            let input: portfolio_domain::continuity::ResumeInput =
+                serde_json::from_slice(&std::fs::read(&args[1])?)?;
+            serde_json::to_value(
+                portfolio_domain::continuity::resume(&input)
+                    .map_err(|_| "as_of is not an RFC 3339 timestamp")?,
+            )?
+        }
         "ingest" if args.len() == 3 => {
             let p = read_fixture(Path::new(&args[1]))?;
             let mut store = SqliteStore::open(Path::new(&args[2]))?;
