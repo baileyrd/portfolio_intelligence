@@ -214,3 +214,39 @@ Stacked on #1047 (owner direction 2026-11-30). Adds `portfolio_app::workbench`, 
 ## M7.4 / #1049 — planning preview — November 30, 2026
 
 Stacked on #1048 (owner direction 2026-11-30). Adds `portfolio_app::planning_preview`, a read-only `BoardRead` port with a file adapter, and `portfolio-cli plan-preview` ([contract](../contracts/v2/PLANNING-PREVIEW.md)): one selected `recommend_next_action` row becomes an existing-card match or a proposed card with evidence, candidate dependencies and a Codex prompt. Also adds a `key` field to those rows (additive). Preview only: no board write path exists; stale, wrong-project, hidden and unavailable-board cases are covered. The adapter reads an exported card file; a live Mill Board read adapter is not built (the board is reached through MCP, not a library). Pending independent exact-head review and CI; no self-approval, merge or Done.
+
+## M3.2 / #1029 — Cargo workspace inventory — November 30, 2026
+
+Base: main `41bedac`. Started on the owner's 2026-11-30 direction to start #1029 and accepting merged PR #53 for the #1028 dependency (to be recorded in the decision log by a separate docs change; this PR does not touch `docs/handoff`). Adds the additive [Cargo inventory contract](../contracts/v1/CARGO-INVENTORY.md), a pure bounded `Cargo.toml` reader (`cargo-inventory/1`, no new crate), a revision-pinned inventory over the content-read port, and two fixture workspaces under `fixtures/cargo/` (virtual and nested workspaces, path/git/renamed/inherited dependencies, optional features, target-specific edges, unsafe and missing paths). No graph, analyzer, schema, CLI or existing-contract change. **#1029 stays open until independent exact-head review and CI (D6, D41); no self-approval, merge or Done.**
+
+## M3.3 / #1030 — derived dependency and impact graph — November 30, 2026
+
+Stacked on #1029 (PR #60). Adds the in-memory `portfolio_app::depgraph`: typed package nodes and structural edges from Cargo inventories (observed `path` vs inferred cross-repository `name_match`), forward and reverse traversal, and an impact query that reports unknown repositories (gaps, stale or unlisted commits, duplicates) instead of "no impact". Cycle, missing-node, renamed/inherited, stale-revision, determinism and same-name-in-two-repositories tests over `fixtures/cargo/`. No persistence, contract version, CLI, scheduling or merge output. **#1030 stays open until independent exact-head review and CI (D6, D41).**
+
+## M3.4 / #1031 residual — capability evidence from Cargo and sources — November 30, 2026
+
+Stacked on #1030. Adds the additive [capability evidence contract](../contracts/v1/CAPABILITY-EVIDENCE.md) and `capability-evidence/1`: inferred, heuristic candidates (package, dependency, feature, export, test) with exact commit/path/blob/hash/line evidence and low/medium confidence, plus unchanged-content skipping keyed on content hashes (not commit). Tests: same names across repositories never share a contract, dependency-only guesses stay low confidence, hostile source text, file limits, failed reads never reused. Reuses the #1029 inventory; no new crate, CLI or persistence. **#1031 stays open until independent exact-head review and CI (D6, D41).**
+
+## M3.5 / #1032 — capability inventory acceptance evidence — November 30, 2026
+
+Stacked on the #1031 residual. Adds an end-to-end cohort test (five pinned fixture repositories through inventory, graph, evidence and impact queries, with golden counts and false-overlap checks) and the [acceptance report](M3-CAPABILITY-ACCEPTANCE.md) with reuse seams and explicit semantic-coverage gaps. The Rusty Mill/Converge comparison is **not** done (interfaces unavailable). **No independent acceptance is recorded; #1032 stays open (D6, D41).**
+
+## M4.1 / #1033 — conversation/Markdown export import — November 30, 2026
+
+Offline import only; it takes no position on the #1026/#1027 deferrals or the #1425 gate, and no decision row is recorded here. Domain `knowledge`, app `knowledge_import` (port, in-memory store, idempotent/cancellable import, tombstones), adapter parser for Markdown and ChatGPT `conversations.json`, fixture `fixtures/knowledge/conversations.json`. See [KNOWLEDGE-IMPORT.md](KNOWLEDGE-IMPORT.md). Not built: persistent store, CLI wiring, any other format. Pending independent review and exact-head CI.
+
+## M4.2 / #1034 — RemindMe retrieval and provenance — November 30, 2026
+
+Stacked on M4.1. Domain `memory`, app `memory_retrieval` port and `retrieve`, adapter envelope parser, fixtures under `fixtures/remind_me/`. See [REMIND-ME-RETRIEVAL.md](REMIND-ME-RETRIEVAL.md). Not built: live transport and credentials. Pending independent review and exact-head CI.
+
+## M4.3 / #1035 — Ledger seam — November 30, 2026
+
+Stacked on M4.2. Domain `ledger`, app `LedgerPort`/`DisabledLedger`/`ledger_status`, adapter export parser, fixture `fixtures/ledger/export.json`. See [LEDGER-SEAM.md](LEDGER-SEAM.md). **Live Ledger integration is not complete**: the upstream contract is missing. Pending independent review and exact-head CI.
+
+## M4.4 / #1036 — initiative and decision candidates — November 30, 2026
+
+Stacked on M4.3. Domain `initiative`, app `knowledge_candidates::extract`, annotated fixtures under `fixtures/candidates/`. See [KNOWLEDGE-CANDIDATES.md](KNOWLEDGE-CANDIDATES.md). Advisory only. Pending independent review and exact-head CI.
+
+## M4.5 / #1037 — resumption context — November 30, 2026
+
+Stacked on M4.4. Domain `continuity`, app `continuity::from_candidates`, CLI `resume`, golden fixtures under `fixtures/continuity/`. See [RESUMPTION-CONTEXT.md](RESUMPTION-CONTEXT.md). The #1026 dormancy piece it needs is an advisory hint inside this context; link inference and commit/release observations are not built. Pending independent review and exact-head CI.

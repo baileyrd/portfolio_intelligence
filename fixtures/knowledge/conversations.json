@@ -1,0 +1,12 @@
+[
+ {"id":"c1","title":"Idea: shared parser","create_time":1700000000.5,"update_time":1700000100,
+  "mapping":{
+   "n1":{"message":null},
+   "n2":{"message":{"id":"m2","author":{"role":"assistant"},"create_time":1700000050,"content":{"content_type":"text","parts":["Reuse the docs parser."]}}},
+   "n3":{"message":{"id":"m1","author":{"role":"user"},"create_time":1700000010,"content":{"content_type":"text","parts":["Should we share one parser?"]}}},
+   "n4":{"message":{"id":"m3","author":{"role":"tool"},"create_time":1700000060,"content":{"content_type":"code","parts":[{"image":1}]}}}
+  }},
+ {"id":"c2","title":null,"create_time":null,"update_time":null,
+  "mapping":{"n1":{"message":{"id":"x1","author":{"role":"user"},"create_time":null,"content":{"parts":["No timestamps here"]}}}}},
+ {"id":"c3","title":"Empty","mapping":{}}
+]
