@@ -105,6 +105,17 @@ fn agent_query(
     name: &str,
     project: &str,
 ) -> (Option<i32>, Value) {
+    let (code, stdout) = agent_query_raw(dir, db, policy, name, project);
+    (code, serde_json::from_slice(&stdout).unwrap_or(Value::Null))
+}
+/// The exit status and the exact bytes written to stdout.
+fn agent_query_raw(
+    dir: &Path,
+    db: &Path,
+    policy: &Path,
+    name: &str,
+    project: &str,
+) -> (Option<i32>, Vec<u8>) {
     let req = dir.join(format!("q-{name}.json"));
     let mut query = query_args(name, project);
     query["type"] = json!(name);
@@ -119,10 +130,7 @@ fn agent_query(
         ])
         .output()
         .unwrap();
-    (
-        o.status.code(),
-        serde_json::from_slice(&o.stdout).unwrap_or(Value::Null),
-    )
+    (o.status.code(), o.stdout)
 }
 fn mcp_all(db: &Path, policy: &Path, project: &str) -> Vec<Value> {
     let mut child = Command::new(env!("CARGO_BIN_EXE_portfolio-cli"))
@@ -318,19 +326,38 @@ fn a_revoked_source_disappears_from_every_surface() {
         .collect();
     let policy = write_policy(&dir, "kept.json", &kept);
     let project = repository_entity_id(1);
-    let mut seen = String::new();
+    // Each surface must answer successfully and still show the retained repository, so an error or
+    // a deny-everything regression cannot satisfy the absence check below.
+    let mut surfaces: Vec<(String, String)> = Vec::new();
     for q in QUERIES {
-        seen += &agent_query(&dir, &db, &policy, q, &project).1.to_string();
+        let (code, out) = agent_query(&dir, &db, &policy, q, &project);
+        assert_eq!(code, Some(0), "api {q} succeeds after revocation");
+        surfaces.push((format!("api {q}"), out.to_string()));
     }
-    seen += &mcp_all(&db, &policy, &project)
-        .iter()
-        .map(Value::to_string)
-        .collect::<String>();
-    seen += &workbench(&dir, &db, &policy).1;
-    assert!(
-        !seen.contains("repo-gh-2") && !seen.contains("r2.md"),
-        "no surface shows the revoked source"
-    );
+    for (q, out) in QUERIES.iter().zip(mcp_all(&db, &policy, &project)) {
+        assert!(out.is_object(), "mcp {q} returns structured content");
+        surfaces.push((format!("mcp {q}"), out.to_string()));
+    }
+    let (code, page) = workbench(&dir, &db, &policy);
+    assert_eq!(code, Some(0), "workbench builds after revocation");
+    surfaces.push(("workbench".into(), page));
+    for (name, text) in &surfaces {
+        assert!(
+            !text.contains("repo-gh-2") && !text.contains("r2.md"),
+            "{name} shows the revoked source"
+        );
+    }
+    for name in [
+        "api get_project_context",
+        "mcp get_project_context",
+        "workbench",
+    ] {
+        let text = &surfaces.iter().find(|(n, _)| n == name).unwrap().1;
+        assert!(
+            text.contains("repo-gh-1"),
+            "{name} keeps the retained repository"
+        );
+    }
     // Asking for the revoked project directly is the same empty answer as an unknown one.
     let hidden = agent_query(
         &dir,
@@ -364,8 +391,9 @@ fn backup_restore_and_corruption_never_return_a_wrong_answer() {
     // Corrupt the live file: an error and no output, never a partial or wrong answer.
     let bytes = std::fs::read(&db).unwrap();
     std::fs::write(&db, &bytes[..bytes.len() / 2]).unwrap();
-    let (code, out) = agent_query(&dir, &db, &policy, "get_project_context", &project);
-    assert_eq!((code, out), (Some(1), Value::Null));
+    let (code, stdout) = agent_query_raw(&dir, &db, &policy, "get_project_context", &project);
+    assert_eq!(code, Some(1));
+    assert!(stdout.is_empty(), "a failed query writes nothing to stdout");
     // Restore from the backup and the original answer returns.
     std::fs::copy(&backup, &db).unwrap();
     assert_eq!(
