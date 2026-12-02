@@ -207,8 +207,12 @@ fn a_card_for_another_row_of_the_same_kind_is_not_this_rows_card() {
     let first = run(&m, &open(), &sel(&key, &snap, &p), &board(vec![]));
     let title = first["proposal"]["title"].as_str().unwrap().to_string();
     assert!(
-        title.ends_with(&format!("[{key}]")),
+        title.contains(&format!("[{key}]")),
         "the row key is in the title"
+    );
+    assert!(
+        title.ends_with(&format!("({p})")),
+        "the project id is in the title"
     );
     let other = title.replace(&key, "fill_gap:undeclared:other");
     let v = run(
@@ -216,6 +220,25 @@ fn a_card_for_another_row_of_the_same_kind_is_not_this_rows_card() {
         &open(),
         &sel(&key, &snap, &p),
         &board(vec![card(8, &other, "portfolio_intelligence")]),
+    );
+    assert_eq!(v["outcome"], "proposed");
+}
+
+#[test]
+fn a_title_equal_up_to_the_project_id_is_another_projects_card() {
+    let m = registry(&[1, 10], &[], T1);
+    let (p1, p10) = (repository_entity_id(1), repository_entity_id(10));
+    let (key, snap) = current(&m, &open(), &p1);
+    let first = run(&m, &open(), &sel(&key, &snap, &p1), &board(vec![]));
+    let title = first["proposal"]["title"].as_str().unwrap().to_string();
+    // The same title for another project (or a label that normalises alike) is not this card.
+    let other = title.replace(&format!("({p1})"), &format!("({p10})"));
+    assert_ne!(other, title);
+    let v = run(
+        &m,
+        &open(),
+        &sel(&key, &snap, &p1),
+        &board(vec![card(11, &other, "portfolio_intelligence")]),
     );
     assert_eq!(v["outcome"], "proposed");
 }

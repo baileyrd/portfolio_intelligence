@@ -107,8 +107,9 @@ fn has_words(hay: &str, needle: &str) -> bool {
     !needle.is_empty() && format!(" {hay} ").contains(&format!(" {needle} "))
 }
 
-/// The row key is part of the title so that two rows of one kind never share a card.
-fn title_for(row: &Json, label: &str, key: &str) -> String {
+/// The row key and project id are part of the title, so neither two rows of one kind nor two
+/// projects whose labels normalise alike share a card.
+fn title_for(row: &Json, label: &str, key: &str, project: &str) -> String {
     let what = match row["kind"].as_str().unwrap_or("") {
         "fill_gap" => "Establish evidence for",
         "verify_planned" => "Verify planned capability of",
@@ -116,7 +117,7 @@ fn title_for(row: &Json, label: &str, key: &str) -> String {
         "resolve_conflict" => "Resolve conflicting claims about",
         _ => "Follow up on",
     };
-    format!("{what} {label} [{key}]")
+    format!("{what} {label} [{key}] ({project})")
 }
 
 fn prompt(p: &Choice, label: &str, row: &Json, title: &str) -> String {
@@ -189,7 +190,7 @@ pub fn preview(
             .find(|e| e.id == sel.project)
             .map_or(sel.project.clone(), |e| e.label.clone())
     };
-    let title = title_for(row, &label, &sel.key);
+    let title = title_for(row, &label, &sel.key, &sel.project);
     let fetched = board.cards(&sel.board_project);
     let unavailable = fetched.is_err();
     let cards: Vec<BoardCard> = fetched
