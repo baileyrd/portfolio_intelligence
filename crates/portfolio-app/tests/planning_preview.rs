@@ -200,6 +200,50 @@ fn an_existing_matching_card_is_reported_instead_of_a_proposal() {
 }
 
 #[test]
+fn a_card_for_another_row_of_the_same_kind_is_not_this_rows_card() {
+    let m = registry(&[1], &[], T1);
+    let p = repository_entity_id(1);
+    let (key, snap) = current(&m, &open(), &p);
+    let first = run(&m, &open(), &sel(&key, &snap, &p), &board(vec![]));
+    let title = first["proposal"]["title"].as_str().unwrap().to_string();
+    assert!(
+        title.ends_with(&format!("[{key}]")),
+        "the row key is in the title"
+    );
+    let other = title.replace(&key, "fill_gap:undeclared:other");
+    let v = run(
+        &m,
+        &open(),
+        &sel(&key, &snap, &p),
+        &board(vec![card(8, &other, "portfolio_intelligence")]),
+    );
+    assert_eq!(v["outcome"], "proposed");
+}
+
+#[test]
+fn project_ids_match_as_whole_words_not_substrings() {
+    let m = registry(&[1, 10], &[], T1);
+    let (p1, p10) = (repository_entity_id(1), repository_entity_id(10));
+    let (key, snap) = current(&m, &open(), &p1);
+    // A card that names the same row key for repo-gh-10 must not hide repo-gh-1's proposal.
+    let text = format!("{key} {p10}");
+    let b = board(vec![card(9, &text, "portfolio_intelligence")]);
+    let v = run(&m, &open(), &sel(&key, &snap, &p1), &b);
+    assert_eq!(
+        v["outcome"], "proposed",
+        "{p1} is not a substring match for {p10}"
+    );
+    // The same words for the selected project do match.
+    let own = board(vec![card(
+        10,
+        &format!("{key} {p1}"),
+        "portfolio_intelligence",
+    )]);
+    let v = run(&m, &open(), &sel(&key, &snap, &p1), &own);
+    assert_eq!(v["outcome"], "existing");
+}
+
+#[test]
 fn cards_of_another_board_project_never_count() {
     let m = registry(&[1], &[], T1);
     let p = repository_entity_id(1);
