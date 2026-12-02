@@ -67,7 +67,18 @@ pub struct Revision<'a> {
     pub paths: &'a [String],
 }
 
-/// Read, scan and derive. `previous` is an earlier [`Analysis::identity`]; when it matches, nothing is derived.
+/// An inventory must be exactly this repository at this commit, or nothing may be derived from it.
+fn provenance_gaps(inv: &Inventory, repository_id: &str, commit: &str) -> Vec<Gap> {
+    inv.manifests
+        .iter()
+        .filter(|m| m.repository_id != repository_id || m.provenance.commit != commit)
+        .map(|m| gap(&m.provenance.path, None, GapKind::WrongRevision))
+        .collect()
+}
+
+/// Read, scan and derive. `previous` is an earlier [`Analysis::identity`]; when it matches and nothing
+/// failed (here or in the inventory), nothing is derived. An inventory of another repository or commit
+/// is refused before any read: no candidates, a `wrong_revision` gap per manifest, and an empty identity.
 pub fn analyze(
     port: &impl ContentReadPort,
     rev: Revision,
@@ -81,11 +92,28 @@ pub fn analyze(
         commit,
         paths,
     } = rev;
-    let (selected, mut gaps) = select(inv, paths, limits.max_files);
-    let (mut scanned, mut refused): (Vec<Scanned>, bool) = (Vec::new(), false);
+    let mismatched = provenance_gaps(inv, repository_id, commit);
+    if !mismatched.is_empty() {
+        return Analysis {
+            identity: String::new(),
+            outcome: Outcome::Fresh(Vec::new()),
+            gaps: bound_gaps(mismatched),
+        };
+    }
+    let (selected, over) = select(inv, paths, limits.max_files);
+    // The inventory's own gaps are part of this analysis: a denial there stops further reads too.
+    let mut gaps = inv.gaps.clone();
+    gaps.extend(over);
+    let inventory_failed = inv
+        .gaps
+        .iter()
+        .any(|g| g.kind.is_failure() || g.kind == GapKind::Truncated);
+    let mut refused = inv.gaps.iter().any(|g| g.kind == GapKind::Denied);
+    let (mut scanned, mut read_failed): (Vec<Scanned>, bool) = (Vec::new(), false);
     for path in &selected {
         if refused {
             gaps.push(gap(path, None, GapKind::Denied));
+            read_failed = true;
             continue;
         }
         match read_file(
@@ -104,11 +132,12 @@ pub fn analyze(
             )),
             Err(kind) => {
                 gaps.push(gap(path, None, kind));
-                refused = kind == GapKind::Denied;
+                read_failed = true;
+                refused |= kind == GapKind::Denied;
             }
         }
     }
-    let failed = gaps.iter().any(|g| g.kind.is_failure());
+    let failed = read_failed || inventory_failed;
     let mut h = Sha256::new();
     h.update(format!("{ANALYZER}\n{repository_id}\n"));
     let mut inputs: Vec<(&str, &str)> = inv
@@ -121,8 +150,12 @@ pub fn analyze(
     for (p, s) in inputs {
         h.update(format!("{p}:{s}\n"));
     }
-    for g in gaps.iter().filter(|g| g.kind.is_failure()) {
-        h.update(format!("!{}:{:?}\n", g.path, g.kind));
+    // Tree-derived layout and every gap (read-limit, truncation, ...) change what is derived or examined.
+    for m in &inv.manifests {
+        h.update(format!("layout {}:{:?}\n", m.provenance.path, m.layout));
+    }
+    for g in &gaps {
+        h.update(format!("!{}:{:?}:{:?}\n", g.path, g.line, g.kind));
     }
     let identity = format!("{:x}", h.finalize());
     let outcome = if !failed && previous == Some(identity.as_str()) {

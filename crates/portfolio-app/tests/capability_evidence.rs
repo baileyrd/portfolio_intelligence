@@ -201,3 +201,108 @@ fn rebuild_is_deterministic() {
     let repo = fixture("exports");
     assert_eq!(run(&repo, "r1", None), run(&repo, "r1", None));
 }
+
+#[test]
+fn an_inventory_of_another_revision_or_repository_is_refused_before_any_read() {
+    use portfolio_domain::content::Gap;
+    let repo = fixture("exports");
+    let (paths, inv) = inventory(&repo, "r1");
+    for (id, commit) in [("r2", COMMIT), ("r1", "c2")] {
+        let rev = Revision {
+            scope: &scope(),
+            repository_id: id,
+            commit,
+            paths: &paths,
+        };
+        // an empty repository would fail every read, so refusal must come first
+        let a = analyze(&Repo(Default::default()), rev, &inv, LIMITS, None);
+        assert_eq!(a.outcome, Outcome::Fresh(Vec::new()));
+        assert!(a.identity.is_empty());
+        assert!(a
+            .gaps
+            .iter()
+            .all(|g: &Gap| g.kind == GapKind::WrongRevision));
+        assert!(!a.gaps.is_empty());
+    }
+}
+
+#[test]
+fn inventory_failures_stop_reads_and_block_reuse() {
+    use portfolio_domain::content::{ContentOutcome, Gap};
+    use portfolio_domain::source::SourceReadError;
+    use std::cell::Cell;
+    struct Counting<'a>(&'a Repo, Cell<usize>);
+    impl portfolio_app::content::ContentReadPort for Counting<'_> {
+        fn read(
+            &self,
+            r: &portfolio_app::content::ContentRead,
+        ) -> Result<ContentOutcome, SourceReadError> {
+            self.1.set(self.1.get() + 1);
+            self.0.read(r)
+        }
+    }
+    let repo = fixture("exports");
+    let first = run(&repo, "r1", None);
+    let (paths, mut inv) = inventory(&repo, "r1");
+    inv.gaps.push(Gap {
+        path: "other/Cargo.toml".into(),
+        line: None,
+        kind: GapKind::Denied,
+    });
+    let rev = Revision {
+        scope: &scope(),
+        repository_id: "r1",
+        commit: COMMIT,
+        paths: &paths,
+    };
+    let port = Counting(&repo, Cell::new(0));
+    let a = analyze(&port, rev, &inv, LIMITS, Some(&first.identity));
+    assert_eq!(port.1.get(), 0, "an upstream denial stops further reads");
+    assert!(matches!(a.outcome, Outcome::Fresh(_)));
+    assert!(a.gaps.iter().any(|g| g.kind == GapKind::Denied));
+    // a truncated inventory read blocks reuse of an otherwise identical analysis
+    let (_, mut inv) = inventory(&repo, "r1");
+    let same = analyze(&repo, rev, &inv, LIMITS, Some(&first.identity));
+    assert_eq!(same.outcome, Outcome::Reused);
+    inv.gaps.push(Gap {
+        path: "x/Cargo.toml".into(),
+        line: None,
+        kind: GapKind::Truncated,
+    });
+    let a = analyze(&repo, rev, &inv, LIMITS, Some(&first.identity));
+    assert!(matches!(a.outcome, Outcome::Fresh(_)));
+}
+
+#[test]
+fn file_limit_and_layout_changes_change_the_identity() {
+    let repo = fixture("exports");
+    let first = run(&repo, "r1", None);
+    let (paths, inv) = inventory(&repo, "r1");
+    let rev = Revision {
+        scope: &scope(),
+        repository_id: "r1",
+        commit: COMMIT,
+        paths: &paths,
+    };
+    let tight = Limits {
+        max_files: 0,
+        max_bytes_per_file: 65536,
+    };
+    let a = analyze(&repo, rev, &inv, tight, Some(&first.identity));
+    assert!(matches!(a.outcome, Outcome::Fresh(_)), "unexamined files");
+    // a binary-only package gains or loses its candidate with `src/main.rs`; the manifest is unchanged
+    let bin = Repo(
+        [
+            ("Cargo.toml", "[package]\nname = \"b\"\n"),
+            ("src/main.rs", "fn main() {}\n"),
+        ]
+        .map(|(p, t)| (p.to_string(), t.to_string()))
+        .into(),
+    );
+    let mut lib_less = Repo(bin.0.clone());
+    lib_less.0.remove("src/main.rs");
+    assert_ne!(
+        run(&bin, "r9", None).identity,
+        run(&lib_less, "r9", None).identity
+    );
+}
