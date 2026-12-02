@@ -1,0 +1,89 @@
+use std::path::Path;
+use std::process::Command;
+
+fn fixture(name: &str) -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/continuity")
+        .join(name)
+}
+
+fn run(input: &Path) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_portfolio-cli"))
+        .arg("resume")
+        .arg(input)
+        .output()
+        .unwrap()
+}
+
+fn json(bytes: &[u8]) -> serde_json::Value {
+    serde_json::from_slice(bytes).unwrap()
+}
+
+#[test]
+fn golden_contexts_match() {
+    for n in ["dormant", "conflict", "unavailable"] {
+        let out = run(&fixture(&format!("{n}.input.json")));
+        assert!(out.status.success(), "{n}");
+        let golden = json(&std::fs::read(fixture(&format!("{n}.golden.json"))).unwrap());
+        assert_eq!(json(&out.stdout), golden, "{n}");
+    }
+}
+
+#[test]
+fn dormant_but_not_abandoned_keeps_cited_intent() {
+    let v = json(&run(&fixture("dormant.input.json")).stdout);
+    assert_eq!(v["dormancy"], "dormant_with_open_intent");
+    assert_eq!(v["last_push"], "2026-10-20T00:00:00Z");
+    let next = &v["fields"]["next_action"]["items"][0];
+    assert_eq!(
+        next["sources"].as_array().unwrap().len(),
+        2,
+        "same text from two sources merges citations"
+    );
+    assert_eq!(
+        v["fields"]["last_meaningful_activity"]["items"][0]["stale"],
+        true
+    );
+}
+
+#[test]
+fn conflicting_evidence_is_shown_not_resolved_and_missing_is_not_invented() {
+    let v = json(&run(&fixture("conflict.input.json")).stdout);
+    assert_eq!(v["fields"]["purpose"]["state"], "conflicting");
+    assert_eq!(v["fields"]["purpose"]["items"].as_array().unwrap().len(), 2);
+    assert_eq!(v["fields"]["next_action"]["state"], "no_evidence");
+    assert_eq!(v["fields"]["blockers"]["state"], "no_evidence");
+    assert_eq!(v["dormancy"], "recent");
+    assert_eq!(
+        v["fields"]["implementation_status"]["items"][0]["stale"],
+        true
+    );
+}
+
+#[test]
+fn unavailable_sources_degrade_explicitly() {
+    let v = json(&run(&fixture("unavailable.input.json")).stdout);
+    assert_eq!(v["fields"]["purpose"]["state"], "known");
+    assert_eq!(v["fields"]["blockers"]["state"], "source_unavailable");
+    assert_eq!(
+        v["fields"]["blockers"]["sources"],
+        serde_json::json!(["memory", "board"])
+    );
+    assert_eq!(v["dormancy"], "unknown");
+}
+
+#[test]
+fn bad_timestamp_or_input_fails_without_success_json() {
+    let dir = std::env::temp_dir().join(format!("resume-bad-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut v = json(&std::fs::read(fixture("dormant.input.json")).unwrap());
+    v["as_of"] = "yesterday".into();
+    let bad = dir.join("bad.json");
+    std::fs::write(&bad, serde_json::to_vec(&v).unwrap()).unwrap();
+    let out = run(&bad);
+    assert!(!out.status.success() && out.stdout.is_empty());
+    std::fs::write(&bad, b"{}").unwrap();
+    let out = run(&bad);
+    assert!(!out.status.success() && out.stdout.is_empty());
+    std::fs::remove_dir_all(&dir).unwrap();
+}

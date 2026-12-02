@@ -1,0 +1,5 @@
+[{"id":"d1","title":"Planning","create_time":1700000000,"update_time":1700000100,"mapping":{
+ "a":{"message":{"id":"u1","author":{"role":"user"},"create_time":1700000001,"content":{"parts":["Idea: Atlas Importer\nWhat if we also had a nightly sync?\nnothing relevant here"]}}},
+ "b":{"message":{"id":"a1","author":{"role":"assistant"},"create_time":1700000002,"content":{"parts":["Idea: Atlas importer\nIdea: Cache Layer"]}}},
+ "c":{"message":{"id":"u2","author":{"role":"user"},"create_time":1700000003,"content":{"parts":["Decision: Use SQLite for the registry\nThe CLI must never write to GitHub"]}}}
+}}]
