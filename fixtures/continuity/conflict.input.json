@@ -1,0 +1,67 @@
+{
+ "project_id": "proj-conflict",
+ "name": "Bridge",
+ "as_of": "2026-11-30T00:00:00Z",
+ "stale_after_days": 90,
+ "dormant_after_days": 60,
+ "sources": {
+  "registry": "available",
+  "activity": "available",
+  "knowledge": "available",
+  "memory": "available",
+  "board": "available"
+ },
+ "last_push": null,
+ "observations": [
+  {
+   "field": "purpose",
+   "text": "Sync cards to GitHub",
+   "basis": "observed",
+   "source": {
+    "family": "registry",
+    "locator": "claim-2"
+   },
+   "observed_at": "2026-11-01T00:00:00Z"
+  },
+  {
+   "field": "purpose",
+   "text": "Read-only mirror of cards",
+   "basis": "owner_stated",
+   "source": {
+    "family": "memory",
+    "locator": "mem-9"
+   },
+   "observed_at": "2026-11-10T00:00:00Z"
+  },
+  {
+   "field": "implementation_status",
+   "text": "Prototype only",
+   "basis": "inferred",
+   "source": {
+    "family": "knowledge",
+    "locator": "chat-3:message:m1/user#1"
+   },
+   "observed_at": "2025-01-01T00:00:00Z"
+  },
+  {
+   "field": "last_meaningful_activity",
+   "text": "Release v0.2",
+   "basis": "observed",
+   "source": {
+    "family": "activity",
+    "locator": "rel-2"
+   },
+   "observed_at": "2026-11-20T00:00:00Z"
+  },
+  {
+   "field": "decisions",
+   "text": "Keep it read-only",
+   "basis": "owner_stated",
+   "source": {
+    "family": "memory",
+    "locator": "mem-9"
+   },
+   "observed_at": "2026-11-10T00:00:00Z"
+  }
+ ]
+}
