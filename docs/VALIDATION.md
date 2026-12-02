@@ -413,6 +413,10 @@ Not covered: transactional publish, crash/stale-writer recovery, grant-filtered 
 
 `crates/portfolio-cli/tests/workbench.rs` (2): self-contained page with no external reference, bundle content, revoked source leaves no trace, partial exit 2, hostile `</script>` escaped, template marker check. `scripts/test_workbench.js` (Chromium, run by hand, passed): list and scope, arrow keys, view switching with persistent scope, filter empty state, relationship navigation and Backspace, no page errors, no network. `scripts/test_workbench_qualifiers.js` (Chromium, synthetic bundle, run by hand, passed; fails on the template before the fix): Priorities shows `dates uncertain` and `stale` for the uncertain, stale claim and neither for the certain, fresh one. Not covered: CI browser run, screen-reader testing.
 
+## M7.4 — #1049 planning preview (local implementer evidence)
+
+`crates/portfolio-app/tests/planning_preview.rs` (5): proposal with evidence and prompt with exactly one board read, existing-card match, other-project cards ignored, unavailable board labelled, stale/hidden/unknown selection and the board not consulted. `crates/portfolio-cli/tests/plan_preview.rs` (1, real binary): board export untouched, missing board unavailable, unknown field refused. Not covered: live board.
+
 ## M4.1 — #1033 knowledge import
 
 `crates/portfolio-adapters/tests/knowledge_import.rs` and unit tests in `portfolio-domain::knowledge` cover repeat import, revision append, malformed/oversize/duplicate/wrong-scope input, cancellation with resume and stale checkpoints, unknown-coverage no-delete, complete-coverage tombstones with byte retention, restore, and chunking of large messages. Python checks are inapplicable.
