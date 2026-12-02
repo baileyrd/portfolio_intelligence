@@ -206,3 +206,7 @@ Base: main `41bedac`. Started on the owner's 2026-11-30 direction to start #1029
 ## M3.3 / #1030 — derived dependency and impact graph — November 30, 2026
 
 Stacked on #1029 (PR #60). Adds the in-memory `portfolio_app::depgraph`: typed package nodes and structural edges from Cargo inventories (observed `path` vs inferred cross-repository `name_match`), forward and reverse traversal, and an impact query that reports unknown repositories (gaps, stale or unlisted commits, duplicates) instead of "no impact". Cycle, missing-node, renamed/inherited, stale-revision, determinism and same-name-in-two-repositories tests over `fixtures/cargo/`. No persistence, contract version, CLI, scheduling or merge output. **#1030 stays open until independent exact-head review and CI (D6, D41).**
+
+## M3.4 / #1031 residual — capability evidence from Cargo and sources — November 30, 2026
+
+Stacked on #1030. Adds the additive [capability evidence contract](../contracts/v1/CAPABILITY-EVIDENCE.md) and `capability-evidence/1`: inferred, heuristic candidates (package, dependency, feature, export, test) with exact commit/path/blob/hash/line evidence and low/medium confidence, plus unchanged-content skipping keyed on content hashes (not commit). Tests: same names across repositories never share a contract, dependency-only guesses stay low confidence, hostile source text, file limits, failed reads never reused. Reuses the #1029 inventory; no new crate, CLI or persistence. **#1031 stays open until independent exact-head review and CI (D6, D41).**

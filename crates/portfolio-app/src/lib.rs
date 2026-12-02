@@ -1,5 +1,6 @@
 //! Deterministic read-only queries and the local snapshot persistence port.
 pub mod activity;
+pub mod capability_evidence;
 pub mod capability_query;
 pub mod capability_view;
 pub mod cargo;
