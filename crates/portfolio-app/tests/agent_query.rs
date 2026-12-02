@@ -297,6 +297,35 @@ fn incomplete_sync_marks_the_answer_partial() {
 }
 
 #[test]
+fn tool_calls_map_to_requests_and_refuse_unknown_tools_arguments_and_types() {
+    use portfolio_app::agent_query::{tool_request, tool_specs, Defaults};
+    use serde_json::json;
+    let d = Defaults {
+        knowledge: NOW.into(),
+        effective: NOW.into(),
+        stale_before: T1.into(),
+    };
+    assert_eq!(tool_specs().len(), 8);
+    let ok = tool_request(
+        "get_project_context",
+        &json!({"project": "p", "limit": 5}),
+        &d,
+    )
+    .unwrap();
+    assert_eq!((ok.limit, ok.knowledge.as_str()), (5, NOW));
+    for (name, args) in [
+        ("delete_project", json!({})),
+        ("get_project_context", json!({})),
+        ("identify_duplicates", json!({"x": 1})),
+        ("identify_duplicates", json!({"limit": "5"})),
+        ("identify_duplicates", json!([])),
+        ("get_project_context", json!({"project": 3})),
+    ] {
+        assert!(tool_request(name, &args, &d).is_err(), "{name} {args}");
+    }
+}
+
+#[test]
 fn provisions_keep_applicability_and_selection() {
     let m = registry(&[1], &[], T1);
     let caps = ask(

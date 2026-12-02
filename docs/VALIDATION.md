@@ -405,6 +405,10 @@ Not covered: transactional publish, crash/stale-writer recovery, grant-filtered 
 
 `crates/portfolio-app/tests/agent_query.rs` (8 tests): describe, label-only similarity/duplicates, evidence-only context/relationships/priorities/next actions, hidden = missing = absent, revocation equals never-existed across seven queries (no hidden IDs), paging covers each row once with a stable snapshot and one cursor error, contract/limit refusal, partial marking. `crates/portfolio-cli/tests/agent_query.rs` (2 tests, real binary): read-only, exit 2 when partial, revoked source and bad cursor. Not covered: live data, hosted API.
 
+## M7.2 — #1047 MCP stdio (local implementer evidence)
+
+`crates/portfolio-adapters/tests/mcp.rs` (5): discovery and version negotiation, structured calls and in-band tool errors, JSON-RPC error codes with the session surviving, silent cancellation, no write methods. `crates/portfolio-cli/tests/mcp_serve.rs` (1, real process over stdio): discover, call, argument errors, revoke a repository mid-session and see no trace. `agent_query` tool mapping test in the app crate. Not covered: a third-party MCP client, in-flight cancellation (none possible).
+
 ## M4.1 — #1033 knowledge import
 
 `crates/portfolio-adapters/tests/knowledge_import.rs` and unit tests in `portfolio-domain::knowledge` cover repeat import, revision append, malformed/oversize/duplicate/wrong-scope input, cancellation with resume and stale checkpoints, unknown-coverage no-delete, complete-coverage tombstones with byte retention, restore, and chunking of large messages. Python checks are inapplicable.

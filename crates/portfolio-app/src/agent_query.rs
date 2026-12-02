@@ -372,3 +372,111 @@ pub fn query(
         snapshot,
     })
 }
+
+/// Per-server defaults a tool call may override. Explicit, so a run is reproducible.
+#[derive(Clone, Debug)]
+pub struct Defaults {
+    pub knowledge: String,
+    pub effective: String,
+    pub stale_before: String,
+}
+
+const NAMES: [&str; 8] = [
+    "find_existing_capability",
+    "find_similar_projects",
+    "get_project_context",
+    "identify_duplicates",
+    "recommend_consolidation",
+    "get_portfolio_priorities",
+    "explain_project_relationships",
+    "recommend_next_action",
+];
+
+/// Read-only tool definitions (name, description, JSON input schema) for a protocol adapter.
+pub fn tool_specs() -> Vec<Json> {
+    let text = |d: &str| json!({"type": "string", "description": d});
+    describe()
+        .into_iter()
+        .zip(NAMES)
+        .map(|(d, name)| {
+            let mut props = json!({
+                "limit": {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT},
+                "cursor": text("next_cursor from the previous page, unchanged"),
+                "knowledge": text("RFC 3339 knowledge time; server default if omitted"),
+                "effective": text("RFC 3339 effective time; server default if omitted"),
+                "stale_before": text("evidence retrieved earlier is labelled stale"),
+            });
+            let mut required: Vec<&str> = Vec::new();
+            if !matches!(
+                name,
+                "find_existing_capability" | "identify_duplicates" | "recommend_consolidation" | "get_portfolio_priorities"
+            ) {
+                props["project"] = text("Project or repository entity id");
+                required.push("project");
+            }
+            if name == "find_existing_capability" {
+                props["capability"] = text("One capability id; all visible ones if omitted");
+            }
+            json!({"name": name, "description": d["limits"],
+                "inputSchema": {"type": "object", "properties": props, "required": required, "additionalProperties": false}})
+        })
+        .collect()
+}
+
+/// Map one tool call to a request. Unknown tools, unknown arguments and bad types are refused.
+pub fn tool_request(name: &str, args: &Json, d: &Defaults) -> Result<WireRequest> {
+    let spec = tool_specs()
+        .into_iter()
+        .find(|s| s["name"] == name)
+        .ok_or_else(|| format!("unknown tool: {name}"))?;
+    let obj = args.as_object().ok_or("arguments must be an object")?;
+    if let Some(k) = obj
+        .keys()
+        .find(|k| spec["inputSchema"]["properties"].get(k.as_str()).is_none())
+    {
+        return Err(format!("unknown argument: {k}").into());
+    }
+    let get = |k: &str| -> Result<Option<String>> {
+        match obj.get(k) {
+            None | Some(Json::Null) => Ok(None),
+            Some(Json::String(s)) => Ok(Some(s.clone())),
+            Some(_) => Err(format!("argument {k} must be a string").into()),
+        }
+    };
+    let need = |k: &str| -> Result<String> {
+        get(k)?.ok_or_else(|| format!("missing argument: {k}").into())
+    };
+    let limit = match obj.get("limit") {
+        None | Some(Json::Null) => 50,
+        Some(v) => v.as_u64().ok_or("limit must be an integer")? as usize,
+    };
+    let query = match name {
+        "find_existing_capability" => Query::FindExistingCapability {
+            capability: get("capability")?,
+        },
+        "find_similar_projects" => Query::FindSimilarProjects {
+            project: need("project")?,
+        },
+        "get_project_context" => Query::GetProjectContext {
+            project: need("project")?,
+        },
+        "identify_duplicates" => Query::IdentifyDuplicates,
+        "recommend_consolidation" => Query::RecommendConsolidation,
+        "get_portfolio_priorities" => Query::GetPortfolioPriorities,
+        "explain_project_relationships" => Query::ExplainProjectRelationships {
+            project: need("project")?,
+        },
+        _ => Query::RecommendNextAction {
+            project: need("project")?,
+        },
+    };
+    Ok(WireRequest {
+        contract: CONTRACT.into(),
+        knowledge: get("knowledge")?.unwrap_or_else(|| d.knowledge.clone()),
+        effective: get("effective")?.unwrap_or_else(|| d.effective.clone()),
+        stale_before: get("stale_before")?.unwrap_or_else(|| d.stale_before.clone()),
+        limit,
+        cursor: get("cursor")?,
+        query,
+    })
+}
