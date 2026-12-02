@@ -105,6 +105,22 @@ fn complementary_pair_keeps_the_incompatible_contract_visible() {
     assert!(i
         .summary
         .contains("repo-a depends on package edge-core published by repo-b"));
+    // Capability excerpts do not evidence a dependency, so none are cited for it.
+    assert!(i.cites.is_empty());
+    // A complementary pair is not coverage: both contracts stay listed as unmatched.
+    assert_eq!((d.only_a.len(), d.only_b.len()), (1, 1));
+}
+#[test]
+fn name_only_matches_do_not_count_as_covered() {
+    let a = caps(
+        "repo-a",
+        &format!("{GW}\n- `auth`: Verifies signed session tokens"),
+    );
+    let b = caps("repo-b", &format!("{ER}\n- `auth`"));
+    let d = dossier(&a, &b, &[], &[]);
+    assert_eq!(d.overlap.kind, Kind::SupportedOverlap);
+    assert!(d.only_a.iter().any(|c| c.contains("auth")));
+    assert!(d.only_b.iter().any(|c| c.contains("auth")));
 }
 #[test]
 fn retain_separately_case_reports_difference_and_recorded_decisions() {

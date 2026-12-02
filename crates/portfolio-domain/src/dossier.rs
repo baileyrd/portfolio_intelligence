@@ -124,7 +124,7 @@ pub fn build(
             sides
                 .iter()
                 .any(|s| &s.repository_id == repo && &s.contract == contract)
-                && o.kind != Kind::SameNameDifferentFunction
+                && matches!(o.kind, Kind::SupportedOverlap | Kind::PlannedOverlap)
         })
     };
     let only = |caps: &[Candidate]| -> Vec<String> {
@@ -232,10 +232,11 @@ fn finding(
                     dimension: d,
                     verdict: Verdict::Difference,
                     summary: format!(
-                        "{} depends on package {} published by {}: separate contracts, one consumes the other.",
+                        "{} depends on package {} published by {}: separate contracts, one consumes the other. Source: supplied repository facts at each evidence commit; no source locator is recorded for facts, so none is cited.",
                         l.consumer, l.package, l.provider
                     ),
-                    cites: both,
+                    // Capability excerpts do not evidence a dependency; citing them would mislead.
+                    cites: vec![],
                 },
                 None => unknown(
                     d,
