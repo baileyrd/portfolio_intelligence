@@ -1,0 +1,5 @@
+{"returned":3,"total_candidates":6,"trimmed":1,"trimmed_ids":["m-x"],"memories":[
+ {"score":0.5,"memory":{"id":"m-d","content":"old note","memory_type":"fact","status":"dormant","written_by":"importer:chat","updated_at":"2025-01-01T00:00:00Z"}},
+ {"score":0.4,"memory":{"id":"m-e","content":"private detail","memory_type":"fact","status":"active","sensitive":true,"written_by":"human","updated_at":"2026-11-03T00:00:00Z"}},
+ {"score":0.3,"memory":{"id":"m-f","content":"mystery","status":"quarantined","superseded_by":null}}
+]}

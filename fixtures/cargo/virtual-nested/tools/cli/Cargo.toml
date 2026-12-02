@@ -1,0 +1,6 @@
+[package]
+name = "vn-cli"
+
+[dependencies]
+vn-app = { path = "../../crates/app" }
+outside = { path = "../../../escape" }
