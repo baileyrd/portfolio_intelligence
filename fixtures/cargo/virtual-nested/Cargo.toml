@@ -1,0 +1,8 @@
+# Virtual workspace: no [package]
+[workspace]
+members = ["crates/*", "tools/cli", "tools/ghost"]
+exclude = ["crates/skip"]
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+local-core = { path = "crates/core" }
