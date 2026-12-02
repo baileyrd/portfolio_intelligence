@@ -11,6 +11,7 @@ pub mod knowledge;
 pub mod ledger;
 pub mod memory;
 pub mod overlap;
+pub mod prioritization;
 pub mod registry;
 pub mod source;
 pub mod taxonomy;
