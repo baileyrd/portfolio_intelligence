@@ -13,7 +13,7 @@ row: `project`, `key` (the row's `key`), `snapshot` (from the answer it was read
 
 Outcomes (`outcome`): `not_found` (row gone, project hidden or unknown: one identical answer),
 `stale` (the answer's snapshot changed; reread and reselect), `existing` (a card in `board_project`
-matches by normalized title or by row key plus project id; no proposal), `proposed` (title, body,
+matches by normalized title (which carries the row key and project id) or by whole-word row key plus project id; no proposal), `proposed` (title, body,
 acceptance, `related_cards` as candidate dependencies for a human to confirm, `registry_basis` with row
 evidence and snapshot, and a Codex prompt). `board` is `checked`, `unavailable` (the proposal is shown but
 duplicates were not ruled out: do not create it) or `not_consulted`. Cards of another board project never
