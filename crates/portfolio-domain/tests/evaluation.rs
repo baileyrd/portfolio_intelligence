@@ -207,3 +207,16 @@ fn no_proposal_for_conflicts_insufficient_evidence_or_decided_pairs() {
         assert_eq!(propose(&d, &recommend(&d), "mill-board").unwrap_err(), want);
     }
 }
+#[test]
+fn loss_disclosure_is_measured_for_non_overlap_recommendations_too() {
+    let mut f = fixture();
+    let i = f
+        .labels
+        .iter()
+        .position(|l| l.a.ends_with("repo-a/store") && l.b.ends_with("repo-b/store"))
+        .unwrap();
+    f.labels[i].expected_loss = vec!["docs-capabilities/1/repo-a/store".into()];
+    let r = evaluate(&f);
+    assert_eq!(r.records[i].reported, Some(Kind::SameNameDifferentFunction));
+    assert!(r.records[i].undisclosed_loss.is_empty());
+}

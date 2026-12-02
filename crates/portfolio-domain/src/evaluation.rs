@@ -141,7 +141,9 @@ pub fn evaluate(f: &Fixture) -> Report {
             (_, false) => Outcome::NotClaimed,
         };
         let undisclosed_loss = match item {
-            Some(o) if claims_overlap => {
+            // Any reported pair has a recommendation to measure; an unreported one has none, so all
+            // its expected loss is undisclosed (`reported: None` in the record tells them apart).
+            Some(o) => {
                 let (ra, rb) = (&o.a.repository_id, &o.b.repository_id);
                 let of = |r: &String| -> Vec<Candidate> {
                     cands
