@@ -406,7 +406,10 @@ fn historical_evidence_alone_is_never_a_current_decision_and_cites_its_revision(
     let rev = h.citation.revision.clone().unwrap();
     let obs =
         portfolio_app::continuity::from_candidates(&extract(&[], &[h], &[], &Grant::default()));
-    assert_eq!(obs[0].source.locator, format!("mem/m1@{rev}"));
+    assert_eq!(
+        obs[0].source.locator,
+        format!("mem/m1@{}", rev.replace(':', "%3A"))
+    );
     let input = ResumeInput {
         project_id: "p".into(),
         name: "P".into(),
@@ -465,4 +468,34 @@ fn identical_memory_ids_from_different_scopes_stay_separate_sources() {
         .map(|c| c.locator.as_str())
         .collect();
     assert_eq!(items[0].sources.len(), 2, "{loc:?}");
+}
+
+#[test]
+fn citation_locators_do_not_collide_for_opaque_ids_with_separators() {
+    let mk = |scope: &str, id: &str| {
+        let mut h = hit(
+            id,
+            "Decision: Use SQLite",
+            "decision",
+            Writer::Human,
+            MemoryState::Active,
+        );
+        h.citation.scope.id = scope.into();
+        h
+    };
+    // `a/b` + `c` and `a` + `b/c` would both read `a/b/c` without escaping.
+    let obs = portfolio_app::continuity::from_candidates(&extract(
+        &[],
+        &[
+            mk("a/b", "c"),
+            mk("a", "b/c"),
+            mk("a@b", "c"),
+            mk("a", "b@c"),
+        ],
+        &[],
+        &Grant::default(),
+    ));
+    let set: std::collections::BTreeSet<_> = obs.iter().map(|o| o.source.locator.clone()).collect();
+    assert_eq!(obs.len(), 4);
+    assert_eq!(set.len(), 4, "{set:?}");
 }

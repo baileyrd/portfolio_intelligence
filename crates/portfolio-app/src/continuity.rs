@@ -3,6 +3,15 @@ use crate::knowledge_candidates::Candidates;
 use portfolio_domain::continuity::{Basis, Cite, Family, Field, Observation, Standing};
 use portfolio_domain::initiative::{Flag, Kind, Origin, Stance};
 
+/// Percent-escape the characters that structure a citation, so opaque scope, source and memory ids
+/// (which may contain `/`, `:` or `@`) can never make two different sources share one locator.
+fn esc(part: &str) -> String {
+    part.replace('%', "%25")
+        .replace('/', "%2F")
+        .replace(':', "%3A")
+        .replace('@', "%40")
+}
+
 /// Expired, superseded and dormant memories are history; conflicting and unknown ones are uncertain.
 /// Historical outranks uncertain when both apply.
 fn standing(flags: &[Flag]) -> Standing {
@@ -35,7 +44,12 @@ pub fn from_candidates(c: &Candidates) -> Vec<Observation> {
                     locator,
                 } => (
                     Family::Knowledge,
-                    format!("{scope_id}/{source_id}:{locator}@{sha256}"),
+                    format!(
+                        "{}/{}:{}@{sha256}",
+                        esc(scope_id),
+                        esc(source_id),
+                        esc(locator)
+                    ),
                 ),
                 Origin::Memory {
                     scope_id,
@@ -44,8 +58,8 @@ pub fn from_candidates(c: &Candidates) -> Vec<Observation> {
                 } => (
                     Family::Memory,
                     match revision {
-                        Some(r) => format!("{scope_id}/{memory_id}@{r}"),
-                        None => format!("{scope_id}/{memory_id}"),
+                        Some(r) => format!("{}/{}@{}", esc(scope_id), esc(memory_id), esc(r)),
+                        None => format!("{}/{}", esc(scope_id), esc(memory_id)),
                     },
                 ),
             };
