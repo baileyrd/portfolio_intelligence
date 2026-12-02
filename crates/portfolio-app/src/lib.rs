@@ -9,6 +9,7 @@ pub mod content;
 pub mod depgraph;
 pub mod github;
 pub mod knowledge_import;
+pub mod ledger;
 pub mod memory_retrieval;
 pub mod overlap;
 pub mod publication;

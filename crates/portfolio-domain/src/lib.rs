@@ -6,6 +6,7 @@ pub mod cargo;
 pub mod content;
 pub mod evidence;
 pub mod knowledge;
+pub mod ledger;
 pub mod memory;
 pub mod overlap;
 pub mod registry;

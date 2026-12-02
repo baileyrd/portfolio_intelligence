@@ -222,3 +222,7 @@ Offline import only; it takes no position on the #1026/#1027 deferrals or the #1
 ## M4.2 / #1034 — RemindMe retrieval and provenance — November 30, 2026
 
 Stacked on M4.1. Domain `memory`, app `memory_retrieval` port and `retrieve`, adapter envelope parser, fixtures under `fixtures/remind_me/`. See [REMIND-ME-RETRIEVAL.md](REMIND-ME-RETRIEVAL.md). Not built: live transport and credentials. Pending independent review and exact-head CI.
+
+## M4.3 / #1035 — Ledger seam — November 30, 2026
+
+Stacked on M4.2. Domain `ledger`, app `LedgerPort`/`DisabledLedger`/`ledger_status`, adapter export parser, fixture `fixtures/ledger/export.json`. See [LEDGER-SEAM.md](LEDGER-SEAM.md). **Live Ledger integration is not complete**: the upstream contract is missing. Pending independent review and exact-head CI.
