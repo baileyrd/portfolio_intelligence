@@ -36,7 +36,14 @@ pub fn dossier_for(
         .cloned()
         .collect();
     let stale = |c: &Candidate| policy.is_stale(c);
-    let found = compare(&visible, &facts, &stale, usize::MAX)
+    // Match only the two requested contracts, so cost does not grow with the portfolio; the wider
+    // visible capabilities are used afterwards, for coverage only.
+    let wanted: Vec<Candidate> = visible
+        .iter()
+        .filter(|c| c.contract == contracts.0 || c.contract == contracts.1)
+        .cloned()
+        .collect();
+    let found = compare(&wanted, &facts, &stale, usize::MAX)
         .items
         .into_iter()
         .find(|o| {
