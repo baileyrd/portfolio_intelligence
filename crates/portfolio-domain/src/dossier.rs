@@ -206,7 +206,7 @@ fn finding(
                 ),
                 Kind::Complementary => (
                     Verdict::Difference,
-                    "Related wording but different documented operations; linked by a declared dependency.".into(),
+                    "Related wording but different documented operations.".into(),
                 ),
                 Kind::UnverifiedNameMatch => {
                     return unknown(d, "Same name but a side has no description; operations cannot be compared.")
@@ -227,28 +227,23 @@ fn finding(
                 );
             }
             let s = &o.support;
-            // Only a declared dependency between the two repositories is interface evidence. Shared
-            // dependencies or paths are structure, reported but never a verdict.
-            match &s.link {
-                Some(l) => Finding {
-                    dimension: d,
-                    verdict: Verdict::Difference,
-                    summary: format!(
-                        "{} depends on package {} published by {}: separate contracts, one consumes the other. Source: supplied repository facts at each evidence commit; no source locator is recorded for facts, so none is cited.",
-                        l.consumer, l.package, l.provider
-                    ),
-                    // Capability excerpts do not evidence a dependency; citing them would mislead.
-                    cites: vec![],
-                },
-                None => unknown(
-                    d,
-                    &format!(
-                        "No comparable interface evidence. Structure only (not a verdict): shared dependencies: {}; shared paths: {}.",
-                        list(&s.shared_dependencies),
-                        list(&s.shared_paths)
-                    ),
+            // No interface is read, so there is nothing to compare: a declared dependency or shared
+            // structure is context, never a verdict, until comparable interface evidence exists.
+            let link = match &s.link {
+                Some(l) => format!(
+                    "Declared dependency (context, not a verdict; supplied repository facts, uncited): {} depends on package {} published by {}. ",
+                    l.consumer, l.package, l.provider
                 ),
-            }
+                None => String::new(),
+            };
+            unknown(
+                d,
+                &format!(
+                    "No comparable interface evidence. {link}Structure only (not a verdict): shared dependencies: {}; shared paths: {}.",
+                    list(&s.shared_dependencies),
+                    list(&s.shared_paths)
+                ),
+            )
         }
         Dimension::Behavior => {
             let tests = |f: &[&RepoFacts]| {
