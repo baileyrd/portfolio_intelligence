@@ -1,0 +1,6 @@
+[package]
+name = "vn-inner"
+
+[dependencies]
+vn-core = { path = "../../crates/core" }
+vn-lost = { path = "../../crates/lost" }

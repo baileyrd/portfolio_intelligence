@@ -1,0 +1,12 @@
+[package]
+name = "exp"
+
+[features]
+fancy = []
+
+[dependencies]
+serde = "1"
+inner-helper = { path = "helper" }
+
+[dev-dependencies]
+pretty_assertions = "1"
