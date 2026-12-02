@@ -176,6 +176,13 @@ fn workbench(dir: &Path, db: &Path, policy: &Path) -> (Option<i32>, String) {
         std::fs::read_to_string(&out).unwrap_or_default(),
     )
 }
+/// Parse the JSON bundle embedded in a generated workbench page.
+fn embedded_bundle(page: &str) -> Value {
+    const OPEN: &str = "<script id=\"data\" type=\"application/json\">";
+    let start = page.find(OPEN).expect("data script present") + OPEN.len();
+    let len = page[start..].find("</script>").expect("data script closed");
+    serde_json::from_str(&page[start..start + len]).expect("embedded bundle is JSON")
+}
 fn write_policy(dir: &Path, name: &str, sources: &[SourceRef]) -> PathBuf {
     let p = dir.join(name);
     std::fs::write(&p, serde_json::to_vec(sources).unwrap()).unwrap();
@@ -231,11 +238,36 @@ fn one_cohort_through_the_api_mcp_workbench_and_planning_preview() {
     let (code, page) = workbench(&dir, &db, &policy);
     let wb_ms = t.elapsed().as_millis();
     assert_eq!(code, Some(0));
-    assert!(
-        page.contains("portfolio-workbench-v1")
-            && !page.contains("http://")
-            && !page.contains("https://")
-    );
+    assert!(!page.contains("http://") && !page.contains("https://"));
+    // The page holds the same answers as the API, not merely the same schema name.
+    let bundle = embedded_bundle(&page);
+    assert_eq!(bundle["schema"], "portfolio-workbench-v1");
+    assert_eq!(bundle["partial"], false);
+    assert_eq!(bundle["truncated"], false);
+    for (key, i) in [
+        ("capabilities", 0),
+        ("duplicates", 3),
+        ("consolidation", 4),
+        ("priorities", 5),
+    ] {
+        assert_eq!(
+            bundle[key], api[i]["items"],
+            "workbench {key} matches the API"
+        );
+    }
+    let detail = bundle["details"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["id"] == project.as_str())
+        .expect("selected project is in the bundle");
+    assert_eq!(detail["context"], api[2]["items"][0], "context");
+    for (key, i) in [("similar", 1), ("relationships", 6), ("next_actions", 7)] {
+        assert_eq!(
+            detail[key], api[i]["items"],
+            "workbench {key} matches the API"
+        );
+    }
 
     // Planning preview from the first next-action row, from the same answer.
     let row = &api[7]["items"][0];
