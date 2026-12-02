@@ -7,7 +7,7 @@ use portfolio_domain::knowledge::{
     ImportLimits, KnowledgeDocument, CHUNKER,
 };
 use portfolio_domain::source::SourceScope;
-use serde::de::{Error as _, IgnoredAny, SeqAccess, Visitor};
+use serde::de::{IgnoredAny, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer as _};
 use serde_json::value::RawValue;
 use std::cell::Cell;
@@ -129,9 +129,10 @@ fn raw_conversations(bytes: &[u8], max: usize) -> Result<Vec<Box<RawValue>>, Imp
                     None => return Ok(out),
                 }
             }
-            if seq.next_element::<IgnoredAny>()?.is_some() {
+            // Over budget: keep validating the rest (without retaining it) so a malformed suffix
+            // still reports `Malformed`; the budget error is chosen only after the whole input parsed.
+            while seq.next_element::<IgnoredAny>()?.is_some() {
                 self.1.set(true);
-                return Err(A::Error::custom("document budget exceeded"));
             }
             Ok(out)
         }
@@ -142,8 +143,8 @@ fn raw_conversations(bytes: &[u8], max: usize) -> Result<Vec<Box<RawValue>>, Imp
         .deserialize_seq(Seq(max, &over))
         .and_then(|v| de.end().map(|()| v));
     match parsed {
+        Ok(_) if over.get() => Err(ImportError::TooManyDocuments),
         Ok(v) => Ok(v),
-        Err(_) if over.get() => Err(ImportError::TooManyDocuments),
         Err(_) => Err(ImportError::Malformed),
     }
 }
