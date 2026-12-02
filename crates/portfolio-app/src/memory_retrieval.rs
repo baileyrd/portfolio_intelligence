@@ -150,13 +150,14 @@ pub fn retrieve(
         classify(r, now);
     }
     mark_conflicts(&mut records);
+    records.iter_mut().for_each(redact);
     records.retain(|r| include_dormant || r.state != MemoryState::Dormant);
     records.sort_by_key(|r| rank(r.state));
     let hits = records.into_iter().map(|r| hit(port, scope, r)).collect();
     Ok(Retrieval { hits, gaps })
 }
 
-/// Expire by time, never trust unknown states, and redact before anything leaves this function.
+/// Expire by time and never trust unknown states.
 fn classify(r: &mut MemoryRecord, now: Option<i64>) {
     let past = |u: &Option<String>| match (u.as_deref().and_then(epoch_seconds), now) {
         (Some(until), Some(now)) => until < now,
@@ -168,6 +169,11 @@ fn classify(r: &mut MemoryRecord, now: Option<i64>) {
     if r.superseded_by.is_some() && r.state == MemoryState::Active {
         r.state = MemoryState::Superseded;
     }
+}
+
+/// Redact before a record leaves `retrieve`; runs after conflict marking, which needs the original
+/// structured values (two different secret-looking objects must still disagree).
+fn redact(r: &mut MemoryRecord) {
     let clean = |v: Option<String>| {
         if r.redacted {
             None
