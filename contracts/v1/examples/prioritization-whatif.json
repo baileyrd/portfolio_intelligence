@@ -1,0 +1,18 @@
+{
+  "graph": {
+    "prerequisites": {
+      "app": ["lib"],
+      "tool": ["app"],
+      "loop-a": ["loop-b"],
+      "loop-b": ["loop-a"],
+      "lib": []
+    },
+    "resolved": ["lib"]
+  },
+  "scenario": {
+    "id": "archive-lib",
+    "subject": "lib",
+    "action": { "kind": "archive" },
+    "overrides": []
+  }
+}

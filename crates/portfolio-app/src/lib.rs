@@ -1,20 +1,32 @@
 //! Deterministic read-only queries and the local snapshot persistence port.
 pub mod activity;
+pub mod agent_query;
+pub mod capability_evidence;
 pub mod capability_query;
 pub mod capability_view;
+pub mod cargo;
 pub mod city_view;
 pub mod content;
+pub mod continuity;
+pub mod depgraph;
 pub mod dossier;
 pub mod github;
+pub mod knowledge_candidates;
+pub mod knowledge_import;
+pub mod ledger;
+pub mod memory_retrieval;
 pub mod overlap;
+pub mod priority_report;
 pub mod publication;
 pub mod publish_coordinator;
 pub mod registry;
 pub mod registry_query;
 pub mod registry_store;
 pub mod registry_transition;
+pub mod scoring;
 pub mod sync;
 pub mod sync_view;
+pub mod whatif;
 use portfolio_domain::source::{
     SourceCapabilities, SourcePage, SourceReadError, SourceReadRequest, SourceScope,
 };
