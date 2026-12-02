@@ -11,7 +11,7 @@ fn fixture() -> Fixture {
 
 #[test]
 fn evaluation_is_reproducible_and_records_every_label() {
-    let (a, b) = (evaluate(&fixture()), evaluate(&fixture()));
+    let (a, b) = (evaluate(&fixture()).unwrap(), evaluate(&fixture()).unwrap());
     assert_eq!(a, b);
     assert_eq!(a.fixture_sha256.len(), 64);
     assert_eq!(a.records.len(), 7);
@@ -23,7 +23,7 @@ fn evaluation_is_reproducible_and_records_every_label() {
 }
 #[test]
 fn false_duplicates_and_misses_are_reported_not_hidden() {
-    let r = evaluate(&fixture());
+    let r = evaluate(&fixture()).unwrap();
     let by = |a: &str, b: &str| {
         r.records
             .iter()
@@ -63,7 +63,7 @@ fn false_duplicates_and_misses_are_reported_not_hidden() {
 }
 #[test]
 fn small_fixtures_state_their_confidence_limit() {
-    let r = evaluate(&fixture());
+    let r = evaluate(&fixture()).unwrap();
     assert!(
         r.confidence_limit.contains("7 labels") && r.confidence_limit.contains("estimate nothing")
     );
