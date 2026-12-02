@@ -25,4 +25,4 @@ vendored library would add a dependency (D14) for no behaviour the page needs. T
 Tests: `crates/portfolio-cli/tests/workbench.rs` (self-contained page, bundle content, revocation,
 partial exit, hostile `</script>`); `scripts/test_workbench.js` drives the real page in Chromium for
 keyboard navigation, view switching, filter and empty states, relationship navigation and no network
-(needs Playwright, which is not a repo dependency; see the script header).
+(needs Playwright, which is not a repo dependency; see the script header). `scripts/test_workbench_qualifiers.js` does the same on a synthetic bundle to show that Priorities keeps an uncertain or stale claim's qualifiers and leaves a certain, fresh one plain. Both browser scripts are run by hand, not in CI.
