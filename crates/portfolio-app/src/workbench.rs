@@ -117,14 +117,15 @@ pub fn bundle(
     Ok(out)
 }
 
-/// Embed `bundle` in the page template. `</` is escaped so evidence text cannot close the script.
+/// Embed `bundle` in the page template. Every `<` is escaped (valid JSON) so evidence text can neither
+/// close the script nor open an HTML comment or nested script that would stop it closing.
 pub fn render(template: &str, bundle: &Json) -> Result<String> {
     const MARK: &str = "null /*BUNDLE*/";
     if template.matches(MARK).count() != 1 {
         return Err("workbench template must contain the bundle marker exactly once".into());
     }
     let data = serde_json::to_string(bundle)?
-        .replace("</", "<\\/")
+        .replace('<', "\\u003c")
         .replace('\u{2028}', "\\u2028")
         .replace('\u{2029}', "\\u2029");
     Ok(template.replace(MARK, &data))

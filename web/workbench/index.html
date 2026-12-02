@@ -23,7 +23,7 @@
   ul { list-style:none; margin:0; padding:0; } li[role=option] { padding:7px 12px; border-bottom:1px solid var(--line); cursor:pointer; overflow-wrap:anywhere; }
   li[aria-selected=true] { background:#1f2a3a; border-left:3px solid var(--link); }
   #detail { padding:16px 24px; overflow:auto; } .badge { font-size:11px; padding:1px 6px; border-radius:10px; border:1px solid var(--line); margin-left:4px; }
-  .planned,.stale,.uncertain,.inferred { color:var(--warn); } .conflict { color:var(--bad); } .observed { color:var(--ok); }
+  .planned,.stale,.uncertain,.possibly_superseded,.inferred { color:var(--warn); } .conflict { color:var(--bad); } .observed { color:var(--ok); }
   a { color:var(--link); cursor:pointer; } .empty { color:var(--dim); font-style:italic; } code { font-size:12px; color:var(--dim); }
   .row { padding:6px 0; border-bottom:1px solid var(--line); }
 </style>
@@ -77,8 +77,13 @@ function renderList() {
 }
 function goProject(id) { state.stack.push({ tab: state.tab, sel: state.sel, filter: state.filter }); state.tab = 0; state.filter = ""; state.sel = Math.max(0, B.projects.findIndex((p) => p.id === id)); render(); }
 function ref(id) { if (!detailsById.has(id)) return el("code", id); const a = el("a", nameById.get(id) || id); a.tabIndex = 0; a.onclick = () => goProject(id); a.onkeydown = (e) => { if (e.key === "Enter") goProject(id); }; return a; }
+function qualifiers(r, c) {
+  if (c.applicability && c.applicability !== "certain") r.append(badge(c.applicability === "uncertain" ? "dates uncertain" : c.applicability, c.applicability));
+  if (c.selection && c.selection !== "candidate") r.append(badge(c.selection.replace(/_/g, " "), c.selection));
+}
 function provision(p) {
   const r = el("div", undefined, "row"); r.append(el("span", p.implementation_label), badge(p.status), badge(p.basis));
+  qualifiers(r, p);
   if (p.stale) r.append(badge("stale")); r.append(el("div", `repositories: ${p.repositories.join(", ") || "none declared"} · evidence: ${p.evidence_ids.length}`, "dim")); return r;
 }
 function section(title, nodes, emptyText) { const s = el("div"); s.append(el("h3", title)); if (nodes.length === 0) s.append(el("p", emptyText, "empty")); else nodes.forEach((n) => s.append(n)); return s; }
@@ -89,7 +94,7 @@ function renderProject(d, row) {
   const ctx = x.context;
   box.append(section("Repositories", ctx.repositories.map((r) => { const d = el("div", undefined, "row"); d.append(ref(r)); return d; }), "None declared."));
   box.append(section("Provisions", ctx.provisions.map((p) => { const r = provision(p.provision); r.prepend(el("strong", p.capability_label + " — ")); return r; }), "No provisions claimed."));
-  box.append(section("Relationships", x.relationships.map((e) => { const r = el("div", undefined, "row"); r.append(ref(e.subject), el("span", ` ${e.predicate} `, "dim"), e.object ? ref(e.object) : el("span", "(value)")); r.append(badge(e.basis), badge(e.status)); if (e.stale) r.append(badge("stale")); return r; }), "No relationships claimed."));
+  box.append(section("Relationships", x.relationships.map((e) => { const r = el("div", undefined, "row"); r.append(ref(e.subject), el("span", ` ${e.predicate} `, "dim"), e.object ? ref(e.object) : el("span", "(value)")); r.append(badge(e.basis), badge(e.status)); qualifiers(r, e); if (e.stale) r.append(badge("stale")); return r; }), "No relationships claimed."));
   box.append(section("Similar (candidates, not equivalence)", x.similar.map((s) => { const r = el("div", undefined, "row"); r.append(ref(s.project.id), el("div", `contracts: ${s.shared_contract_ids.length} · labels: ${s.shared_labels.join(", ") || "none"}`, "dim")); return r; }), "No similar projects found."));
   box.append(section("Declared gaps and next steps (advisory)", x.next_actions.map((n) => { const r = el("div", undefined, "row"); r.append(el("span", n.kind.replace(/_/g, " ")), n.kind === "resolve_conflict" ? badge("conflicting", "conflict") : badge("advisory", "dim")); r.append(el("div", JSON.stringify(n.detail).slice(0, 200), "dim")); return r; }), "No gaps declared."));
 }
