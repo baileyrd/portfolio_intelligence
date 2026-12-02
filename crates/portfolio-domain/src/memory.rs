@@ -84,16 +84,6 @@ pub struct Citation {
 
 /// Replace likely credentials. Conservative: a token is redacted if it has a known secret prefix.
 pub fn scrub(text: &str) -> String {
-    const PREFIXES: [&str; 8] = [
-        "ghp_",
-        "gho_",
-        "ghs_",
-        "github_pat_",
-        "sk-",
-        "xox",
-        "AKIA",
-        "eyJ",
-    ];
     let mut out = String::with_capacity(text.len());
     let mut in_key_block = false;
     for line in text.lines() {
@@ -108,22 +98,36 @@ pub fn scrub(text: &str) -> String {
             out.push('\n');
             continue;
         }
-        let words: Vec<&str> = line
-            .split(' ')
-            .map(|w| {
-                let t =
-                    w.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '-');
-                if PREFIXES.iter().any(|p| t.starts_with(p)) && t.len() >= 12 {
-                    REDACTED
-                } else {
-                    w
-                }
-            })
-            .collect();
-        out.push_str(&words.join(" "));
+        out.push_str(&scrub_line(line));
         out.push('\n');
     }
     out.trim_end_matches('\n').to_string()
+}
+
+/// Redact every token (a run of `[A-Za-z0-9_.-]`) that starts with a known secret prefix, wherever
+/// it sits: after `=`, `:`, tabs, quotes or brackets. Separators are kept verbatim.
+fn scrub_line(line: &str) -> String {
+    const PREFIXES: [&str; 8] = [
+        "ghp_",
+        "gho_",
+        "ghs_",
+        "github_pat_",
+        "sk-",
+        "xox",
+        "AKIA",
+        "eyJ",
+    ];
+    let is_tok = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.');
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while !rest.is_empty() {
+        let split = rest.find(|c| is_tok(c) != is_tok(rest.chars().next().unwrap_or(' ')));
+        let (run, tail) = rest.split_at(split.unwrap_or(rest.len()));
+        let secret = run.len() >= 12 && PREFIXES.iter().any(|p| run.starts_with(p));
+        out.push_str(if secret { REDACTED } else { run });
+        rest = tail;
+    }
+    out
 }
 
 /// Seconds since the Unix epoch for an RFC 3339 timestamp; `None` when it does not parse.
@@ -216,6 +220,23 @@ mod tests {
             s,
             "use [redacted] now\n[redacted]\n[redacted]\n[redacted]\nplain sk-short"
         );
+    }
+
+    #[test]
+    fn scrub_finds_tokens_after_assignments_tabs_and_quotes() {
+        for t in [
+            "token=ghp_abcdefghijklmnop1234",
+            "token\tghp_abcdefghijklmnop1234",
+            "{\"k\":\"ghp_abcdefghijklmnop1234\"}",
+            "(sk-abcdefghijklmnop)",
+        ] {
+            let s = scrub(t);
+            assert!(
+                s.contains("[redacted]") && !s.contains("abcdefghijklmnop"),
+                "{s}"
+            );
+        }
+        assert_eq!(scrub("a=b:c\td"), "a=b:c\td");
     }
 
     #[test]
