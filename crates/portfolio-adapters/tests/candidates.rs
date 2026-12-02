@@ -344,3 +344,82 @@ fn expired_dormant_and_unknown_memory_states_are_flagged() {
     assert_eq!(flags("Use C"), [Flag::UnknownStatus]);
     assert!(flags("Use D").is_empty());
 }
+
+#[test]
+fn same_decision_text_stays_distinct_when_current_expired_or_superseded() {
+    use portfolio_domain::continuity::{
+        resume, Dormancy, Field, FieldState, ResumeInput, Standing,
+    };
+    let states = [
+        ("m-active", MemoryState::Active),
+        ("m-expired", MemoryState::Expired),
+        ("m-superseded", MemoryState::Superseded),
+        ("m-dormant", MemoryState::Dormant),
+        ("m-conflict", MemoryState::Conflicting),
+        ("m-unknown", MemoryState::Unknown),
+    ];
+    let hits: Vec<Hit> = states
+        .iter()
+        .map(|(id, st)| hit(id, "Decision: Use SQLite", "decision", Writer::Human, *st))
+        .collect();
+    let obs =
+        portfolio_app::continuity::from_candidates(&extract(&[], &hits, &[], &Grant::default()));
+    let input = ResumeInput {
+        project_id: "p".into(),
+        name: "P".into(),
+        as_of: "2026-12-01T00:00:00Z".into(),
+        stale_after_days: 30,
+        dormant_after_days: 30,
+        sources: Default::default(),
+        last_push: None,
+        observations: obs,
+    };
+    let r = resume(&input).unwrap();
+    let FieldState::Known { items } = &r.fields[&Field::Decisions] else {
+        panic!("decisions are known")
+    };
+    let of = |s: Standing| items.iter().find(|i| i.standing == s).unwrap();
+    assert_eq!(
+        items.len(),
+        3,
+        "current, historical and uncertain stay apart"
+    );
+    assert_eq!(of(Standing::Current).sources.len(), 1);
+    assert!(of(Standing::Current).sources[0]
+        .locator
+        .starts_with("m-active"));
+    assert_eq!(of(Standing::Historical).sources.len(), 3);
+    assert_eq!(of(Standing::Uncertain).sources.len(), 2);
+    assert_eq!(r.dormancy, Dormancy::Unknown);
+}
+
+#[test]
+fn historical_evidence_alone_is_never_a_current_decision_and_cites_its_revision() {
+    use portfolio_domain::continuity::{resume, Field, FieldState, ResumeInput, Standing};
+    let h = hit(
+        "m1",
+        "Decision: Use SQLite",
+        "decision",
+        Writer::Human,
+        MemoryState::Superseded,
+    );
+    let rev = h.citation.revision.clone().unwrap();
+    let obs =
+        portfolio_app::continuity::from_candidates(&extract(&[], &[h], &[], &Grant::default()));
+    assert_eq!(obs[0].source.locator, format!("m1@{rev}"));
+    let input = ResumeInput {
+        project_id: "p".into(),
+        name: "P".into(),
+        as_of: "2026-12-01T00:00:00Z".into(),
+        stale_after_days: 30,
+        dormant_after_days: 30,
+        sources: Default::default(),
+        last_push: None,
+        observations: obs,
+    };
+    let r = resume(&input).unwrap();
+    let FieldState::Known { items } = &r.fields[&Field::Decisions] else {
+        panic!("known")
+    };
+    assert!(items.iter().all(|i| i.standing == Standing::Historical));
+}

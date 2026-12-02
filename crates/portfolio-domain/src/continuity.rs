@@ -54,6 +54,25 @@ pub enum Basis {
     OwnerStated,
 }
 
+/// Whether evidence still stands. Historical and uncertain claims are shown beside current ones,
+/// never merged into them, and never count as an open blocker, task or next action.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Standing {
+    #[default]
+    Current,
+    /// Expired, superseded or dormant: kept for history.
+    Historical,
+    /// Conflicting with other evidence or of unknown status.
+    Uncertain,
+}
+
+impl Standing {
+    fn is_current(&self) -> bool {
+        *self == Self::Current
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SourceStatus {
@@ -78,6 +97,9 @@ pub struct Observation {
     pub source: Cite,
     /// RFC 3339 time of the evidence; unknown is `None`.
     pub observed_at: Option<String>,
+    /// Absent means current, so existing inputs keep their meaning.
+    #[serde(default, skip_serializing_if = "Standing::is_current")]
+    pub standing: Standing,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -100,6 +122,8 @@ pub struct Item {
     pub basis: Basis,
     pub sources: Vec<Cite>,
     pub stale: bool,
+    #[serde(default, skip_serializing_if = "Standing::is_current")]
+    pub standing: Standing,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -176,7 +200,7 @@ pub fn resume(input: &ResumeInput) -> Result<Resumption, ResumeError> {
     ];
     let mut fields = BTreeMap::new();
     for field in all {
-        let mut merged: BTreeMap<String, Item> = BTreeMap::new();
+        let mut merged: BTreeMap<(Standing, String), Item> = BTreeMap::new();
         for o in input
             .observations
             .iter()
@@ -184,11 +208,13 @@ pub fn resume(input: &ResumeInput) -> Result<Resumption, ResumeError> {
         {
             let stale =
                 age_days(&o.observed_at).is_some_and(|d| d > i64::from(input.stale_after_days));
-            let item = merged.entry(normalize(&o.text)).or_insert_with(|| Item {
+            let key = (o.standing, normalize(&o.text));
+            let item = merged.entry(key).or_insert_with(|| Item {
                 text: o.text.trim().to_string(),
                 basis: o.basis,
                 sources: Vec::new(),
                 stale,
+                standing: o.standing,
             });
             item.basis = item.basis.min(o.basis);
             item.stale &= stale;
@@ -208,7 +234,11 @@ pub fn resume(input: &ResumeInput) -> Result<Resumption, ResumeError> {
             0 => FieldState::SourceUnavailable {
                 sources: down.clone(),
             },
-            n if n > 1 && field.single_valued() => FieldState::Conflicting { items },
+            _ if field.single_valued()
+                && items.iter().filter(|i| i.standing.is_current()).count() > 1 =>
+            {
+                FieldState::Conflicting { items }
+            }
             _ => FieldState::Known { items },
         };
         fields.insert(field, state);
@@ -221,11 +251,11 @@ pub fn resume(input: &ResumeInput) -> Result<Resumption, ResumeError> {
         .max();
     let open = [Field::Unfinished, Field::Blockers, Field::NextAction]
         .iter()
-        .any(|f| {
-            matches!(
-                fields.get(f),
-                Some(FieldState::Known { .. } | FieldState::Conflicting { .. })
-            )
+        .any(|f| match fields.get(f) {
+            Some(FieldState::Known { items } | FieldState::Conflicting { items }) => {
+                items.iter().any(|i| i.standing.is_current())
+            }
+            _ => false,
         });
     let dormancy = match latest {
         None => Dormancy::Unknown,

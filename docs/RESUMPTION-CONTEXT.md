@@ -17,3 +17,7 @@ Each field is exactly one of:
 ## Not built
 
 Gathering observations from live registry, activity, Mill Board and memory reads: callers build the input today. Board links are cited by locator only; no Board write exists. Exit code 1 and no stdout on bad input.
+
+## Standing
+
+Each observation has a `standing` (`current` by default, omitted from output when current): `historical` for expired, superseded or dormant memories, `uncertain` for conflicting or unknown ones. `from_candidates` derives it from the candidate's memory-state flags. Items with different standing are never merged, even with identical text, so an expired or superseded decision cannot read as a current one. Only current evidence counts toward a single-valued conflict or as open intent (blocker, unfinished work, next action) for the dormancy hint. Memory citations carry the exact revision (`id@revision`) and document citations the document digest (`source:locator@sha256`) when known.
