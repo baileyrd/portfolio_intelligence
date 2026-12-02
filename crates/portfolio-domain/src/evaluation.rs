@@ -102,7 +102,12 @@ pub struct Report {
     pub records: Vec<Record>,
 }
 
-pub fn evaluate(f: &Fixture) -> Report {
+/// The same pair labelled twice (in either order): scoring it would inflate rates and sample size.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DuplicateLabel(pub String, pub String);
+
+/// Score `f`. Fails closed on a repeated pair label instead of counting it twice.
+pub fn evaluate(f: &Fixture) -> Result<Report, DuplicateLabel> {
     let cands: Vec<Candidate> = f
         .repos
         .iter()
@@ -128,7 +133,9 @@ pub fn evaluate(f: &Fixture) -> Report {
     let mut labelled = std::collections::BTreeSet::new();
     let mut records = Vec::new();
     for l in &f.labels {
-        labelled.insert(key(&l.a, &l.b));
+        if !labelled.insert(key(&l.a, &l.b)) {
+            return Err(DuplicateLabel(l.a.clone(), l.b.clone()));
+        }
         let item = items
             .iter()
             .find(|o| key(&o.a.contract, &o.b.contract) == key(&l.a, &l.b));
@@ -184,7 +191,7 @@ pub fn evaluate(f: &Fixture) -> Report {
         .filter(|o| !labelled.contains(&key(&o.a.contract, &o.b.contract)))
         .count();
     let permille = |n: usize, d: usize| (d > 0).then(|| (n * 1000 / d) as u32);
-    Report {
+    Ok(Report {
         fixture: f.id.clone(),
         fixture_sha256: digest(f),
         analyzers: vec![
@@ -209,7 +216,7 @@ pub fn evaluate(f: &Fixture) -> Report {
                 .into()
         },
         records,
-    }
+    })
 }
 
 fn digest(f: &Fixture) -> String {

@@ -19,7 +19,7 @@ fn evaluation_is_reproducible_and_records_every_label() {
     // Changing the data changes the digest.
     let mut f = fixture();
     f.labels.pop();
-    assert_ne!(evaluate(&f).fixture_sha256, a.fixture_sha256);
+    assert_ne!(evaluate(&f).unwrap().fixture_sha256, a.fixture_sha256);
 }
 #[test]
 fn false_duplicates_and_misses_are_reported_not_hidden() {
@@ -69,7 +69,7 @@ fn small_fixtures_state_their_confidence_limit() {
     );
     let mut f = fixture();
     f.labels.clear();
-    let r = evaluate(&f);
+    let r = evaluate(&f).unwrap();
     assert_eq!((r.precision_permille, r.recall_permille), (None, None));
 }
 #[test]
@@ -80,7 +80,7 @@ fn undisclosed_functionality_loss_is_counted() {
         "docs-capabilities/1/repo-a/store".into(),
         "docs-capabilities/1/repo-a/invented".into(),
     ];
-    let r = evaluate(&f);
+    let r = evaluate(&f).unwrap();
     assert_eq!(r.undisclosed_loss, 1);
     assert_eq!(
         r.records[0].undisclosed_loss,
@@ -91,7 +91,7 @@ fn undisclosed_functionality_loss_is_counted() {
 fn unlabelled_reported_overlaps_are_counted_separately() {
     let mut f = fixture();
     f.labels.remove(1); // auth <-> session-check is still reported
-    assert_eq!(evaluate(&f).unlabelled_reported, 1);
+    assert_eq!(evaluate(&f).unwrap().unlabelled_reported, 1);
 }
 
 fn proposal() -> Result<Proposal, Refusal> {
@@ -225,7 +225,18 @@ fn loss_disclosure_is_measured_for_non_overlap_recommendations_too() {
         .position(|l| l.a.ends_with("repo-a/store") && l.b.ends_with("repo-b/store"))
         .unwrap();
     f.labels[i].expected_loss = vec!["docs-capabilities/1/repo-a/store".into()];
-    let r = evaluate(&f);
+    let r = evaluate(&f).unwrap();
     assert_eq!(r.records[i].reported, Some(Kind::SameNameDifferentFunction));
     assert!(r.records[i].undisclosed_loss.is_empty());
+}
+#[test]
+fn repeated_pair_labels_are_rejected_even_reversed() {
+    let mut f = fixture();
+    let mut dup = f.labels[0].clone();
+    f.labels.push(dup.clone());
+    assert!(evaluate(&f).is_err());
+    f.labels.pop();
+    std::mem::swap(&mut dup.a, &mut dup.b);
+    f.labels.push(dup);
+    assert!(evaluate(&f).is_err());
 }
