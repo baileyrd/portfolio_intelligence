@@ -408,3 +408,23 @@ Not covered: transactional publish, crash/stale-writer recovery, grant-filtered 
 ## M7.2 — #1047 MCP stdio (local implementer evidence)
 
 `crates/portfolio-adapters/tests/mcp.rs` (5): discovery and version negotiation, structured calls and in-band tool errors, JSON-RPC error codes with the session surviving, silent cancellation, no write methods. `crates/portfolio-cli/tests/mcp_serve.rs` (1, real process over stdio): discover, call, argument errors, revoke a repository mid-session and see no trace. `agent_query` tool mapping test in the app crate. Not covered: a third-party MCP client, in-flight cancellation (none possible).
+
+## M4.1 — #1033 knowledge import
+
+`crates/portfolio-adapters/tests/knowledge_import.rs` and unit tests in `portfolio-domain::knowledge` cover repeat import, revision append, malformed/oversize/duplicate/wrong-scope input, cancellation with resume and stale checkpoints, unknown-coverage no-delete, complete-coverage tombstones with byte retention, restore, and chunking of large messages. Python checks are inapplicable.
+
+## M4.2 — #1034 RemindMe retrieval
+
+`crates/portfolio-adapters/tests/remind_me.rs` (fake service) covers expired, dormant, conflicting, superseded/unknown states, redaction of sensitive and secret-looking content, record/page budgets, service trimming, unavailable/unauthorized/version/capability failures, a failing later page, and found/missing/unavailable originals. Unit tests cover scrubbing and timestamp parsing. Python checks are inapplicable.
+
+## M4.3 — #1035 Ledger seam
+
+`crates/portfolio-adapters/tests/ledger.rs`: disabled status with prerequisite, available/unavailable/version-mismatch fixtures, exact id/temporal/scope preservation, and malformed/wrong-scope/duplicate/empty-id/bad-digest exports. Python checks are inapplicable.
+
+## M4.4 — #1036 candidates
+
+`crates/portfolio-adapters/tests/candidates.rs`: proposal vs decision stance, exact quotes and locators, repeated names, ambiguous ownership, never-established ideas, superseded/conflicting memories, link-only ids, redacted memories, determinism. Python checks are inapplicable.
+
+## M4.5 — #1037 resumption context
+
+`crates/portfolio-cli/tests/resume.rs` runs the CLI against golden fixtures: dormant-but-not-abandoned, conflicting evidence, unavailable sources, citation merging, staleness, missing fields not invented, bad input. A candidates test covers the feed. Python checks are inapplicable.

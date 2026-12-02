@@ -1,0 +1,31 @@
+# Prioritization factors and uncertainty (v1)
+
+Additive contract for #1042 (M6.1). Types: `portfolio_domain::prioritization`. Scope and gate policy (M6 start, upstream waivers, MVP gate #1425) are not decided here; see the separate decision record.
+Examples: `examples/prioritization-assessment.json`, `examples/prioritization-config.json`.
+
+## Rules
+- Advisory only. An assessment holds no Mill Board priority, and unknown JSON fields are rejected, so
+  one cannot be added. Nothing here writes to Mill Board (D1, D9).
+- Ten factors: `strategic_value`, `reuse`, `maturity`, `remaining_effort`, `technical_risk`,
+  `dependencies`, `duplication_reduction`, `opportunity_cost`, `owner_preference`,
+  `evidence_confidence`. Each must appear exactly once.
+- Each estimate is `known` (whole-number `value` plus `provenance`) or `unknown` (with a `reason`).
+  A missing factor is rejected; unknown is never treated as zero.
+- Provenance kinds stay distinct: `measured` (cited `evidence_ids`), `owner_estimate` (`owner`,
+  `recorded_at`), `inferred` (`analyzer`, `evidence_ids`).
+
+## Units and normalization
+| Factor | Unit | Direction |
+|---|---|---|
+| `remaining_effort` | whole person-days | cost |
+| `dependencies` | count of unresolved prerequisites | cost |
+| `technical_risk`, `opportunity_cost` | score 0-100 | cost |
+| the other five | score 0-100 | benefit |
+
+Normalized value is 0-100, higher meaning higher priority: cost factors are inverted, and effort
+and dependency counts are clamped at the configured ceiling (integer, rounds down).
+
+## Config
+Owner-supplied `weights` (one per factor, 0-100, 0 ignores it, not all zero), `effort_ceiling_days`
+and `dependency_ceiling` (both > 0). No default weights, ceilings or measurements exist.
+`schema_version` must be 1. Scoring, freshness and confidence labelling belong to #1043.

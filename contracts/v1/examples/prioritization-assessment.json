@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "subject": "proj-a",
+  "estimates": [
+    [
+      "strategic_value",
+      {
+        "state": "known",
+        "value": 80,
+        "provenance": {
+          "kind": "owner_estimate",
+          "owner": "nano",
+          "recorded_at": "2026-11-30T21:00:00Z"
+        }
+      }
+    ],
+    [
+      "reuse",
+      {
+        "state": "known",
+        "value": 60,
+        "provenance": {
+          "kind": "inferred",
+          "analyzer": "maturity/1",
+          "evidence_ids": [
+            "ev-2"
+          ]
+        }
+      }
+    ],
+    [
+      "maturity",
+      {
+        "state": "known",
+        "value": 40,
+        "provenance": {
+          "kind": "measured",
+          "evidence_ids": [
+            "ev-1"
+          ]
+        }
+      }
+    ],
+    [
+      "remaining_effort",
+      {
+        "state": "unknown",
+        "reason": "no effort estimate recorded"
+      }
+    ],
+    [
+      "technical_risk",
+      {
+        "state": "known",
+        "value": 30,
+        "provenance": {
+          "kind": "owner_estimate",
+          "owner": "nano",
+          "recorded_at": "2026-11-30T21:00:00Z"
+        }
+      }
+    ],
+    [
+      "dependencies",
+      {
+        "state": "known",
+        "value": 2,
+        "provenance": {
+          "kind": "measured",
+          "evidence_ids": [
+            "ev-1"
+          ]
+        }
+      }
+    ],
+    [
+      "duplication_reduction",
+      {
+        "state": "known",
+        "value": 50,
+        "provenance": {
+          "kind": "inferred",
+          "analyzer": "maturity/1",
+          "evidence_ids": [
+            "ev-2"
+          ]
+        }
+      }
+    ],
+    [
+      "opportunity_cost",
+      {
+        "state": "known",
+        "value": 20,
+        "provenance": {
+          "kind": "owner_estimate",
+          "owner": "nano",
+          "recorded_at": "2026-11-30T21:00:00Z"
+        }
+      }
+    ],
+    [
+      "owner_preference",
+      {
+        "state": "known",
+        "value": 90,
+        "provenance": {
+          "kind": "owner_estimate",
+          "owner": "nano",
+          "recorded_at": "2026-11-30T21:00:00Z"
+        }
+      }
+    ],
+    [
+      "evidence_confidence",
+      {
+        "state": "known",
+        "value": 70,
+        "provenance": {
+          "kind": "inferred",
+          "analyzer": "maturity/1",
+          "evidence_ids": [
+            "ev-2"
+          ]
+        }
+      }
+    ]
+  ]
+}

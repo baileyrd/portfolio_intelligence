@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "weights": [
+    [
+      "strategic_value",
+      10
+    ],
+    [
+      "reuse",
+      10
+    ],
+    [
+      "maturity",
+      10
+    ],
+    [
+      "remaining_effort",
+      10
+    ],
+    [
+      "technical_risk",
+      10
+    ],
+    [
+      "dependencies",
+      10
+    ],
+    [
+      "duplication_reduction",
+      10
+    ],
+    [
+      "opportunity_cost",
+      10
+    ],
+    [
+      "owner_preference",
+      10
+    ],
+    [
+      "evidence_confidence",
+      10
+    ]
+  ],
+  "effort_ceiling_days": 60,
+  "dependency_ceiling": 10
+}
