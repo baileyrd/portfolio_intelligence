@@ -163,6 +163,21 @@ fn malformed_large_and_wrong_scope_inputs_fail_explicitly() {
         parse_chatgpt_conversations(&scope(), EXPORT, Coverage::Unknown, few),
         Err(ImportError::TooManyDocuments)
     );
+    // The budget is enforced while reading the array: exactly-at-budget passes, one more fails,
+    // and an over-budget element is never parsed (even a non-object one is only skipped).
+    let one = |b: &[u8]| parse_chatgpt_conversations(&scope(), b, Coverage::Unknown, few);
+    assert!(one(br#"[{"id":"a"}]"#).is_ok());
+    assert_eq!(
+        one(br#"[{"id":"a"},{"id":"b"},{"id":"c"}]"#),
+        Err(ImportError::TooManyDocuments)
+    );
+    assert_eq!(
+        one(br#"[{"id":"a"},[[[]]]]"#),
+        Err(ImportError::TooManyDocuments)
+    );
+    assert_eq!(one(br#"[{"id":"a"},"#), Err(ImportError::Malformed));
+    assert_eq!(one(br#"[{"id":"a"}] x"#), Err(ImportError::Malformed));
+    assert_eq!(one(b"[]"), Err(ImportError::Empty));
     let wrong = SourceScope {
         source: SourceKind::RemindMe,
         id: "x".into(),

@@ -7,8 +7,10 @@ use portfolio_domain::knowledge::{
     ImportLimits, KnowledgeDocument, CHUNKER,
 };
 use portfolio_domain::source::SourceScope;
-use serde::Deserialize;
+use serde::de::{Error as _, IgnoredAny, SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer as _};
 use serde_json::value::RawValue;
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Eq, PartialEq)]
@@ -64,13 +66,9 @@ pub fn parse_chatgpt_conversations(
     if bytes.len() > limits.max_bytes {
         return Err(ImportError::TooLarge);
     }
-    let raw: Vec<Box<RawValue>> =
-        serde_json::from_slice(bytes).map_err(|_| ImportError::Malformed)?;
+    let raw = raw_conversations(bytes, limits.max_documents)?;
     if raw.is_empty() {
         return Err(ImportError::Empty);
-    }
-    if raw.len() > limits.max_documents {
-        return Err(ImportError::TooManyDocuments);
     }
     let mut documents = Vec::new();
     let mut skipped_empty = Vec::new();
@@ -112,6 +110,42 @@ pub fn parse_chatgpt_conversations(
         },
         skipped_empty,
     })
+}
+
+/// Top-level array elements, read one at a time: the element after the `max` budget is skipped,
+/// never boxed, so memory is bounded by the budget rather than by the input's element count.
+fn raw_conversations(bytes: &[u8], max: usize) -> Result<Vec<Box<RawValue>>, ImportError> {
+    struct Seq<'a>(usize, &'a Cell<bool>);
+    impl<'de> Visitor<'de> for Seq<'_> {
+        type Value = Vec<Box<RawValue>>;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("an array of conversations")
+        }
+        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+            let mut out = Vec::new();
+            while out.len() < self.0 {
+                match seq.next_element::<Box<RawValue>>()? {
+                    Some(v) => out.push(v),
+                    None => return Ok(out),
+                }
+            }
+            if seq.next_element::<IgnoredAny>()?.is_some() {
+                self.1.set(true);
+                return Err(A::Error::custom("document budget exceeded"));
+            }
+            Ok(out)
+        }
+    }
+    let over = Cell::new(false);
+    let mut de = serde_json::Deserializer::from_slice(bytes);
+    let parsed = de
+        .deserialize_seq(Seq(max, &over))
+        .and_then(|v| de.end().map(|()| v));
+    match parsed {
+        Ok(v) => Ok(v),
+        Err(_) if over.get() => Err(ImportError::TooManyDocuments),
+        Err(_) => Err(ImportError::Malformed),
+    }
 }
 
 /// Text messages in time order (then id); non-text parts are ignored, not guessed at.
