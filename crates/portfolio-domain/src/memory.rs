@@ -123,8 +123,16 @@ fn scrub_line(line: &str) -> String {
     while !rest.is_empty() {
         let split = rest.find(|c| is_tok(c) != is_tok(rest.chars().next().unwrap_or(' ')));
         let (run, tail) = rest.split_at(split.unwrap_or(rest.len()));
-        let secret = run.len() >= 12 && PREFIXES.iter().any(|p| run.starts_with(p));
-        out.push_str(if secret { REDACTED } else { run });
+        // Leading punctuation (`...ghp_x`, `-sk-x`) never hides a token; it is kept verbatim.
+        let (lead, body) = run.split_at(
+            run.len()
+                - run
+                    .trim_start_matches(|c: char| !c.is_ascii_alphanumeric())
+                    .len(),
+        );
+        let secret = body.len() >= 12 && PREFIXES.iter().any(|p| body.starts_with(p));
+        out.push_str(lead);
+        out.push_str(if secret { REDACTED } else { body });
         rest = tail;
     }
     out
@@ -229,6 +237,8 @@ mod tests {
             "token\tghp_abcdefghijklmnop1234",
             "{\"k\":\"ghp_abcdefghijklmnop1234\"}",
             "(sk-abcdefghijklmnop)",
+            "...ghp_abcdefghijklmnop1234",
+            "x --ghp_abcdefghijklmnop1234",
         ] {
             let s = scrub(t);
             assert!(
