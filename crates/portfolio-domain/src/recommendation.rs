@@ -114,9 +114,9 @@ pub fn recommend(d: &Dossier) -> Recommendation {
     r.canonical_candidate = canonical(d, action);
     r.tradeoffs = tradeoffs(action, &r.potential_loss);
     // No behavior, test or security evidence is read, so nothing inferred earns more than Medium, and
-    // Medium needs interface evidence (a declared dependency) and no possible functionality loss.
+    // Medium needs interface evidence (a declared dependency) and no possible functionality loss (retaining both sides loses nothing).
     let facts_known = verdict(d, Dimension::Interfaces) != Verdict::Unknown;
-    r.confidence = if facts_known && r.potential_loss.is_empty() {
+    r.confidence = if facts_known && (r.potential_loss.is_empty() || action == Action::Retain) {
         Confidence::Medium
     } else {
         Confidence::Low

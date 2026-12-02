@@ -206,3 +206,11 @@ fn medium_confidence_needs_a_declared_dependency_and_no_loss() {
         (Some(Action::Retain), Confidence::Medium)
     );
 }
+#[test]
+fn name_only_matches_are_not_proof_of_equal_coverage() {
+    let a = format!("{GW}\n- `auth`: Verifies signed session tokens");
+    let b = format!("{ER}\n- `auth`");
+    let r = rec(&a, &b, &known(), &[]);
+    assert!(!r.potential_loss.is_empty());
+    assert_ne!(r.confidence, Confidence::Medium);
+}
