@@ -26,6 +26,7 @@ pub mod scoring;
 pub mod sync;
 pub mod sync_view;
 pub mod whatif;
+pub mod workbench;
 use portfolio_domain::source::{
     SourceCapabilities, SourcePage, SourceReadError, SourceReadRequest, SourceScope,
 };
