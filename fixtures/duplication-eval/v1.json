@@ -1,0 +1,85 @@
+{
+ "id": "duplication-eval/v1",
+ "repos": [
+  {
+   "repository_id": "repo-a",
+   "commit": "c1",
+   "readme": "## Capabilities\n- `http-gateway`: Routes incoming HTTP requests to backend services\n- `auth`: Verifies signed session tokens\n- `store`: Persists key value records to disk\n- `docs`: Generates API reference pages from source comments\n"
+  },
+  {
+   "repository_id": "repo-b",
+   "commit": "c1",
+   "readme": "## Capabilities\n- `edge-router`: Routes incoming HTTP requests to backend services quickly\n- `store`: Streams recorded audio files\n- `session-check`: Verifies signed session tokens for requests\n- `queue`: Buffers background jobs for workers\n"
+  },
+  {
+   "repository_id": "repo-c",
+   "commit": "c1",
+   "readme": "## Capabilities\n- `gate-cli`: Command line client for HTTP gateway requests\n- `login`: Checks user credentials before access\n- `apidoc`: Generates API reference pages from source comments in Rust\n- `sync`: Replicates records between machines\n"
+  }
+ ],
+ "facts": [
+  {
+   "repository_id": "repo-a",
+   "commit": "c1",
+   "packages": [
+    "gateway-lib"
+   ],
+   "dependencies": [],
+   "paths": []
+  },
+  {
+   "repository_id": "repo-b",
+   "commit": "c1",
+   "packages": [],
+   "dependencies": [],
+   "paths": []
+  },
+  {
+   "repository_id": "repo-c",
+   "commit": "c1",
+   "packages": [],
+   "dependencies": [
+    "gateway-lib"
+   ],
+   "paths": []
+  }
+ ],
+ "decisions": [],
+ "labels": [
+  {
+   "a": "docs-capabilities/1/repo-a/http-gateway",
+   "b": "docs-capabilities/1/repo-b/edge-router",
+   "expect": "overlap"
+  },
+  {
+   "a": "docs-capabilities/1/repo-a/auth",
+   "b": "docs-capabilities/1/repo-b/session-check",
+   "expect": "overlap"
+  },
+  {
+   "a": "docs-capabilities/1/repo-a/store",
+   "b": "docs-capabilities/1/repo-b/store",
+   "expect": "distinct"
+  },
+  {
+   "a": "docs-capabilities/1/repo-a/http-gateway",
+   "b": "docs-capabilities/1/repo-c/gate-cli",
+   "expect": "complementary"
+  },
+  {
+   "a": "docs-capabilities/1/repo-a/auth",
+   "b": "docs-capabilities/1/repo-c/login",
+   "expect": "overlap"
+  },
+  {
+   "a": "docs-capabilities/1/repo-a/docs",
+   "b": "docs-capabilities/1/repo-c/apidoc",
+   "expect": "distinct"
+  },
+  {
+   "a": "docs-capabilities/1/repo-b/queue",
+   "b": "docs-capabilities/1/repo-c/sync",
+   "expect": "distinct"
+  }
+ ]
+}

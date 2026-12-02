@@ -1,0 +1,46 @@
+{
+  "contract": "portfolio-handoff-v1",
+  "schema_version": 1,
+  "id": "46786051c3bdfcd4651ba34073c4eb71646905c47e9cfee5cfffdb70c0a3f159",
+  "owner_system": "mill-board",
+  "a": "docs-capabilities/1/repo-a/http-gateway",
+  "b": "docs-capabilities/1/repo-b/edge-router",
+  "proposed_action": "consolidate",
+  "rationale": "The documented operations agree, but each side also documents capabilities the other lacks.",
+  "potential_loss": [
+    "docs-capabilities/1/repo-a/docs",
+    "docs-capabilities/1/repo-a/store",
+    "docs-capabilities/1/repo-b/queue",
+    "docs-capabilities/1/repo-b/store"
+  ],
+  "remaining_validation": [
+    "Interfaces: No comparable interface evidence. Structure only (not a verdict): shared dependencies: none; shared paths: none.",
+    "Behavior: Behavior not compared: no code run or read. Test paths present: no / no.",
+    "Constraints: No constraint evidence (limits, licences, platforms) was read for either side.",
+    "Security: No security evidence was read for either side.",
+    "Performance: Not comparable: no measurement was taken and none is inferred from documentation.",
+    "Decisions: No recorded owner decision names either repository."
+  ],
+  "evidence": [
+    {
+      "repository_id": "repo-a",
+      "commit": "c1",
+      "path": "README.md",
+      "line": 2,
+      "sha256": "8e0899c64247721e5912faf38d088237600592d30cb4713ced09bc53e18f0c45"
+    },
+    {
+      "repository_id": "repo-b",
+      "commit": "c1",
+      "path": "README.md",
+      "line": 2,
+      "sha256": "996d68a08dc0c640e27ced8d5bf1cd6d091a718f2e0de28c4f355249eca3357a"
+    }
+  ],
+  "analyzers": [
+    "overlap/3",
+    "dossier/1",
+    "recommendation/1"
+  ],
+  "authorization": "Not authorized. Only the owner can approve, and only in the owning system; nothing is applied from this document."
+}
