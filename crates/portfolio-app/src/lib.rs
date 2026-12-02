@@ -6,6 +6,7 @@ pub mod capability_view;
 pub mod cargo;
 pub mod city_view;
 pub mod content;
+pub mod continuity;
 pub mod depgraph;
 pub mod github;
 pub mod knowledge_candidates;

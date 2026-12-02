@@ -230,3 +230,7 @@ Stacked on M4.2. Domain `ledger`, app `LedgerPort`/`DisabledLedger`/`ledger_stat
 ## M4.4 / #1036 — initiative and decision candidates — November 30, 2026
 
 Stacked on M4.3. Domain `initiative`, app `knowledge_candidates::extract`, annotated fixtures under `fixtures/candidates/`. See [KNOWLEDGE-CANDIDATES.md](KNOWLEDGE-CANDIDATES.md). Advisory only. Pending independent review and exact-head CI.
+
+## M4.5 / #1037 — resumption context — November 30, 2026
+
+Stacked on M4.4. Domain `continuity`, app `continuity::from_candidates`, CLI `resume`, golden fixtures under `fixtures/continuity/`. See [RESUMPTION-CONTEXT.md](RESUMPTION-CONTEXT.md). The #1026 dormancy piece it needs is an advisory hint inside this context; link inference and commit/release observations are not built. Pending independent review and exact-head CI.

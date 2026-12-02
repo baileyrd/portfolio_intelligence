@@ -416,3 +416,7 @@ Not covered: transactional publish, crash/stale-writer recovery, grant-filtered 
 ## M4.4 — #1036 candidates
 
 `crates/portfolio-adapters/tests/candidates.rs`: proposal vs decision stance, exact quotes and locators, repeated names, ambiguous ownership, never-established ideas, superseded/conflicting memories, link-only ids, redacted memories, determinism. Python checks are inapplicable.
+
+## M4.5 — #1037 resumption context
+
+`crates/portfolio-cli/tests/resume.rs` runs the CLI against golden fixtures: dormant-but-not-abandoned, conflicting evidence, unavailable sources, citation merging, staleness, missing fields not invented, bad input. A candidates test covers the feed. Python checks are inapplicable.

@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 pub mod cargo;
 pub mod content;
+pub mod continuity;
 pub mod evidence;
 pub mod initiative;
 pub mod knowledge;
