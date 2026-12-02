@@ -168,13 +168,9 @@ fn unknown_impact_is_reported_not_hidden() {
         i.unknown_repositories.contains("r1"),
         "r1 has gaps (missing member, escaping path)"
     );
+    // nothing is current: every inventoried repository is stale, reached or not
     let stale: BTreeMap<String, String> = BTreeMap::new();
-    assert_eq!(
-        r.graph
-            .impact(&inner, &stale)
-            .unwrap()
-            .unknown_repositories
-            .len(),
-        1
-    );
+    let all = r.graph.impact(&inner, &stale).unwrap().unknown_repositories;
+    assert_eq!(all.len(), 5);
+    assert!(all.contains("r1"));
 }
