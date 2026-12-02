@@ -101,10 +101,14 @@ fn complementary_pair_keeps_the_incompatible_contract_visible() {
     assert_eq!(d.overlap.kind, Kind::Complementary);
     assert_eq!(verdict(&d, Dimension::Operations), Verdict::Difference);
     let i = &d.findings[1];
-    assert_eq!(i.verdict, Verdict::Difference);
+    // A declared dependency is context only: no interface is compared, so the verdict stays unknown.
+    assert_eq!(i.verdict, Verdict::Unknown);
     assert!(i
         .summary
         .contains("repo-a depends on package edge-core published by repo-b"));
+    // The operations finding cites documentation only and makes no dependency claim.
+    let ops = &d.findings[0];
+    assert!(!ops.summary.contains("depend") && ops.cites.len() == 2);
     // Capability excerpts do not evidence a dependency, so none are cited for it.
     assert!(i.cites.is_empty());
     // A complementary pair is not coverage: both contracts stay listed as unmatched.
@@ -183,7 +187,7 @@ fn dossier_ignores_facts_pinned_to_another_revision() {
 }
 
 #[test]
-fn interface_verdicts_need_a_declared_dependency_not_bare_structure() {
+fn interface_verdict_stays_unknown_for_structure_and_dependencies_alike() {
     let a = caps("repo-a", GW);
     let b = caps("repo-b", ER);
     for f in [
@@ -194,6 +198,10 @@ fn interface_verdicts_need_a_declared_dependency_not_bare_structure() {
         vec![
             facts("repo-a", &[], &[], &["src"]),
             facts("repo-b", &[], &[], &["src"]),
+        ],
+        vec![
+            facts("repo-a", &[], &["edge-core"], &[]),
+            facts("repo-b", &["edge-core"], &[], &[]),
         ],
     ] {
         assert_eq!(
