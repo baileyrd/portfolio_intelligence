@@ -71,15 +71,21 @@ pub fn handle(host: &Host, msg: &Json) -> Option<Json> {
     })
 }
 
-/// Serve until the input ends. Blank lines are skipped; an unparseable line gets one parse error.
-pub fn serve(host: &Host, input: impl BufRead, mut output: impl Write) -> std::io::Result<()> {
-    for line in input.lines() {
-        let line = line?;
-        if line.trim().is_empty() {
-            continue;
+/// Serve until the input ends. Blank lines are skipped; a line that is not valid UTF-8 or not valid
+/// JSON gets one parse error and the session continues.
+pub fn serve(host: &Host, mut input: impl BufRead, mut output: impl Write) -> std::io::Result<()> {
+    let mut frame = Vec::new();
+    loop {
+        frame.clear();
+        if input.read_until(b'\n', &mut frame)? == 0 {
+            return Ok(());
         }
-        let reply = match serde_json::from_str::<Json>(&line) {
-            Ok(msg) => handle(host, &msg),
+        let reply = match std::str::from_utf8(&frame) {
+            Ok(text) if text.trim().is_empty() => continue,
+            Ok(text) => match serde_json::from_str::<Json>(text) {
+                Ok(msg) => handle(host, &msg),
+                Err(_) => Some(err(&Json::Null, -32700, "parse error")),
+            },
             Err(_) => Some(err(&Json::Null, -32700, "parse error")),
         };
         if let Some(r) = reply {
@@ -87,5 +93,4 @@ pub fn serve(host: &Host, input: impl BufRead, mut output: impl Write) -> std::i
             output.flush()?;
         }
     }
-    Ok(())
 }

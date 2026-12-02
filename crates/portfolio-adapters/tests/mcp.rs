@@ -110,3 +110,20 @@ fn the_adapter_exposes_no_write_surface() {
         assert_eq!(r["error"]["code"], -32601, "{m}");
     }
 }
+
+#[test]
+fn a_line_that_is_not_utf8_gets_a_parse_error_and_the_session_continues() {
+    let mut input = b"\xff\xfe not utf-8\n".to_vec();
+    input.extend_from_slice(br#"{"jsonrpc":"2.0","id":7,"method":"ping"}"#);
+    input.push(b'\n');
+    let mut out = Vec::new();
+    serve(&host(), input.as_slice(), &mut out).unwrap();
+    let r: Vec<Value> = String::from_utf8(out)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(r.len(), 2);
+    assert_eq!(r[0]["error"]["code"], -32700);
+    assert_eq!(r[1]["id"], 7);
+}
