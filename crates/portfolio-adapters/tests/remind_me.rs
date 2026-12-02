@@ -192,4 +192,41 @@ fn failures_are_distinct_not_empty() {
 #[test]
 fn malformed_envelope_is_unavailable() {
     assert_eq!(parse_search(b"nope", 0), Err(SourceReadError::Unavailable));
+    // An error body or wrong shape is a failure, never an empty successful search.
+    for body in [&b"{}"[..], br#"{"error":"unavailable"}"#] {
+        assert_eq!(parse_search(body, 0), Err(SourceReadError::Unavailable));
+    }
+}
+
+#[test]
+fn huge_trimmed_count_is_one_marker_not_an_allocation_per_result() {
+    let p = parse_search(br#"{"memories":[],"trimmed":4294967295}"#, 0).unwrap();
+    assert_eq!(p.trimmed_ids, ["unnamed:4294967295"]);
+}
+
+#[test]
+fn zero_page_budget_reports_truncation_not_an_empty_result() {
+    let none = Budget {
+        max_pages: 0,
+        ..BUDGET
+    };
+    let r = retrieve(&Fake::ok(), &scope(), "q", NOW, false, none).unwrap();
+    assert!(r.hits.is_empty());
+    assert_eq!(r.gaps, [RetrievalGap::Truncated]);
+}
+
+#[test]
+fn structured_fields_are_redacted_or_scrubbed_like_content() {
+    const ENV: &[u8] = br#"{"memories":[
+      {"memory":{"id":"s","status":"active","sensitive":true,"subject":"ci","predicate":"password","object":"hunter2"}},
+      {"memory":{"id":"n","status":"active","subject":"ci","predicate":"token","object":"ghp_abcdefghijklmnop1234"}}]}"#;
+    let page = parse_search(ENV, 0).unwrap();
+    let mut port = Fake::ok();
+    port.pages = vec![Ok(ENV)];
+    let r = retrieve(&port, &scope(), "q", NOW, false, BUDGET).unwrap();
+    assert_eq!(page.records.len(), 2);
+    let by = |id: &str| r.hits.iter().find(|h| h.record.id == id).unwrap();
+    let s = &by("s").record;
+    assert!(s.subject.is_none() && s.predicate.is_none() && s.object.is_none());
+    assert_eq!(by("n").record.object.as_deref(), Some("[redacted]"));
 }
