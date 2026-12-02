@@ -230,3 +230,21 @@ fn structured_fields_are_redacted_or_scrubbed_like_content() {
     assert!(s.subject.is_none() && s.predicate.is_none() && s.object.is_none());
     assert_eq!(by("n").record.object.as_deref(), Some("[redacted]"));
 }
+
+#[test]
+fn conflicts_use_original_values_before_redaction() {
+    const ENV: &[u8] = br#"{"memories":[
+      {"memory":{"id":"a","status":"active","subject":"ci","predicate":"token","object":"ghp_aaaaaaaaaaaaaaaaaaaa"}},
+      {"memory":{"id":"b","status":"active","subject":"ci","predicate":"token","object":"ghp_bbbbbbbbbbbbbbbbbbbb"}}]}"#;
+    let mut port = Fake::ok();
+    port.pages = vec![Ok(ENV)];
+    let r = retrieve(&port, &scope(), "q", NOW, false, BUDGET).unwrap();
+    assert!(r
+        .hits
+        .iter()
+        .all(|h| h.record.state == MemoryState::Conflicting));
+    assert!(r
+        .hits
+        .iter()
+        .all(|h| h.record.object.as_deref() == Some("[redacted]")));
+}
