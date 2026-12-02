@@ -38,6 +38,12 @@ pub enum Flag {
     /// A memory marked conflicting with another active memory.
     Conflicting,
     Superseded,
+    /// The cited memory's validity window had elapsed when it was retrieved.
+    Expired,
+    /// The cited memory is dormant (it was requested explicitly).
+    Dormant,
+    /// The service reported a memory status this analyzer does not know; never treated as active.
+    UnknownStatus,
     /// Only proposals back it: nothing shows it was ever established.
     NeverEstablished,
     /// The same name is attributed to more than one stance.
