@@ -165,6 +165,15 @@ fn handoff_rejects_approval_fields_and_unknown_versions_fail_closed() {
     let mut v: serde_json::Value = serde_json::to_value(proposal().unwrap()).unwrap();
     v.as_object_mut().unwrap().remove("authorization");
     assert!(serde_json::from_value::<Proposal>(v).is_err());
+    for (k, bad) in [
+        ("authorization", serde_json::json!("Approved")),
+        ("contract", serde_json::json!("portfolio-handoff-v9")),
+        ("schema_version", serde_json::json!(2)),
+    ] {
+        let mut v: serde_json::Value = serde_json::to_value(proposal().unwrap()).unwrap();
+        v[k] = bad;
+        assert!(serde_json::from_value::<Proposal>(v).is_err(), "{k}");
+    }
 }
 #[test]
 fn no_proposal_for_conflicts_insufficient_evidence_or_decided_pairs() {
