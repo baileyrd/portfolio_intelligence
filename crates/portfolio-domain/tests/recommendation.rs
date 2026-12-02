@@ -46,13 +46,14 @@ fn known() -> Vec<RepoFacts> {
 }
 
 #[test]
-fn identical_coverage_is_consolidate_with_medium_confidence_at_most() {
+fn identical_coverage_is_consolidate_but_stays_low_without_interface_evidence() {
     let r = rec(GW, ER, &known(), &[]);
     assert_eq!(
         (r.status, r.action),
         (Status::Advisory, Some(Action::Consolidate))
     );
-    assert_eq!(r.confidence, Confidence::Medium);
+    // Shared structure is not interface evidence, so confidence stays Low.
+    assert_eq!(r.confidence, Confidence::Low);
     assert!(r.potential_loss.is_empty());
     assert!(r
         .remaining_validation
@@ -186,4 +187,22 @@ fn missing_facts_cap_confidence_and_report_is_stable() {
     assert_eq!(t, report(&rec(GW, ER, &[], &[])));
     assert!(t.contains("status: Advisory") && t.ends_with("canonical assignments.\n"));
     assert!(t.contains("canonical candidate:") && r.analyzer == "recommendation/1");
+}
+
+#[test]
+fn medium_confidence_needs_a_declared_dependency_and_no_loss() {
+    let f = [
+        facts("repo-a", &[], &["edge-core"]),
+        facts("repo-b", &["edge-core"], &[]),
+    ];
+    let r = rec(
+        "- `gateway`: Routes incoming HTTP requests to services",
+        "- `core`: Parses HTTP request headers",
+        &f,
+        &[],
+    );
+    assert_eq!(
+        (r.action, r.confidence),
+        (Some(Action::Retain), Confidence::Medium)
+    );
 }

@@ -113,8 +113,8 @@ pub fn recommend(d: &Dossier) -> Recommendation {
     r.rationale = why;
     r.canonical_candidate = canonical(d, action);
     r.tradeoffs = tradeoffs(action, &r.potential_loss);
-    // No behavior, test or security evidence is read, so nothing earns more than Medium; a merge that
-    // would drop contracts, or missing dependency facts, stays Low.
+    // No behavior, test or security evidence is read, so nothing inferred earns more than Medium, and
+    // Medium needs interface evidence (a declared dependency) and no possible functionality loss.
     let facts_known = verdict(d, Dimension::Interfaces) != Verdict::Unknown;
     r.confidence = if facts_known && r.potential_loss.is_empty() {
         Confidence::Medium
