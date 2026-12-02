@@ -230,3 +230,23 @@ fn planned_counterparts_do_not_count_as_coverage() {
     let d = dossier(&a, &b, &[], &[]);
     assert!(d.only_a.iter().any(|c| c.contains("auth")));
 }
+#[test]
+fn stale_counterparts_do_not_count_as_coverage() {
+    let a = caps(
+        "repo-a",
+        &format!("{GW}\n- `auth`: Verifies signed session tokens"),
+    );
+    let b = caps(
+        "repo-b",
+        &format!("{ER}\n- `auth`: Verifies signed session tokens"),
+    );
+    let all: Vec<Candidate> = a.iter().chain(&b).cloned().collect();
+    let stale = |c: &Candidate| c.repository_id == "repo-b" && c.contract.ends_with("auth");
+    let o = compare(&all, &[], &stale, 10)
+        .items
+        .into_iter()
+        .find(|o| o.kind == Kind::SupportedOverlap && o.a.contract.ends_with("http-gateway"))
+        .unwrap();
+    let d = build(&o, &a, &b, &[], &[], &stale);
+    assert!(d.only_a.iter().any(|c| c.contains("auth")));
+}
