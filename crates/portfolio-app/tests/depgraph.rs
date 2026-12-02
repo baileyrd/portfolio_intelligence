@@ -160,3 +160,53 @@ fn rebuild_is_deterministic_regardless_of_input_order() {
         g2.nodes().collect::<Vec<_>>()
     );
 }
+
+#[test]
+fn incomplete_repositories_are_unknown_even_when_unreachable() {
+    let (c, v) = (inv("cycle", "r5"), inv("virtual-nested", "r1"));
+    let g = Graph::build(&[("r5", &c), ("r1", &v)]);
+    let i = g
+        .impact(&node("r5", "cyc-a"), &current(&["r5", "r1"]))
+        .unwrap();
+    assert_eq!(names(&i.reached), ["cyc-b"]);
+    assert!(
+        i.unknown_repositories.contains("r1"),
+        "r1 has inventory gaps"
+    );
+    assert!(!i.unknown_repositories.contains("r5"));
+}
+
+#[test]
+fn inherited_rename_resolves_the_declared_package() {
+    let ws = "[workspace]\nmembers = [\"m\"]\n[workspace.dependencies]\njson = { package = \"serde_json\", version = \"1\" }\n";
+    let member = "[package]\nname = \"m\"\n[dependencies]\njson.workspace = true\n";
+    let lib = |name: &str| format!("[package]\nname = \"{name}\"\n");
+    let build = |files: &[(&str, String)], id: &str| {
+        let repo = Repo(
+            files
+                .iter()
+                .map(|(p, t)| (p.to_string(), t.clone()))
+                .collect(),
+        );
+        let scope = SourceScope {
+            source: SourceKind::GitHub,
+            id: "s".into(),
+        };
+        let paths: Vec<String> = repo.0.keys().cloned().collect();
+        let limits = Limits {
+            max_manifests: 9,
+            max_bytes_per_file: 4096,
+        };
+        inventory_repository(&repo, &scope, id, COMMIT, &paths, limits)
+    };
+    let a = build(
+        &[("Cargo.toml", ws.into()), ("m/Cargo.toml", member.into())],
+        "a",
+    );
+    let b = build(&[("Cargo.toml", lib("serde_json"))], "b");
+    let c = build(&[("Cargo.toml", lib("json"))], "c");
+    let g = Graph::build(&[("a", &a), ("b", &b), ("c", &c)]);
+    let from_m: Vec<_> = g.edges().iter().filter(|e| e.from.package == "m").collect();
+    assert_eq!(from_m.len(), 1);
+    assert_eq!(from_m[0].to, Target::Node(node("b", "serde_json")));
+}
