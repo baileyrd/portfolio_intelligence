@@ -9,6 +9,26 @@ use portfolio_domain::source::{SourceKind, SourceScope};
 const CHAT: &[u8] = include_bytes!("../../../fixtures/candidates/discussion.json");
 const NOTES: &[u8] = include_bytes!("../../../fixtures/candidates/notes.md");
 
+/// Test grant: everything is readable except the listed document scopes, memory ids and entity ids.
+#[derive(Default)]
+struct Grant {
+    deny_scopes: Vec<&'static str>,
+    deny_memories: Vec<&'static str>,
+    deny_entities: Vec<&'static str>,
+}
+
+impl EvidenceGrant for Grant {
+    fn document(&self, d: &KnowledgeDocument) -> bool {
+        !self.deny_scopes.contains(&d.scope.id.as_str())
+    }
+    fn memory(&self, h: &Hit) -> bool {
+        !self.deny_memories.contains(&h.record.id.as_str())
+    }
+    fn entity(&self, e: &KnownEntity) -> bool {
+        !self.deny_entities.contains(&e.id.as_str())
+    }
+}
+
 fn docs() -> Vec<KnowledgeDocument> {
     let s = SourceScope {
         source: SourceKind::ConversationExport,
@@ -76,7 +96,7 @@ fn find<'a>(c: &'a Candidates, kind: Kind, name: &str) -> Vec<&'a Candidate> {
 
 #[test]
 fn proposals_and_decisions_are_distinct_with_exact_quotes_and_locators() {
-    let c = extract(&docs(), &[], &[]);
+    let c = extract(&docs(), &[], &[], &Grant::default());
     let dec = find(&c, Kind::Decision, "Use SQLite for the registry");
     assert_eq!(dec.len(), 1);
     assert_eq!(
@@ -109,7 +129,7 @@ fn proposals_and_decisions_are_distinct_with_exact_quotes_and_locators() {
 
 #[test]
 fn repeated_names_and_ambiguous_ownership_surface_without_merging() {
-    let c = extract(&docs(), &[], &[]);
+    let c = extract(&docs(), &[], &[], &Grant::default());
     let atlas = find(&c, Kind::Idea, "Atlas Importer");
     assert_eq!(atlas.len(), 2, "both spellings stay separate");
     assert!(atlas
@@ -121,7 +141,7 @@ fn repeated_names_and_ambiguous_ownership_surface_without_merging() {
 
 #[test]
 fn never_established_ideas_are_flagged() {
-    let c = extract(&docs(), &[], &[]);
+    let c = extract(&docs(), &[], &[], &Grant::default());
     let cache = find(&c, Kind::Idea, "Cache Layer");
     assert_eq!(cache[0].stance, Stance::Proposal);
     assert!(cache[0].flags.contains(&Flag::NeverEstablished));
@@ -166,7 +186,7 @@ fn memory_decisions_keep_authority_and_state_flags() {
             MemoryState::Active,
         ),
     ];
-    let c = extract(&[], &hits, &[]);
+    let c = extract(&[], &hits, &[], &Grant::default());
     let by = |n: &str| c.items.iter().find(|i| i.name == n).unwrap();
     assert_eq!(by("Keep one registry").stance, Stance::OwnerStated);
     assert_eq!(by("Use Postgres").stance, Stance::Proposal);
@@ -185,7 +205,7 @@ fn existing_ids_are_linked_only_and_redacted_memories_yield_nothing() {
         id: "proj-1".into(),
         name: "portfolio intelligence".into(),
     }];
-    let c = extract(&docs(), &[], &known);
+    let c = extract(&docs(), &[], &known, &Grant::default());
     assert_eq!(
         find(&c, Kind::Project, "Portfolio Intelligence")[0].linked_ids,
         ["proj-1"]
@@ -199,13 +219,13 @@ fn existing_ids_are_linked_only_and_redacted_memories_yield_nothing() {
     );
     h.record.content = None;
     h.record.redacted = true;
-    assert!(extract(&[], &[h], &[]).items.is_empty());
+    assert!(extract(&[], &[h], &[], &Grant::default()).items.is_empty());
 }
 
 #[test]
 fn extraction_is_deterministic_and_idempotent() {
-    let a = extract(&docs(), &[], &[]);
-    let b = extract(&docs(), &[], &[]);
+    let a = extract(&docs(), &[], &[], &Grant::default());
+    let b = extract(&docs(), &[], &[], &Grant::default());
     assert_eq!(a, b);
     let ids: std::collections::BTreeSet<_> = a.items.iter().map(|i| &i.id).collect();
     assert_eq!(ids.len(), a.items.len());
@@ -214,7 +234,8 @@ fn extraction_is_deterministic_and_idempotent() {
 #[test]
 fn candidates_feed_resumption_only_as_decisions_and_goals() {
     use portfolio_domain::continuity::{Basis, Family, Field};
-    let obs = portfolio_app::continuity::from_candidates(&extract(&docs(), &[], &[]));
+    let obs =
+        portfolio_app::continuity::from_candidates(&extract(&docs(), &[], &[], &Grant::default()));
     assert!(obs
         .iter()
         .all(|o| matches!(o.field, Field::Decisions | Field::Goals)));
@@ -230,4 +251,96 @@ fn candidates_feed_resumption_only_as_decisions_and_goals() {
         !obs.iter().any(|o| o.text.contains("Atlas")),
         "ideas are not status facts"
     );
+}
+
+#[test]
+fn revoked_sources_leave_no_output_and_no_derived_traces() {
+    let all = extract(&docs(), &[], &[], &Grant::default());
+    assert!(!all.items.is_empty());
+    let revoked = Grant {
+        deny_scopes: vec!["x"],
+        ..Default::default()
+    };
+    assert_eq!(extract(&docs(), &[], &[], &revoked), Candidates::default());
+
+    // A revoked memory neither appears nor makes a visible duplicate look repeated.
+    let pair = || {
+        [
+            hit(
+                "keep",
+                "Decision: Use SQLite",
+                "decision",
+                Writer::Human,
+                MemoryState::Active,
+            ),
+            hit(
+                "gone",
+                "Decision: Use SQLite",
+                "decision",
+                Writer::Model,
+                MemoryState::Active,
+            ),
+        ]
+    };
+    let both = extract(&[], &pair(), &[], &Grant::default());
+    assert!(both.items.iter().all(|i| i.flags.contains(&Flag::Repeated)));
+    let g = Grant {
+        deny_memories: vec!["gone"],
+        ..Default::default()
+    };
+    let one = extract(&[], &pair(), &[], &g);
+    assert_eq!(one.items.len(), 1);
+    assert!(one.groups.is_empty() && one.items[0].flags.is_empty());
+
+    // A revoked registry entity is never linked.
+    let known = [KnownEntity {
+        id: "proj-1".into(),
+        name: "portfolio intelligence".into(),
+    }];
+    let g = Grant {
+        deny_entities: vec!["proj-1"],
+        ..Default::default()
+    };
+    let c = extract(&docs(), &[], &known, &g);
+    assert!(c.items.iter().all(|i| i.linked_ids.is_empty()));
+}
+
+#[test]
+fn expired_dormant_and_unknown_memory_states_are_flagged() {
+    let hits = [
+        hit(
+            "e",
+            "Decision: Use A",
+            "decision",
+            Writer::Human,
+            MemoryState::Expired,
+        ),
+        hit(
+            "d",
+            "Decision: Use B",
+            "decision",
+            Writer::Human,
+            MemoryState::Dormant,
+        ),
+        hit(
+            "u",
+            "Decision: Use C",
+            "decision",
+            Writer::Human,
+            MemoryState::Unknown,
+        ),
+        hit(
+            "a",
+            "Decision: Use D",
+            "decision",
+            Writer::Human,
+            MemoryState::Active,
+        ),
+    ];
+    let c = extract(&[], &hits, &[], &Grant::default());
+    let flags = |n: &str| c.items.iter().find(|i| i.name == n).unwrap().flags.clone();
+    assert_eq!(flags("Use A"), [Flag::Expired]);
+    assert_eq!(flags("Use B"), [Flag::Dormant]);
+    assert_eq!(flags("Use C"), [Flag::UnknownStatus]);
+    assert!(flags("Use D").is_empty());
 }

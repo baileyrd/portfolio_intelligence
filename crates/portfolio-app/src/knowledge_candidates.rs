@@ -65,11 +65,27 @@ fn candidate(
     }
 }
 
+/// What the current grant lets this run read. Checked on every input before anything is linked,
+/// grouped or flagged, so a revoked source leaves neither output nor derived traces (cached
+/// documents, memories and registry entities are all subject to it).
+pub trait EvidenceGrant {
+    fn document(&self, doc: &KnowledgeDocument) -> bool;
+    fn memory(&self, hit: &Hit) -> bool;
+    fn entity(&self, entity: &KnownEntity) -> bool;
+}
+
+/// Extract candidates from the inputs `grant` currently allows. Denied inputs are dropped first.
 pub fn extract(
     documents: &[KnowledgeDocument],
     memories: &[Hit],
     known: &[KnownEntity],
+    grant: &impl EvidenceGrant,
 ) -> Candidates {
+    let documents: Vec<&KnowledgeDocument> =
+        documents.iter().filter(|d| grant.document(d)).collect();
+    let memories: Vec<&Hit> = memories.iter().filter(|h| grant.memory(h)).collect();
+    let known: Vec<KnownEntity> = known.iter().filter(|k| grant.entity(k)).cloned().collect();
+    let known = known.as_slice();
     let mut items: Vec<Candidate> = Vec::new();
     for doc in documents {
         for chunk in &doc.chunks {
@@ -121,9 +137,12 @@ pub fn extract(
                 known,
             );
             match r.state {
+                MemoryState::Active => {}
                 MemoryState::Conflicting => cand.flags.push(Flag::Conflicting),
                 MemoryState::Superseded => cand.flags.push(Flag::Superseded),
-                _ => {}
+                MemoryState::Expired => cand.flags.push(Flag::Expired),
+                MemoryState::Dormant => cand.flags.push(Flag::Dormant),
+                MemoryState::Unknown => cand.flags.push(Flag::UnknownStatus),
             }
             items.push(cand);
         }
