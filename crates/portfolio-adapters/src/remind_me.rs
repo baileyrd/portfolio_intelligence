@@ -9,7 +9,7 @@ use serde::Deserialize;
 
 #[derive(Deserialize)]
 struct Envelope {
-    #[serde(default)]
+    /// Required: an error body or an unknown shape must fail, not read as an empty search.
     memories: Vec<Hit>,
     #[serde(default)]
     trimmed: u32,
@@ -98,7 +98,8 @@ pub fn parse_search(json: &[u8], offset: u32) -> Result<MemoryPage, SourceReadEr
     let next_offset = (seen < env.total_candidates && !records.is_empty()).then_some(seen);
     let mut trimmed_ids = env.trimmed_ids;
     if trimmed_ids.is_empty() && env.trimmed > 0 {
-        trimmed_ids = (0..env.trimmed).map(|i| format!("unnamed-{i}")).collect();
+        // One marker, not one invented id per omitted result: a tiny input must not allocate a lot.
+        trimmed_ids.push(format!("unnamed:{}", env.trimmed));
     }
     Ok(MemoryPage {
         records,
