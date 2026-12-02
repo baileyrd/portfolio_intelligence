@@ -103,6 +103,10 @@ pub fn retrieve(
     let mut records: Vec<MemoryRecord> = Vec::new();
     let mut gaps = Vec::new();
     let mut offset = 0;
+    if budget.max_pages == 0 {
+        // Nothing was searched: say so rather than report an empty, complete result.
+        gaps.push(RetrievalGap::Truncated);
+    }
     for page_no in 0..budget.max_pages {
         let request = MemorySearch {
             scope,
@@ -164,11 +168,17 @@ fn classify(r: &mut MemoryRecord, now: Option<i64>) {
     if r.superseded_by.is_some() && r.state == MemoryState::Active {
         r.state = MemoryState::Superseded;
     }
-    r.content = match (r.redacted, r.content.take()) {
-        (true, _) => None,
-        (false, Some(c)) => Some(scrub(&c)),
-        (false, None) => None,
+    let clean = |v: Option<String>| {
+        if r.redacted {
+            None
+        } else {
+            v.map(|t| scrub(&t))
+        }
     };
+    r.content = clean(r.content.take());
+    r.subject = clean(r.subject.take());
+    r.predicate = clean(r.predicate.take());
+    r.object = clean(r.object.take());
 }
 
 fn hit(port: &impl MemoryPort, scope: &SourceScope, record: MemoryRecord) -> Hit {
