@@ -6,6 +6,10 @@ Mill Board #1026 residuals, decision D85 (owner approved a new additive contract
 
 `GitHubDevelopmentPort::development(repositories) -> DevelopmentReport {observed, unavailable, complete}` in the app crate, implemented by the GitHub adapter (`github/development.rs`). Each observed repository is a `RepoInput`: `id`, `full_name`, `archived`, `fork`, `pushed_at` (or null), and one `Read` each for `commits`, `releases`, `pull_requests`: `observed` (a list of `{at, actor}`) or `unavailable`. `actor` is `{login, account_type}` or null for an account that no longer exists. Bot classification is not made here (D83); the derive layer does it.
 
+## Command
+
+`portfolio-cli development CONFIG DATABASE OUTPUT_JSON` (D86) reads development metadata for every retained, unarchived repository in the sync history and writes one `DevelopmentSnapshot` file: `{schema_version: 1, contract: "portfolio-development-v1", binding, generated_at, complete, repositories: [RepoInput], unavailable}`. `binding` is the sync binding (scope, policy, grant revision) and carries no credential; a reader must verify it and reject another contract, version, scope or grant. It prints `{schema_version, contract, complete, observed, unavailable}`. Exit 0 when the run reached every repository, 2 when it stopped early (snapshot still written, `complete: false`), 1 on error (401, grant change, config or store failure; no snapshot written). The snapshot is written to a uniquely and exclusively created temporary file beside `OUTPUT_JSON` (`OUTPUT_JSON.PID.N.partial`), then renamed into place; concurrent runs never share a temporary file, the last rename wins, and a failed run removes its temporary file. Config, token handling, transport, retry and grant checks are those of [`sync`](GITHUB-SYNC.md#live-runtime-first-connected-slice).
+
 ## Requests
 
 Per repository, all under the allowlisted owner and name, GET only, no redirects, `Link` headers ignored, nothing from a response ever placed in a path:
@@ -30,8 +34,8 @@ Beyond metadata read: **Contents: read** (commits and releases lists) and **Pull
 
 ## Tests
 
-`crates/portfolio-adapters/tests/development.rs` drives the adapter through a fake transport: the exact four requests, retained fields only, drafts and deleted accounts, per-source unavailability (409, 403), full page, malformed rows, hostile logins and bad dates, a reused name, missing flags, the allowlist, 401 abort, and the output feeding `derive`.
+`crates/portfolio-cli/tests/live.rs` runs the command through the real binary with a stand-in `curl` (atomic write, retained fields only, exit 2 with an incomplete snapshot). `crates/portfolio-adapters/tests/development.rs` drives the adapter through a fake transport: the exact four requests, retained fields only, drafts and deleted accounts, per-source unavailability (409, 403), full page, malformed rows, hostile logins and bad dates, a reused name, missing flags, the allowlist, 401 abort, and the output feeding `derive`.
 
 ## Not in this slice
 
-Snapshot persistence and history, a CLI command, conditional requests or incremental refresh, surfacing in `agent_query` or dossier, and live GitHub access (tests use synthetic responses only).
+Persistence in the sync database or snapshot history, a command that derives candidates from the snapshot, conditional requests or incremental refresh, surfacing in `agent_query` or dossier, and live GitHub access (tests use synthetic responses only).

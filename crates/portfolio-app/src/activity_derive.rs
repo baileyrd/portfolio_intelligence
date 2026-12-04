@@ -80,6 +80,50 @@ pub trait GitHubDevelopmentPort {
     ) -> Result<DevelopmentReport, SourceReadError>;
 }
 
+/// Contract identifier carried in every development snapshot.
+pub const CONTRACT: &str = "portfolio-development-v1";
+/// `schema_version` carried with [`CONTRACT`].
+pub const SCHEMA_VERSION: u32 = 1;
+
+/// The persisted document. `binding` ties it to the scope and grant it was read under, so it is
+/// never used after either changes (D38).
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct DevelopmentSnapshot {
+    pub schema_version: u32,
+    pub contract: String,
+    pub binding: String,
+    pub generated_at: String,
+    pub complete: bool,
+    pub repositories: Vec<RepoInput>,
+    pub unavailable: Vec<u64>,
+}
+
+impl DevelopmentSnapshot {
+    pub fn new(binding: String, generated_at: String, report: DevelopmentReport) -> Self {
+        Self {
+            schema_version: SCHEMA_VERSION,
+            contract: CONTRACT.into(),
+            binding,
+            generated_at,
+            complete: report.complete,
+            repositories: report.observed,
+            unavailable: report.unavailable,
+        }
+    }
+
+    /// Reject another contract, version, scope or grant.
+    pub fn verify(&self, binding: &str) -> Result<(), SourceReadError> {
+        if self.schema_version != SCHEMA_VERSION || self.contract != CONTRACT {
+            return Err(SourceReadError::UnsupportedVersion);
+        }
+        if self.binding != binding {
+            return Err(SourceReadError::Unauthorized);
+        }
+        Ok(())
+    }
+}
+
 /// Caller configuration. `window_days` is the inactivity window for dormancy candidates.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Config {

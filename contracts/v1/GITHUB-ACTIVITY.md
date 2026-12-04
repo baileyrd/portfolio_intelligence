@@ -6,7 +6,7 @@ Mill Board #1481 (child of #1026), decision D68. Read-only counts of open pull r
 
 `portfolio-cli activity CONFIG DATABASE OUTPUT_JSON` reads activity for every retained, unarchived repository in the sync history and writes one snapshot file. `portfolio-cli city CONFIG DATABASE ACTIVITY_JSON` merges it into the [city document](CITY.md). Config, token handling, transport, retry and grant checks are those of [`sync`](GITHUB-SYNC.md#live-runtime-first-connected-slice).
 
-`activity` prints `{schema_version, contract, complete, observed, unavailable}`. Exit 0 when the run reached every repository, 2 when it stopped early (snapshot still written, `complete: false`), 1 on error (401, grant change, config or store failure; no snapshot written). The snapshot is written to `OUTPUT_JSON.partial` and renamed, so a reader never sees a partial file.
+`activity` prints `{schema_version, contract, complete, observed, unavailable}`. Exit 0 when the run reached every repository, 2 when it stopped early (snapshot still written, `complete: false`), 1 on error (401, grant change, config or store failure; no snapshot written). The snapshot is written to a uniquely and exclusively created temporary file beside `OUTPUT_JSON` and renamed into place, so a reader never sees a partial file and concurrent runs never share a temporary file.
 
 ## Requests
 

@@ -13,6 +13,7 @@ use portfolio_adapters::{
 };
 use portfolio_app::{
     activity::{self, ActivitySnapshot, GitHubActivityPort},
+    activity_derive::{self, DevelopmentSnapshot, GitHubDevelopmentPort},
     city_view,
     content::{extract_repository, Limits},
     publication::{candidate_source, map, repository_entity_id, sync_source, Input},
@@ -184,6 +185,132 @@ fn history(config: &Path, database: &Path) -> Result<(Live, Vec<SyncRecord>)> {
     Ok((source, records))
 }
 
+/// Temporary names within this process; the process ID separates concurrent processes.
+static TEMP_SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Write to a uniquely named, exclusively created file beside the target, then rename it into
+/// place: a reader sees only a complete snapshot, and concurrent runs never share a temporary
+/// file. The last rename wins. The temporary file is removed on any failure.
+fn write_atomically(output: &Path, bytes: &[u8]) -> Result<()> {
+    use std::{io::Write, sync::atomic::Ordering};
+    let Some(name) = output.file_name() else {
+        return Err("the output path has no file name".into());
+    };
+    let (file, partial) = loop {
+        let n = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        // Only the file name changes: the parent, valid or not as UTF-8, is left as given.
+        let mut temp = name.to_os_string();
+        temp.push(format!(".{}.{n}.partial", std::process::id()));
+        let partial = output.with_file_name(temp);
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&partial)
+        {
+            Ok(file) => break (file, partial),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.into()),
+        }
+    };
+    let written = (|| -> std::io::Result<()> {
+        let mut file = file;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        std::fs::rename(&partial, output)
+    })();
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&partial);
+        return Err(e.into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::write_atomically;
+
+    fn dir(tag: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("portfolio-atomic-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn concurrent_writers_each_publish_a_complete_file_and_leave_no_temporaries() {
+        let d = dir("concurrent");
+        let out = d.join("snapshot.json");
+        let payloads: Vec<Vec<u8>> = (0..16u8).map(|i| vec![b'a' + i; 200_000]).collect();
+        let watcher = {
+            let (out, payloads) = (out.clone(), payloads.clone());
+            std::thread::spawn(move || {
+                // A reader never sees a partial file: any content read is one whole payload.
+                for _ in 0..2000 {
+                    if let Ok(seen) = std::fs::read(&out) {
+                        assert!(payloads.contains(&seen), "partial or mixed content");
+                    }
+                }
+            })
+        };
+        let writers: Vec<_> = payloads
+            .iter()
+            .map(|p| {
+                let (out, p) = (out.clone(), p.clone());
+                std::thread::spawn(move || write_atomically(&out, &p).unwrap())
+            })
+            .collect();
+        writers.into_iter().for_each(|w| w.join().unwrap());
+        watcher.join().unwrap();
+        assert!(payloads.contains(&std::fs::read(&out).unwrap()));
+        let names: Vec<_> = std::fs::read_dir(&d)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["snapshot.json"], "no temporary file may remain");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_non_utf8_parent_directory_keeps_the_temporary_beside_the_target() {
+        use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+        let base = dir("non-utf8");
+        let parent = base.join(OsStr::from_bytes(b"out-\xff\xfe"));
+        std::fs::create_dir(&parent).unwrap();
+        let out = parent.join("snapshot.json");
+        write_atomically(&out, b"complete").unwrap();
+        assert_eq!(std::fs::read(&out).unwrap(), b"complete");
+        let names: Vec<_> = std::fs::read_dir(&parent)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["snapshot.json"]);
+        // Nothing was created beside the parent under a lossy name.
+        let siblings: Vec<_> = std::fs::read_dir(&base)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(siblings.len(), 1);
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_failed_publish_removes_its_temporary_and_keeps_the_existing_file() {
+        let d = dir("failed");
+        // The target is a directory, so the final rename fails.
+        let out = d.join("target");
+        std::fs::create_dir(&out).unwrap();
+        assert!(write_atomically(&out, b"new").is_err());
+        let names: Vec<_> = std::fs::read_dir(&d)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["target"]);
+        // A missing parent directory fails before any file exists.
+        assert!(write_atomically(&d.join("missing/x.json"), b"x").is_err());
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+}
+
 /// Read open pull requests and issues for every retained, unarchived
 /// repository and write a `portfolio-activity-v2` snapshot (GITHUB-ACTIVITY.md).
 /// The bool is false when the run stopped early: the caller should exit non-zero.
@@ -193,14 +320,33 @@ pub fn activity(config: &Path, database: &Path, output: &Path) -> Result<(Value,
     let report = source.activity(&targets).map_err(failed)?;
     let binding = source.binding().map_err(failed)?;
     let snapshot = ActivitySnapshot::new(binding, SystemClock.now(), report);
-    // Write beside the target, then rename: a reader never sees a partial file.
-    let partial = PathBuf::from(format!("{}.partial", output.display()));
-    std::fs::write(&partial, serde_json::to_vec_pretty(&snapshot)?)?;
-    std::fs::rename(&partial, output)?;
+    write_atomically(output, &serde_json::to_vec_pretty(&snapshot)?)?;
     Ok((
         json!({
             "schema_version": activity::SCHEMA_VERSION,
             "contract": activity::CONTRACT,
+            "complete": snapshot.complete,
+            "observed": snapshot.repositories.len(),
+            "unavailable": snapshot.unavailable.len(),
+        }),
+        snapshot.complete,
+    ))
+}
+
+/// Read commit, release and pull request metadata for every retained, unarchived repository and
+/// write a `portfolio-development-v1` snapshot (GITHUB-DEVELOPMENT.md). The bool is false when
+/// the run stopped early: the caller should exit non-zero.
+pub fn development(config: &Path, database: &Path, output: &Path) -> Result<(Value, bool)> {
+    let (source, records) = history(config, database)?;
+    let targets = activity::targets(&records).map_err(failed)?;
+    let report = source.development(&targets).map_err(failed)?;
+    let binding = source.binding().map_err(failed)?;
+    let snapshot = DevelopmentSnapshot::new(binding, SystemClock.now(), report);
+    write_atomically(output, &serde_json::to_vec_pretty(&snapshot)?)?;
+    Ok((
+        json!({
+            "schema_version": activity_derive::SCHEMA_VERSION,
+            "contract": activity_derive::CONTRACT,
             "complete": snapshot.complete,
             "observed": snapshot.repositories.len(),
             "unavailable": snapshot.unavailable.len(),
