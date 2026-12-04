@@ -89,13 +89,13 @@ fn verdict(reviews: &Value) -> Option<Verdict> {
     })
 }
 
-fn login(s: &str) -> bool {
+pub(super) fn login(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 100
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'[' | b']'))
 }
-fn account_type(s: &str) -> bool {
+pub(super) fn account_type(s: &str) -> bool {
     !s.is_empty() && s.len() <= 40 && s.bytes().all(|b| b.is_ascii_alphabetic())
 }
 
@@ -151,7 +151,7 @@ fn tally(id: u64, items: &[Value], retrieved_at: String) -> Option<(RepositoryAc
 impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock, P: GitHubPacer>
     GitHubAdapter<T, A, C, P>
 {
-    fn allowlisted(&self, repo: &RepositoryRef) -> bool {
+    pub(super) fn allowlisted(&self, repo: &RepositoryRef) -> bool {
         self.policy.repository_ids.contains(&repo.id)
             && self
                 .policy
@@ -163,7 +163,11 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock, P: GitHubPacer>
 
     /// `Ok(None)`: this repository cannot be read (denied, moved, malformed).
     /// `Err`: stop. 401 is `Unauthorized`; an interruption is `Unavailable`.
-    fn observed_json(&self, path: &str, revision: &str) -> Result<Option<Value>, SourceReadError> {
+    pub(super) fn observed_json(
+        &self,
+        path: &str,
+        revision: &str,
+    ) -> Result<Option<Value>, SourceReadError> {
         let response = self.get(path, revision)?;
         match response.status {
             200 => Ok(serde_json::from_slice(&response.body).ok()),
@@ -177,7 +181,11 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock, P: GitHubPacer>
     /// source itself is down, the next repository's identity request stops the
     /// run. A credential echo, 401, rate limit, cancellation or grant change
     /// still stops it here.
-    fn page(&self, path: &str, revision: &str) -> Result<Option<Value>, SourceReadError> {
+    pub(super) fn page(
+        &self,
+        path: &str,
+        revision: &str,
+    ) -> Result<Option<Value>, SourceReadError> {
         let request = MetadataRequest {
             url: format!("{ORIGIN}{path}"),
             if_none_match: None,

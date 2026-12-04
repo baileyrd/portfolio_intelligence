@@ -2,9 +2,10 @@
 //!
 //! Pure and deterministic over bounded per-repository metadata. No network, no registry write: every
 //! output is advisory and cites its inputs (D1, D9, D10). `pushed_at` is metadata, never work.
-use crate::knowledge_candidates::KnownEntity;
+use crate::{activity::RepositoryRef, knowledge_candidates::KnownEntity};
 use portfolio_domain::{
     initiative::normalize, knowledge::sha256_hex, memory::epoch_seconds, registry::ActivityKind,
+    source::SourceReadError,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -59,6 +60,24 @@ pub struct RepoInput {
     pub commits: Read,
     pub releases: Read,
     pub pull_requests: Read,
+}
+
+/// Outcome of one development read across the requested repositories.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct DevelopmentReport {
+    pub observed: Vec<RepoInput>,
+    /// Requested but not observed: inaccessible, renamed, inconsistent or not reached.
+    pub unavailable: Vec<u64>,
+    /// False when the run stopped early (rate limit, outage, cancellation).
+    pub complete: bool,
+}
+
+/// Reads bounded commit, release and pull request metadata through an authorized adapter.
+pub trait GitHubDevelopmentPort {
+    fn development(
+        &self,
+        repositories: &[RepositoryRef],
+    ) -> Result<DevelopmentReport, SourceReadError>;
 }
 
 /// Caller configuration. `window_days` is the inactivity window for dormancy candidates.
