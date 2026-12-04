@@ -177,3 +177,17 @@ fn bad_inputs_fail_closed() {
     let bad = r#"[{"id":1,"full_name":"a/b","archived":false,"fork":false,"pushed_at":null,"commits":"unavailable","releases":"unavailable","pull_requests":"unavailable","extra":1}]"#;
     assert!(serde_json::from_str::<Vec<RepoInput>>(bad).is_err());
 }
+
+#[test]
+fn bot_only_events_without_pushed_at_stay_metadata_and_never_dormant() {
+    let mut r = repos();
+    let ghost = r.iter_mut().find(|r| r.id == 2).unwrap();
+    ghost.pushed_at = None;
+    let d = derive(&r, &[], Config { window_days: 1 }, NOW).unwrap();
+    let o = obs(&d, 2);
+    assert_eq!(
+        (o.kind, o.occurred_at.as_deref()),
+        (Metadata, Some("2026-12-01T00:00:00Z"))
+    );
+    assert!(d.dormancy.iter().all(|c| c.repo_id != 2));
+}

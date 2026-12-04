@@ -168,6 +168,23 @@ fn newest_work(r: &RepoInput) -> Result<Option<(i64, &str)>, ()> {
     Ok(best)
 }
 
+/// Newest event of any actor (dates already validated by `newest_work`).
+fn newest_event(r: &RepoInput) -> Option<&str> {
+    sources(r)
+        .into_iter()
+        .filter_map(|s| {
+            if let Read::Observed(e) = s {
+                Some(e)
+            } else {
+                None
+            }
+        })
+        .flatten()
+        .filter_map(|e| Some((epoch_seconds(&e.at)?, e.at.as_str())))
+        .max()
+        .map(|(_, at)| at)
+}
+
 fn flags_of(r: &RepoInput) -> Vec<Flag> {
     let mut f = Vec::new();
     if r.archived {
@@ -216,14 +233,24 @@ fn observe(r: &RepoInput) -> (Observation, Option<i64>) {
             ),
             None,
         ),
-        None => (
-            make(
-                ActivityKind::Unknown,
+        None => match newest_event(r) {
+            Some(at) => (
+                make(
+                    ActivityKind::Metadata,
+                    Some(at.into()),
+                    "bot-only or unattributed events; no non-bot development observed",
+                ),
                 None,
-                "no development event and no usable pushed_at",
             ),
-            None,
-        ),
+            None => (
+                make(
+                    ActivityKind::Unknown,
+                    None,
+                    "no development event and no usable pushed_at",
+                ),
+                None,
+            ),
+        },
     }
 }
 
