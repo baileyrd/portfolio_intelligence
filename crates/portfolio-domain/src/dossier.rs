@@ -143,7 +143,11 @@ pub fn build(
     let decisions: Vec<OwnerDecision> = {
         let mut d: Vec<_> = decisions
             .iter()
-            .filter(|d| d.repositories.contains(ra) || d.repositories.contains(rb))
+            .filter(|d| {
+                // Names the pair, and only the pair: a decision about `ra` and some third repository is not about this pair.
+                let named = |r: &String| d.repositories.contains(r);
+                (named(ra) || named(rb)) && d.repositories.iter().all(|r| r == ra || r == rb)
+            })
             .cloned()
             .collect();
         d.sort_by(|p, q| p.id.cmp(&q.id));

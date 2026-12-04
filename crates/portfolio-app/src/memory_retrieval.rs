@@ -56,6 +56,10 @@ pub enum RetrievalGap {
     ServiceTrimmed,
     /// A later page failed; earlier pages are still returned.
     PageFailed(SourceReadError),
+    /// `as_of` is not a readable time, so no record could be expired.
+    UnreadableAsOf,
+    /// A record's `valid_until` is not a readable time, so its expiry is unknown.
+    UnreadableValidity,
 }
 
 #[derive(Debug, PartialEq)]
@@ -145,6 +149,17 @@ pub fn retrieve(
         if !gaps.contains(&RetrievalGap::Truncated) {
             gaps.push(RetrievalGap::Truncated);
         }
+    }
+    if now.is_none() {
+        gaps.push(RetrievalGap::UnreadableAsOf);
+    }
+    let unreadable = |r: &MemoryRecord| {
+        r.valid_until
+            .as_deref()
+            .is_some_and(|u| epoch_seconds(u).is_none())
+    };
+    if records.iter().any(unreadable) {
+        gaps.push(RetrievalGap::UnreadableValidity);
     }
     for r in &mut records {
         classify(r, now);

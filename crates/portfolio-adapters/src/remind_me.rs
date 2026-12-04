@@ -94,7 +94,7 @@ pub fn parse_search(json: &[u8], offset: u32) -> Result<MemoryPage, SourceReadEr
             }
         })
         .collect();
-    let seen = offset + env.returned.max(records.len() as u32);
+    let seen = offset.saturating_add(env.returned.max(records.len() as u32));
     let next_offset = (seen < env.total_candidates && !records.is_empty()).then_some(seen);
     let mut trimmed_ids = env.trimmed_ids;
     if trimmed_ids.is_empty() && env.trimmed > 0 {

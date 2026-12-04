@@ -248,3 +248,17 @@ fn conflicts_use_original_values_before_redaction() {
         .iter()
         .all(|h| h.record.object.as_deref() == Some("[redacted]")));
 }
+
+#[test]
+fn a_hostile_returned_count_cannot_overflow_the_offset() {
+    let body = br#"{"memories":[],"returned":4294967295,"total_candidates":4294967295}"#;
+    let page = parse_search(body, 10).unwrap();
+    assert_eq!(page.next_offset, None, "no records means no next page");
+}
+
+#[test]
+fn unreadable_times_are_reported_not_ignored() {
+    let f = Fake::ok();
+    let r = retrieve(&f, &scope(), "q", "not-a-time", true, BUDGET).unwrap();
+    assert!(r.gaps.contains(&RetrievalGap::UnreadableAsOf));
+}

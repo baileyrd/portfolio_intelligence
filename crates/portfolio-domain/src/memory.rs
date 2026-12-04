@@ -107,15 +107,24 @@ pub fn scrub(text: &str) -> String {
 /// Redact every token (a run of `[A-Za-z0-9_.-]`) that starts with a known secret prefix, wherever
 /// it sits: after `=`, `:`, tabs, quotes or brackets. Separators are kept verbatim.
 fn scrub_line(line: &str) -> String {
-    const PREFIXES: [&str; 8] = [
+    const PREFIXES: [&str; 17] = [
         "ghp_",
         "gho_",
         "ghs_",
+        "ghu_",
+        "ghr_",
         "github_pat_",
+        "glpat-",
         "sk-",
+        "sk_live_",
+        "rk_live_",
         "xox",
+        "xapp-",
         "AKIA",
+        "ASIA",
+        "AIza",
         "eyJ",
+        "npm_",
     ];
     let is_tok = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.');
     let mut out = String::with_capacity(line.len());
@@ -219,6 +228,20 @@ pub fn mark_conflicts(records: &mut [MemoryRecord]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scrub_covers_more_token_families() {
+        for t in [
+            "ghu_abcdefghijklmnop1234",
+            "glpat-abcdefghijklmnop12",
+            "sk_live_abcdefghijklmnop12",
+            "ASIAabcdefghijklmnop12",
+            "AIzaabcdefghijklmnop1234",
+            "xapp-1-abcdefghijklmnop",
+        ] {
+            assert_eq!(scrub(&format!("k={t}")), "k=[redacted]", "{t}");
+        }
+    }
 
     #[test]
     fn scrub_redacts_tokens_and_key_blocks_only() {

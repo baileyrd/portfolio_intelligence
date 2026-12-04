@@ -32,6 +32,8 @@ pub enum LedgerStatus {
         prerequisite: String,
     },
     Unavailable,
+    /// The caller's grant or the response scope was refused; not an outage.
+    Denied,
     /// The service offers only majors this build does not accept.
     VersionMismatch {
         offered: Vec<u16>,
