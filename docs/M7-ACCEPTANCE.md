@@ -40,6 +40,6 @@ registries are not measured.
 - `rusty_mcp_server` was not available to evaluate; the MCP adapter is hand-written (D14, see MCP.md).
 - The browser test (`scripts/test_workbench.js`) is run by hand, not in CI.
 - Priorities stay empty on real data until an objective source exists.
-- Q28 (does the owner's "stop deferring" cover D79/D80) is open; #1026/#1027 are untouched.
+- Q29 (does the owner's "stop deferring" cover D79/D80) is settled by D81: yes, both. #1026/#1027 are untouched by M7. Independent M7 acceptance is settled by D82 (Codex receipts plus exact-head CI).
 
 Operator guide: [M7-OPERATOR.md](M7-OPERATOR.md).
