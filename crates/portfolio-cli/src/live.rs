@@ -13,6 +13,7 @@ use portfolio_adapters::{
 };
 use portfolio_app::{
     activity::{self, ActivitySnapshot, GitHubActivityPort},
+    activity_derive::{self, DevelopmentSnapshot, GitHubDevelopmentPort},
     city_view,
     content::{extract_repository, Limits},
     publication::{candidate_source, map, repository_entity_id, sync_source, Input},
@@ -184,6 +185,14 @@ fn history(config: &Path, database: &Path) -> Result<(Live, Vec<SyncRecord>)> {
     Ok((source, records))
 }
 
+/// Write beside the target, then rename: a reader never sees a partial file.
+fn write_atomically(output: &Path, bytes: &[u8]) -> Result<()> {
+    let partial = PathBuf::from(format!("{}.partial", output.display()));
+    std::fs::write(&partial, bytes)?;
+    std::fs::rename(&partial, output)?;
+    Ok(())
+}
+
 /// Read open pull requests and issues for every retained, unarchived
 /// repository and write a `portfolio-activity-v2` snapshot (GITHUB-ACTIVITY.md).
 /// The bool is false when the run stopped early: the caller should exit non-zero.
@@ -193,14 +202,33 @@ pub fn activity(config: &Path, database: &Path, output: &Path) -> Result<(Value,
     let report = source.activity(&targets).map_err(failed)?;
     let binding = source.binding().map_err(failed)?;
     let snapshot = ActivitySnapshot::new(binding, SystemClock.now(), report);
-    // Write beside the target, then rename: a reader never sees a partial file.
-    let partial = PathBuf::from(format!("{}.partial", output.display()));
-    std::fs::write(&partial, serde_json::to_vec_pretty(&snapshot)?)?;
-    std::fs::rename(&partial, output)?;
+    write_atomically(output, &serde_json::to_vec_pretty(&snapshot)?)?;
     Ok((
         json!({
             "schema_version": activity::SCHEMA_VERSION,
             "contract": activity::CONTRACT,
+            "complete": snapshot.complete,
+            "observed": snapshot.repositories.len(),
+            "unavailable": snapshot.unavailable.len(),
+        }),
+        snapshot.complete,
+    ))
+}
+
+/// Read commit, release and pull request metadata for every retained, unarchived repository and
+/// write a `portfolio-development-v1` snapshot (GITHUB-DEVELOPMENT.md). The bool is false when
+/// the run stopped early: the caller should exit non-zero.
+pub fn development(config: &Path, database: &Path, output: &Path) -> Result<(Value, bool)> {
+    let (source, records) = history(config, database)?;
+    let targets = activity::targets(&records).map_err(failed)?;
+    let report = source.development(&targets).map_err(failed)?;
+    let binding = source.binding().map_err(failed)?;
+    let snapshot = DevelopmentSnapshot::new(binding, SystemClock.now(), report);
+    write_atomically(output, &serde_json::to_vec_pretty(&snapshot)?)?;
+    Ok((
+        json!({
+            "schema_version": activity_derive::SCHEMA_VERSION,
+            "contract": activity_derive::CONTRACT,
             "complete": snapshot.complete,
             "observed": snapshot.repositories.len(),
             "unavailable": snapshot.unavailable.len(),

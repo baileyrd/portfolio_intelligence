@@ -191,3 +191,25 @@ fn bot_only_events_without_pushed_at_stay_metadata_and_never_dormant() {
     );
     assert!(d.dormancy.iter().all(|c| c.repo_id != 2));
 }
+
+#[test]
+fn snapshot_round_trips_and_rejects_another_binding_contract_or_version() {
+    use portfolio_domain::source::SourceReadError;
+    let report = DevelopmentReport {
+        observed: repos(),
+        unavailable: vec![42],
+        complete: true,
+    };
+    let snap = DevelopmentSnapshot::new("b1".into(), NOW.into(), report);
+    let back: DevelopmentSnapshot =
+        serde_json::from_str(&serde_json::to_string(&snap).unwrap()).unwrap();
+    assert_eq!(back, snap);
+    assert_eq!(snap.verify("b1"), Ok(()));
+    assert_eq!(snap.verify("b2"), Err(SourceReadError::Unauthorized));
+    let mut other = snap.clone();
+    other.contract = "portfolio-activity-v2".into();
+    assert_eq!(other.verify("b1"), Err(SourceReadError::UnsupportedVersion));
+    other = snap;
+    other.schema_version = 2;
+    assert_eq!(other.verify("b1"), Err(SourceReadError::UnsupportedVersion));
+}

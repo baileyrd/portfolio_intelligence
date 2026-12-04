@@ -264,3 +264,47 @@ fn activity_snapshot_fills_the_city_and_is_bound_to_its_grant() {
     assert_eq!((code, json), (1, Value::Null));
     assert!(stderr.contains("run activity again"));
 }
+
+#[test]
+fn development_snapshot_is_written_atomically_bound_to_its_grant_and_keeps_only_dates_and_logins() {
+    let env = Env::new("development");
+    env.curl(0);
+    assert_eq!(env.run("sync", true).0, 0);
+    env.curl_routes(&[
+        (
+            "*/repos/acme/a/commits[?]per_page=100",
+            r#"[{"author":{"login":"octo-dev","type":"User"},"commit":{"message":"secret plans","committer":{"date":"2026-11-20T09:00:00Z","email":"x@example.invalid"}}}]"#,
+        ),
+        ("*/repos/acme/a/releases[?]per_page=100", "[]"),
+        ("*/repos/acme/a/pulls[?]state=all*", "[]"),
+        (
+            "*/repos/acme/a",
+            r#"{"id":1,"archived":false,"fork":false,"pushed_at":"2026-11-30T00:00:00Z"}"#,
+        ),
+    ]);
+    let (code, report, _) = env.run_with("development", &["development.json"], true);
+    assert_eq!(code, 0);
+    assert_eq!(report["contract"], "portfolio-development-v1");
+    assert_eq!(
+        (report["observed"].as_u64(), report["unavailable"].as_u64()),
+        (Some(1), Some(0))
+    );
+    assert!(!env.0.join("development.json.partial").exists());
+    let text = std::fs::read_to_string(env.0.join("development.json")).unwrap();
+    assert!(text.contains("octo-dev") && text.contains("2026-11-20T09:00:00Z"));
+    assert!(!text.contains("secret plans") && !text.contains("example.invalid"));
+    assert!(!text.contains(TOKEN));
+}
+
+#[test]
+fn development_exits_two_and_writes_an_incomplete_snapshot_when_the_source_is_down() {
+    let env = Env::new("development-down");
+    env.curl(0);
+    assert_eq!(env.run("sync", true).0, 0);
+    // Every request fails: the repository is unavailable, never reported as empty.
+    env.curl_routes(&[]);
+    let (code, report, _) = env.run_with("development", &["development.json"], true);
+    assert_eq!(report["observed"].as_u64(), Some(0));
+    assert_eq!(report["unavailable"].as_u64(), Some(1));
+    assert_eq!((code, report["complete"].as_bool()), (2, Some(false)));
+}
