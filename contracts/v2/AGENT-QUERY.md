@@ -13,6 +13,10 @@ Request (`deny_unknown_fields`): `contract`, `knowledge`, `effective`, `stale_be
 Response: `contract`, `schema_version`, `snapshot` (hash of the visible answer, paging-independent),
 `availability`, `partial`, `items`, `next_cursor`.
 
+`get_project_context` items carry `relationships` (each with `applicability` and `selection`) and `state`: the
+project's lifecycle, maturity, activity and ownership claims with value, basis, applicability, selection,
+validity bounds and evidence. A claim retained as `possibly_superseded` is labelled, never shown as settled.
+
 Rules: a project is a Project or Repository entity. Hidden, denied and missing projects give the same
 empty `missing_or_unavailable` answer. A cursor bound to another request, snapshot or offset gives one
 error. Similarity uses shared contract ids or exact labels and carries no score. Duplicates and
