@@ -251,9 +251,8 @@ mod tests {
         };
         let writers: Vec<_> = payloads
             .iter()
-            .cloned()
             .map(|p| {
-                let out = out.clone();
+                let (out, p) = (out.clone(), p.clone());
                 std::thread::spawn(move || write_atomically(&out, &p).unwrap())
             })
             .collect();
