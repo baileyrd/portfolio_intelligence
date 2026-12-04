@@ -17,6 +17,7 @@ use std::{
 
 mod activity;
 mod content;
+mod development;
 mod gitobject;
 mod incremental;
 mod live;
