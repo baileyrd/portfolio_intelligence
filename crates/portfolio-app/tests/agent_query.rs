@@ -233,6 +233,8 @@ fn revocation_equals_a_dataset_where_hidden_records_never_existed() {
         Query::RecommendNextAction {
             project: repository_entity_id(1),
         },
+        Query::GetPortfolioPriorities,
+        Query::Describe,
         repo(1),
     ] {
         let hidden = text(&ask(&both, &revoked, q.clone()));
@@ -389,4 +391,134 @@ fn context_keeps_project_state_claims_and_relationship_selection() {
         },
     );
     assert!(!text(&next).contains("undeclared:lifecycle"));
+}
+
+/// All eight queries (plus describe), scoped to repository `n` where they take a project.
+fn every_query(n: u64) -> Vec<Query> {
+    let project = repository_entity_id(n);
+    vec![
+        Query::Describe,
+        Query::FindExistingCapability { capability: None },
+        Query::FindSimilarProjects {
+            project: project.clone(),
+        },
+        repo(n),
+        Query::IdentifyDuplicates,
+        Query::RecommendConsolidation,
+        Query::GetPortfolioPriorities,
+        Query::ExplainProjectRelationships {
+            project: project.clone(),
+        },
+        Query::RecommendNextAction { project },
+    ]
+}
+
+#[test]
+fn contract_mismatch_is_refused_for_every_query() {
+    let m = registry(&[1], &[], T1);
+    for q in every_query(1) {
+        let mut r = wire(q.clone(), 10, None);
+        r.contract = "portfolio-agent-query-v0".into();
+        assert!(query(&m, &r, &open(), &NoAuthority).is_err(), "{q:?}");
+    }
+}
+
+#[test]
+fn every_query_pages_once_and_refuses_foreign_or_malformed_cursors() {
+    let m = registry(&[1, 2, 3], &[], T1);
+    let queries = every_query(1);
+    for q in &queries {
+        let all = ask(&m, &open(), q.clone());
+        let (mut seen, mut cursor) = (0, None);
+        loop {
+            let r = query(&m, &wire(q.clone(), 1, cursor), &open(), &NoAuthority).unwrap();
+            assert_eq!(r.snapshot, all.snapshot, "{q:?}");
+            seen += r.items.len();
+            match r.next_cursor {
+                Some(c) => cursor = Some(c),
+                None => break,
+            }
+        }
+        assert_eq!(seen, all.items.len(), "{q:?}");
+        for bad in ["x:1", "nocolon", "x:y"] {
+            let err = query(
+                &m,
+                &wire(q.clone(), 1, Some(bad.into())),
+                &open(),
+                &NoAuthority,
+            );
+            assert_eq!(err.unwrap_err().to_string(), INVALID_CURSOR, "{q:?} {bad}");
+        }
+    }
+    // A cursor minted by one query is refused by every other query.
+    for (i, a) in queries.iter().enumerate() {
+        let Some(c) = query(&m, &wire(a.clone(), 1, None), &open(), &NoAuthority)
+            .unwrap()
+            .next_cursor
+        else {
+            continue;
+        };
+        for (j, b) in queries.iter().enumerate().filter(|(j, _)| *j != i) {
+            let err = query(
+                &m,
+                &wire(b.clone(), 1, Some(c.clone())),
+                &open(),
+                &NoAuthority,
+            );
+            assert_eq!(
+                err.unwrap_err().to_string(),
+                INVALID_CURSOR,
+                "{a:?} -> {b:?} ({j})"
+            );
+        }
+    }
+}
+
+/// The same query aimed at a project id that never existed.
+fn unknown(q: &Query) -> Query {
+    let project = repository_entity_id(99);
+    match q {
+        Query::FindSimilarProjects { .. } => Query::FindSimilarProjects { project },
+        Query::ExplainProjectRelationships { .. } => Query::ExplainProjectRelationships { project },
+        Query::RecommendNextAction { .. } => Query::RecommendNextAction { project },
+        _ => repo(99),
+    }
+}
+
+#[test]
+fn hidden_and_unknown_projects_answer_identically_for_every_project_query() {
+    let m = registry(&[1, 2], &[], T1);
+    let revoked = Grant(vec!["2", "docs/r2.md"]);
+    for q in [
+        Query::FindSimilarProjects {
+            project: repository_entity_id(2),
+        },
+        Query::ExplainProjectRelationships {
+            project: repository_entity_id(2),
+        },
+        Query::RecommendNextAction {
+            project: repository_entity_id(2),
+        },
+        repo(2),
+    ] {
+        let (h, a) = (ask(&m, &revoked, q.clone()), ask(&m, &open(), unknown(&q)));
+        assert!(h.items.is_empty(), "{q:?}");
+        assert_eq!(h.availability, "missing_or_unavailable");
+        assert_eq!(
+            (h.availability, h.items.len(), &h.next_cursor),
+            (a.availability, a.items.len(), &a.next_cursor)
+        );
+    }
+}
+
+#[test]
+fn empty_registry_answers_every_query_without_error() {
+    let m = registry(&[], &[], T1);
+    for q in every_query(1)
+        .into_iter()
+        .filter(|q| !matches!(q, Query::Describe))
+    {
+        let r = ask(&m, &open(), q.clone());
+        assert!(r.items.is_empty() && r.next_cursor.is_none(), "{q:?}");
+    }
 }

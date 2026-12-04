@@ -167,3 +167,17 @@ fn a_revoked_source_and_a_bad_cursor_leave_no_trace() {
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&out.stderr).contains("invalid or changed query cursor"));
 }
+
+#[test]
+fn a_contract_mismatch_exits_1_with_no_output() {
+    let dir = temp("version");
+    let (db, sources) = database(&dir, "a", &registry(&[1], true));
+    let pol = policy(&dir, "a", &sources);
+    let req = request(&dir, 10, Value::Null);
+    let mut v: Value = serde_json::from_slice(&std::fs::read(&req).unwrap()).unwrap();
+    v["contract"] = json!("portfolio-agent-query-v0");
+    std::fs::write(&req, v.to_string()).unwrap();
+    let out = run(&db, &req, &pol);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+}
