@@ -193,13 +193,15 @@ static TEMP_SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU6
 /// file. The last rename wins. The temporary file is removed on any failure.
 fn write_atomically(output: &Path, bytes: &[u8]) -> Result<()> {
     use std::{io::Write, sync::atomic::Ordering};
+    let Some(name) = output.file_name() else {
+        return Err("the output path has no file name".into());
+    };
     let (file, partial) = loop {
         let n = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-        let partial = PathBuf::from(format!(
-            "{}.{}.{n}.partial",
-            output.display(),
-            std::process::id()
-        ));
+        // Only the file name changes: the parent, valid or not as UTF-8, is left as given.
+        let mut temp = name.to_os_string();
+        temp.push(format!(".{}.{n}.partial", std::process::id()));
+        let partial = output.with_file_name(temp);
         match std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -265,6 +267,30 @@ mod tests {
             .collect();
         assert_eq!(names, ["snapshot.json"], "no temporary file may remain");
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_non_utf8_parent_directory_keeps_the_temporary_beside_the_target() {
+        use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+        let base = dir("non-utf8");
+        let parent = base.join(OsStr::from_bytes(b"out-\xff\xfe"));
+        std::fs::create_dir(&parent).unwrap();
+        let out = parent.join("snapshot.json");
+        write_atomically(&out, b"complete").unwrap();
+        assert_eq!(std::fs::read(&out).unwrap(), b"complete");
+        let names: Vec<_> = std::fs::read_dir(&parent)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["snapshot.json"]);
+        // Nothing was created beside the parent under a lossy name.
+        let siblings: Vec<_> = std::fs::read_dir(&base)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(siblings.len(), 1);
+        std::fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]
