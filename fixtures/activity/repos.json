@@ -1,0 +1,254 @@
+[
+ {
+  "id": 1,
+  "full_name": "acme/alpha",
+  "archived": false,
+  "fork": false,
+  "pushed_at": "2026-11-29T10:00:00Z",
+  "commits": {
+   "observed": [
+    {
+     "at": "2026-11-20T09:00:00Z",
+     "actor": {
+      "login": "octo-dev",
+      "account_type": "User"
+     }
+    }
+   ]
+  },
+  "releases": {
+   "observed": []
+  },
+  "pull_requests": {
+   "observed": []
+  }
+ },
+ {
+  "id": 2,
+  "full_name": "acme/botty",
+  "archived": false,
+  "fork": false,
+  "pushed_at": "2026-12-01T00:00:00Z",
+  "commits": {
+   "observed": [
+    {
+     "at": "2026-12-01T00:00:00Z",
+     "actor": {
+      "login": "dependabot[bot]",
+      "account_type": "Bot"
+     }
+    },
+    {
+     "at": "2026-11-30T00:00:00Z",
+     "actor": {
+      "login": "release-helper[bot]",
+      "account_type": "User"
+     }
+    }
+   ]
+  },
+  "releases": {
+   "observed": []
+  },
+  "pull_requests": {
+   "observed": []
+  }
+ },
+ {
+  "id": 3,
+  "full_name": "mirror/old-mirror",
+  "archived": false,
+  "fork": false,
+  "pushed_at": "2026-12-03T00:00:00Z",
+  "commits": {
+   "observed": []
+  },
+  "releases": {
+   "observed": []
+  },
+  "pull_requests": {
+   "observed": []
+  }
+ },
+ {
+  "id": 4,
+  "full_name": "acme/archived-thing",
+  "archived": true,
+  "fork": false,
+  "pushed_at": "2025-01-01T00:00:00Z",
+  "commits": {
+   "observed": [
+    {
+     "at": "2025-01-01T00:00:00Z",
+     "actor": {
+      "login": "octo-dev",
+      "account_type": "User"
+     }
+    }
+   ]
+  },
+  "releases": {
+   "observed": []
+  },
+  "pull_requests": {
+   "observed": []
+  }
+ },
+ {
+  "id": 5,
+  "full_name": "acme/forky",
+  "archived": false,
+  "fork": true,
+  "pushed_at": "2025-01-01T00:00:00Z",
+  "commits": {
+   "observed": [
+    {
+     "at": "2025-01-01T00:00:00Z",
+     "actor": {
+      "login": "octo-dev",
+      "account_type": "User"
+     }
+    }
+   ]
+  },
+  "releases": {
+   "observed": [
+    {
+     "at": "2025-02-01T00:00:00Z",
+     "actor": {
+      "login": "octo-dev",
+      "account_type": "User"
+     }
+    }
+   ]
+  },
+  "pull_requests": {
+   "observed": []
+  }
+ },
+ {
+  "id": 6,
+  "full_name": "acme/platform",
+  "archived": false,
+  "fork": false,
+  "pushed_at": "2026-11-01T00:00:00Z",
+  "commits": {
+   "observed": [
+    {
+     "at": "2026-11-01T00:00:00Z",
+     "actor": {
+      "login": "octo-dev",
+      "account_type": "User"
+     }
+    }
+   ]
+  },
+  "releases": {
+   "observed": []
+  },
+  "pull_requests": {
+   "observed": []
+  }
+ },
+ {
+  "id": 7,
+  "full_name": "acme/widget",
+  "archived": false,
+  "fork": false,
+  "pushed_at": "2025-01-01T00:00:00Z",
+  "commits": {
+   "observed": [
+    {
+     "at": "2025-01-01T00:00:00Z",
+     "actor": {
+      "login": "octo-dev",
+      "account_type": "User"
+     }
+    }
+   ]
+  },
+  "releases": {
+   "observed": []
+  },
+  "pull_requests": {
+   "observed": []
+  }
+ },
+ {
+  "id": 8,
+  "full_name": "forks/widget",
+  "archived": false,
+  "fork": false,
+  "pushed_at": null,
+  "commits": "unavailable",
+  "releases": "unavailable",
+  "pull_requests": "unavailable"
+ },
+ {
+  "id": 9,
+  "full_name": "acme/partial",
+  "archived": false,
+  "fork": false,
+  "pushed_at": "2025-01-01T00:00:00Z",
+  "commits": {
+   "observed": [
+    {
+     "at": "2025-01-01T00:00:00Z",
+     "actor": {
+      "login": "octo-dev",
+      "account_type": "User"
+     }
+    }
+   ]
+  },
+  "releases": "unavailable",
+  "pull_requests": {
+   "observed": []
+  }
+ },
+ {
+  "id": 10,
+  "full_name": "acme/ghost",
+  "archived": false,
+  "fork": false,
+  "pushed_at": "2026-10-01T00:00:00Z",
+  "commits": {
+   "observed": [
+    {
+     "at": "2026-10-01T00:00:00Z",
+     "actor": null
+    }
+   ]
+  },
+  "releases": {
+   "observed": []
+  },
+  "pull_requests": {
+   "observed": []
+  }
+ },
+ {
+  "id": 11,
+  "full_name": "acme/badtime",
+  "archived": false,
+  "fork": false,
+  "pushed_at": "2026-10-01T00:00:00Z",
+  "commits": {
+   "observed": [
+    {
+     "at": "yesterday",
+     "actor": {
+      "login": "octo-dev",
+      "account_type": "User"
+     }
+    }
+   ]
+  },
+  "releases": {
+   "observed": []
+  },
+  "pull_requests": {
+   "observed": []
+  }
+ }
+]
