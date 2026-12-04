@@ -200,7 +200,15 @@ fn repo_capabilities<'a>(
 fn edge(c: &Ctx, v: &ClaimView) -> Json {
     json!({"claim_id": v.claim.id, "subject": v.claim.subject, "predicate": v.claim.predicate,
         "object": v.claim.value.entity(), "basis": v.claim.basis, "status": status(v.claim.content_status),
-        "applicability": format!("{:?}", v.applicability).to_lowercase(),
+        "applicability": format!("{:?}", v.applicability).to_lowercase(), "selection": selection_name(v.selection),
+        "evidence_ids": v.claim.evidence_ids, "stale": c.is_stale(&v.claim.evidence_ids)})
+}
+/// A project's own non-relationship claims (lifecycle, maturity, activity, ownership) with the
+/// same applicability, selection and provenance fields as relationships.
+fn state_claim(c: &Ctx, v: &ClaimView) -> Json {
+    json!({"claim_id": v.claim.id, "predicate": v.claim.predicate, "value": v.claim.value, "basis": v.claim.basis,
+        "status": status(v.claim.content_status), "applicability": applicability_name(v.applicability),
+        "selection": selection_name(v.selection), "valid_from": v.claim.valid_from, "valid_until": v.claim.valid_until,
         "evidence_ids": v.claim.evidence_ids, "stale": c.is_stale(&v.claim.evidence_ids)})
 }
 type Rows = Vec<(String, Json)>;
@@ -283,9 +291,10 @@ fn build(c: &Ctx, q: &Query) -> Result<(Rows, &'static str)> {
                 Query::GetProjectContext { .. } => {
                     let provisions: Vec<Json> = caps.iter().flat_map(|e| provision_rows(c, e).into_iter().zip(&e.provisions).filter(|(_, p)| p.repositories.iter().any(|r| mine.contains(r))).map(|(j, _)| json!({"capability_id": e.capability.id, "capability_label": e.capability.label, "provision": j})).collect::<Vec<_>>()).collect();
                     let edges: Vec<Json> = c.live().filter(|v| v.claim.value.entity().is_some() && (v.claim.subject == *project || v.claim.value.entity() == Some(project))).map(|v| edge(c, v)).collect();
+                    let state: Vec<Json> = c.live().filter(|v| v.claim.subject == *project && v.claim.value.entity().is_none()).map(|v| state_claim(c, v)).collect();
                     let missing: Vec<_> = c.view.missing.iter().filter(|m| m.subject.as_deref() == Some(project)).collect();
                     rows.push((project.clone(), json!({"project": c.view.entities.iter().find(|e| &e.id == project), "repositories": mine,
-                        "provisions": provisions, "relationships": edges, "missing": missing})));
+                        "provisions": provisions, "relationships": edges, "state": state, "missing": missing})));
                 }
                 Query::ExplainProjectRelationships { .. } => {
                     let touched: BTreeSet<&str> = mine.iter().copied().chain([project.as_str()]).collect();

@@ -57,6 +57,15 @@ fn registry(repos: &[u64], gaps: &[(String, Gap)], retrieved: &str) -> RegistryM
     build(repos, gaps, retrieved, true)
 }
 fn build(repos: &[u64], gaps: &[(String, Gap)], retrieved: &str, complete: bool) -> RegistryModel {
+    build_with(repos, gaps, retrieved, complete, |_| {})
+}
+fn build_with(
+    repos: &[u64],
+    gaps: &[(String, Gap)],
+    retrieved: &str,
+    complete: bool,
+    edit: impl FnOnce(&mut Envelope),
+) -> RegistryModel {
     let records: Vec<_> = repos
         .iter()
         .map(|&i| record(i, &format!("r{i}"), T1))
@@ -80,6 +89,8 @@ fn build(repos: &[u64], gaps: &[(String, Gap)], retrieved: &str, complete: bool)
     )
     .unwrap()
     .envelope;
+    let mut env = env;
+    edit(&mut env);
     RegistryModel::record_authorized(env, &open(), &NoAuthority).unwrap()
 }
 fn wire(query: Query, limit: usize, cursor: Option<String>) -> WireRequest {
@@ -344,4 +355,38 @@ fn provisions_keep_applicability_and_selection() {
         (p["applicability"].as_str(), p["selection"].as_str()),
         (Some("uncertain"), Some("candidate"))
     );
+}
+
+#[test]
+fn context_keeps_project_state_claims_and_relationship_selection() {
+    let m = build_with(&[1], &[], T1, true, |env| {
+        let mut c = env
+            .claims
+            .iter()
+            .find(|c| c.value.entity().is_some())
+            .unwrap()
+            .clone();
+        c.id = "claim-lifecycle".into();
+        c.subject = repository_entity_id(1);
+        c.predicate = Predicate::Lifecycle;
+        c.value = Value::Text("active".into());
+        env.claims.push(c);
+    });
+    let ctx = ask(&m, &open(), repo(1));
+    let state = ctx.items[0]["state"].as_array().unwrap();
+    assert_eq!(state.len(), 1, "{state:?}");
+    assert_eq!(state[0]["predicate"], "lifecycle");
+    assert_eq!(state[0]["value"], "active");
+    assert!(state[0]["selection"].is_string() && state[0]["applicability"].is_string());
+    for e in ctx.items[0]["relationships"].as_array().unwrap() {
+        assert!(e["selection"].is_string(), "{e}");
+    }
+    let next = ask(
+        &m,
+        &open(),
+        Query::RecommendNextAction {
+            project: repository_entity_id(1),
+        },
+    );
+    assert!(!text(&next).contains("undeclared:lifecycle"));
 }
