@@ -210,3 +210,28 @@ fn inherited_rename_resolves_the_declared_package() {
     assert_eq!(from_m.len(), 1);
     assert_eq!(from_m[0].to, Target::Node(node("b", "serde_json")));
 }
+#[test]
+fn unresolvable_dependencies_make_the_repository_unknown_not_empty() {
+    use portfolio_app::cargo::{inventory_repository, Limits};
+    let mut repo = fixture("cycle");
+    repo.0.insert(
+        "c/Cargo.toml".into(),
+        "[package]\nname = \"cyc-c\"\n\n[dependencies]\ncyc-a = { path = \"../a\" }\nghost = { workspace = true }\nother = {}\n".into(),
+    );
+    let scope = SourceScope {
+        source: SourceKind::GitHub,
+        id: "s".into(),
+    };
+    let paths: Vec<String> = repo.0.keys().cloned().collect();
+    let limits = Limits {
+        max_manifests: 50,
+        max_bytes_per_file: 65536,
+    };
+    let c = inventory_repository(&repo, &scope, "r6", COMMIT, &paths, limits);
+    let g = Graph::build(&[("r6", &c)]);
+    let i = g.impact(&node("r6", "cyc-a"), &current(&["r6"])).unwrap();
+    assert!(
+        i.unknown_repositories.contains("r6"),
+        "a dependency with no usable source must not read as a clean graph"
+    );
+}

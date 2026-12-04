@@ -161,11 +161,19 @@ fn strs(v: &Val) -> Vec<String> {
 fn interpret(m: &mut Manifest, e: &Entry, gaps: &mut Vec<Gap>, file_path: &str) {
     let p: Vec<&str> = e.path.iter().map(String::as_str).collect();
     match p.as_slice() {
-        ["package", "name"] => {
-            if let Val::Str(s) = &e.value {
-                m.package = Some(s.clone());
-            }
-        }
+        ["package", "name"] => match &e.value {
+            Val::Str(s) => m.package = Some(s.clone()),
+            _ => gaps.push(gap(file_path, Some(e.line), GapKind::Unsupported)),
+        },
+        // `package = { name = "x", .. }`: the inline form is read; an inline table without a string name is a gap.
+        ["package"] => match &e.value {
+            Val::Table(t) if t.is_empty() => {} // the `[package]` header itself
+            Val::Table(t) => match t.iter().find(|(k, _)| k == "name") {
+                Some((_, Val::Str(s))) => m.package = Some(s.clone()),
+                _ => gaps.push(gap(file_path, Some(e.line), GapKind::Unsupported)),
+            },
+            _ => gaps.push(gap(file_path, Some(e.line), GapKind::Unsupported)),
+        },
         ["workspace", ..] => {
             m.workspace = true;
             match p.as_slice() {
@@ -624,6 +632,23 @@ impl Scan<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inline_package_table_is_read_and_a_nameless_one_is_a_gap() {
+        let file = |text: &str| ContentFile {
+            repository_id: "r".into(),
+            path: "Cargo.toml".into(),
+            commit: "c".into(),
+            blob_id: "b".into(),
+            text: text.into(),
+        };
+        let (m, gaps) = parse_manifest(&file("package = { name = \"inl\", version = \"1\" }\n"));
+        assert_eq!(m.package.as_deref(), Some("inl"));
+        assert!(gaps.is_empty(), "{gaps:?}");
+        let (m, gaps) = parse_manifest(&file("package = { version = \"1\" }\n"));
+        assert_eq!(m.package, None);
+        assert_eq!(gaps.len(), 1);
+    }
 
     #[test]
     fn join_stays_inside_the_repository() {

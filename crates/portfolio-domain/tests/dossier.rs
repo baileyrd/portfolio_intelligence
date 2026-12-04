@@ -141,6 +141,7 @@ fn retain_separately_case_reports_difference_and_recorded_decisions() {
         dec("D9", &["repo-b"]),
         dec("D2", &["repo-a", "repo-b"]),
         dec("D5", &["repo-z"]),
+        dec("D8", &["repo-a", "repo-z"]),
     ];
     let d = dossier(&a, &b, &[], &decisions);
     assert_eq!(d.overlap.kind, Kind::SameNameDifferentFunction);

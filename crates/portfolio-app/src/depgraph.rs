@@ -125,7 +125,9 @@ impl Graph {
                     (Basis::NameMatch, self.by_name(repo, &package))
                 }
                 // No usable source: the edge is kept so the dependency is not silently lost.
+                // The repository is marked incomplete so impact reports it as unknown, never as "no dependents".
                 DepSource::Unknown | DepSource::Unsafe | DepSource::Inherited => {
+                    self.incomplete.insert(repo.into());
                     (Basis::Path, vec![Target::Missing(d.name.clone())])
                 }
             };

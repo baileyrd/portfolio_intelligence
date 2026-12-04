@@ -499,3 +499,18 @@ fn citation_locators_do_not_collide_for_opaque_ids_with_separators() {
     assert_eq!(obs.len(), 4);
     assert_eq!(set.len(), 4, "{set:?}");
 }
+
+#[test]
+fn memory_candidates_carry_the_revision_time_so_old_ones_can_go_stale() {
+    let h = hit(
+        "m-old",
+        "Decision: Use SQLite",
+        "decision",
+        Writer::Human,
+        MemoryState::Active,
+    );
+    let obs =
+        portfolio_app::continuity::from_candidates(&extract(&[], &[h], &[], &Grant::default()));
+    assert!(!obs.is_empty());
+    assert!(obs.iter().all(|o| o.observed_at.is_some()), "{obs:?}");
+}

@@ -73,7 +73,11 @@ pub fn from_candidates(c: &Candidates) -> Vec<Observation> {
                 text: i.name.clone(),
                 basis,
                 source: Cite { family, locator },
-                observed_at: None,
+                // A memory revision is the service's `updated_at`; knowledge imports carry no time here.
+                observed_at: match &i.origin {
+                    Origin::Memory { revision, .. } => revision.clone(),
+                    Origin::Knowledge { .. } => None,
+                },
                 standing: standing(&i.flags),
             })
         })

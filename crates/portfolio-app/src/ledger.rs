@@ -24,6 +24,7 @@ pub fn ledger_status(port: &impl LedgerPort, scope: &SourceScope) -> LedgerStatu
     let caps = match port.capabilities(scope) {
         Ok(c) => c,
         Err(SourceReadError::UnsupportedSource) => return disabled(),
+        Err(SourceReadError::Unauthorized) => return LedgerStatus::Denied,
         Err(_) => return LedgerStatus::Unavailable,
     };
     let required = [
@@ -37,6 +38,7 @@ pub fn ledger_status(port: &impl LedgerPort, scope: &SourceScope) -> LedgerStatu
         Err(SourceReadError::UnsupportedVersion) => LedgerStatus::VersionMismatch {
             offered: caps.versions.iter().map(|v| v.major.get()).collect(),
         },
+        Err(SourceReadError::Unauthorized) => LedgerStatus::Denied,
         Err(_) => LedgerStatus::Unavailable,
     }
 }

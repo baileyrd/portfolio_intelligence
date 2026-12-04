@@ -4,7 +4,7 @@ Ledger stays the authority for evidence. At the pinned assessment (docs/discover
 
 ## What exists
 
-- `portfolio_app::ledger::LedgerPort` and `DisabledLedger`: negotiation goes through the existing source contract. `ledger_status` returns `disabled` (with the stated prerequisite), `unavailable`, `version_mismatch{offered}` or `available{major}`. Disabled is never reported as integrated.
+- `portfolio_app::ledger::LedgerPort` and `DisabledLedger`: negotiation goes through the existing source contract. `ledger_status` returns `disabled` (with the stated prerequisite), `unavailable`, `denied` (grant or scope refused, never an outage), `version_mismatch{offered}` or `available{major}`. Disabled is never reported as integrated.
 - `portfolio_adapters::ledger_export::parse_export`: reads an operator-supplied evidence export into `EvidenceSet`, preserving Ledger's ids, `occurred_at` vs `recorded_at`, payload digest and access scope exactly; unknown stays `None`. The export shape is local to this project (fixture/export path), not a Ledger contract.
 - Never read: private Ledger tables or its store files.
 
