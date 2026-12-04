@@ -185,18 +185,31 @@ fn an_existing_matching_card_is_reported_instead_of_a_proposal() {
     let (key, snap) = current(&m, &open(), &p);
     let first = run(&m, &open(), &sel(&key, &snap, &p), &board(vec![]));
     let title = first["proposal"]["title"].as_str().unwrap().to_string();
+    // A card keeps its identity suffix even when a human retitles the descriptive part.
+    let suffix = &title[title.rfind('[').unwrap()..];
+    let retitled = format!("Chase the maturity gap {suffix}");
+    for (n, t) in [(7, title.clone()), (8, retitled)] {
+        let v = run(
+            &m,
+            &open(),
+            &sel(&key, &snap, &p),
+            &board(vec![card(n, &t, "portfolio_intelligence")]),
+        );
+        assert_eq!(v["outcome"], "existing", "{t}");
+        assert_eq!(v["cards"][0]["number"], n);
+    }
+    // Identity is exact: a different case is a different card.
     let v = run(
         &m,
         &open(),
         &sel(&key, &snap, &p),
         &board(vec![card(
-            7,
+            9,
             &title.to_uppercase(),
             "portfolio_intelligence",
         )]),
     );
-    assert_eq!(v["outcome"], "existing");
-    assert_eq!(v["cards"][0]["number"], 7);
+    assert_eq!(v["outcome"], "proposed");
 }
 
 #[test]
@@ -244,26 +257,25 @@ fn a_title_equal_up_to_the_project_id_is_another_projects_card() {
 }
 
 #[test]
-fn project_ids_match_as_whole_words_not_substrings() {
+fn identity_is_the_exact_suffix_not_words_in_the_title() {
     let m = registry(&[1, 10], &[], T1);
     let (p1, p10) = (repository_entity_id(1), repository_entity_id(10));
     let (key, snap) = current(&m, &open(), &p1);
-    // A card that names the same row key for repo-gh-10 must not hide repo-gh-1's proposal.
-    let text = format!("{key} {p10}");
-    let b = board(vec![card(9, &text, "portfolio_intelligence")]);
-    let v = run(&m, &open(), &sel(&key, &snap, &p1), &b);
-    assert_eq!(
-        v["outcome"], "proposed",
-        "{p1} is not a substring match for {p10}"
-    );
-    // The same words for the selected project do match.
-    let own = board(vec![card(
-        10,
-        &format!("{key} {p1}"),
-        "portfolio_intelligence",
-    )]);
-    let v = run(&m, &open(), &sel(&key, &snap, &p1), &own);
-    assert_eq!(v["outcome"], "existing");
+    let proposes = |text: String| {
+        let b = board(vec![card(9, &text, "portfolio_intelligence")]);
+        run(&m, &open(), &sel(&key, &snap, &p1), &b)["outcome"].clone()
+    };
+    // The same row for repo-gh-10, or this project's id only inside the label, is not this card.
+    assert_eq!(proposes(format!("{key} {p10}")), "proposed");
+    assert_eq!(proposes(format!("Do {p1} [{key}] ({p10})")), "proposed");
+    // Punctuation differences that normalise to the same words are different rows.
+    let other_row = key.replacen(':', "_", 1);
+    assert_ne!(other_row, key);
+    assert_eq!(proposes(format!("Do it [{other_row}] ({p1})")), "proposed");
+    // Words after the identity are not part of it.
+    assert_eq!(proposes(format!("Do it [{key}] ({p1}) extra")), "proposed");
+    // The exact suffix does match, with trailing whitespace tolerated.
+    assert_eq!(proposes(format!("Do it [{key}] ({p1})  ")), "existing");
 }
 
 #[test]

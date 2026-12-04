@@ -107,6 +107,20 @@ fn has_words(hay: &str, needle: &str) -> bool {
     !needle.is_empty() && format!(" {hay} ").contains(&format!(" {needle} "))
 }
 
+/// The machine-readable identity every generated card title ends with.
+fn identity(key: &str, project: &str) -> String {
+    format!("[{key}] ({project})")
+}
+
+/// True when the raw title ends with exactly `identity`, as a separate word. Case and punctuation
+/// are kept: identity is never inferred from normalised prose or from the descriptive label.
+fn has_identity(title: &str, identity: &str) -> bool {
+    title
+        .trim_end()
+        .strip_suffix(identity)
+        .is_some_and(|rest| rest.is_empty() || rest.ends_with(char::is_whitespace))
+}
+
 /// The row key and project id are part of the title, so neither two rows of one kind nor two
 /// projects whose labels normalise alike share a card.
 fn title_for(row: &Json, label: &str, key: &str, project: &str) -> String {
@@ -117,7 +131,7 @@ fn title_for(row: &Json, label: &str, key: &str, project: &str) -> String {
         "resolve_conflict" => "Resolve conflicting claims about",
         _ => "Follow up on",
     };
-    format!("{what} {label} [{key}] ({project})")
+    format!("{what} {label} {}", identity(key, project))
 }
 
 fn prompt(p: &Choice, label: &str, row: &Json, title: &str) -> String {
@@ -198,19 +212,16 @@ pub fn preview(
         .into_iter()
         .filter(|c| c.project == sel.board_project)
         .collect();
-    let (wanted, key, project_id) = (norm(&title), norm(&sel.key), norm(&sel.project));
+    let wanted = identity(&sel.key, &sel.project);
     let same: Vec<BoardCard> = cards
         .iter()
-        .filter(|c| {
-            let t = norm(&c.title);
-            t == wanted || (has_words(&t, &key) && has_words(&t, &project_id))
-        })
+        .filter(|c| has_identity(&c.title, &wanted))
         .cloned()
         .collect();
     if !unavailable && !same.is_empty() {
         return Ok(mk(Outcome::Existing { cards: same }, "checked"));
     }
-    let (nl, np) = (norm(&label), project_id);
+    let (nl, np) = (norm(&label), norm(&sel.project));
     let related: Vec<BoardCard> = cards
         .into_iter()
         .filter(|c| {
