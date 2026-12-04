@@ -185,12 +185,105 @@ fn history(config: &Path, database: &Path) -> Result<(Live, Vec<SyncRecord>)> {
     Ok((source, records))
 }
 
-/// Write beside the target, then rename: a reader never sees a partial file.
+/// Temporary names within this process; the process ID separates concurrent processes.
+static TEMP_SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Write to a uniquely named, exclusively created file beside the target, then rename it into
+/// place: a reader sees only a complete snapshot, and concurrent runs never share a temporary
+/// file. The last rename wins. The temporary file is removed on any failure.
 fn write_atomically(output: &Path, bytes: &[u8]) -> Result<()> {
-    let partial = PathBuf::from(format!("{}.partial", output.display()));
-    std::fs::write(&partial, bytes)?;
-    std::fs::rename(&partial, output)?;
+    use std::{io::Write, sync::atomic::Ordering};
+    let (file, partial) = loop {
+        let n = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let partial = PathBuf::from(format!(
+            "{}.{}.{n}.partial",
+            output.display(),
+            std::process::id()
+        ));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&partial)
+        {
+            Ok(file) => break (file, partial),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.into()),
+        }
+    };
+    let written = (|| -> std::io::Result<()> {
+        let mut file = file;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        std::fs::rename(&partial, output)
+    })();
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&partial);
+        return Err(e.into());
+    }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::write_atomically;
+
+    fn dir(tag: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("portfolio-atomic-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn concurrent_writers_each_publish_a_complete_file_and_leave_no_temporaries() {
+        let d = dir("concurrent");
+        let out = d.join("snapshot.json");
+        let payloads: Vec<Vec<u8>> = (0..16u8).map(|i| vec![b'a' + i; 200_000]).collect();
+        let watcher = {
+            let (out, payloads) = (out.clone(), payloads.clone());
+            std::thread::spawn(move || {
+                // A reader never sees a partial file: any content read is one whole payload.
+                for _ in 0..2000 {
+                    if let Ok(seen) = std::fs::read(&out) {
+                        assert!(payloads.contains(&seen), "partial or mixed content");
+                    }
+                }
+            })
+        };
+        let writers: Vec<_> = payloads
+            .iter()
+            .cloned()
+            .map(|p| {
+                let out = out.clone();
+                std::thread::spawn(move || write_atomically(&out, &p).unwrap())
+            })
+            .collect();
+        writers.into_iter().for_each(|w| w.join().unwrap());
+        watcher.join().unwrap();
+        assert!(payloads.contains(&std::fs::read(&out).unwrap()));
+        let names: Vec<_> = std::fs::read_dir(&d)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["snapshot.json"], "no temporary file may remain");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_failed_publish_removes_its_temporary_and_keeps_the_existing_file() {
+        let d = dir("failed");
+        // The target is a directory, so the final rename fails.
+        let out = d.join("target");
+        std::fs::create_dir(&out).unwrap();
+        assert!(write_atomically(&out, b"new").is_err());
+        let names: Vec<_> = std::fs::read_dir(&d)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["target"]);
+        // A missing parent directory fails before any file exists.
+        assert!(write_atomically(&d.join("missing/x.json"), b"x").is_err());
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 }
 
 /// Read open pull requests and issues for every retained, unarchived
