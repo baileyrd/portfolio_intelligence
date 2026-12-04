@@ -105,6 +105,26 @@ fn cohort_results_are_deterministic_over_synthetic_fixtures() {
 
 const GOLDEN: (usize, usize, usize, usize) = (12, 9, 24, 40);
 
+/// SHA-256 over every cohort fixture file (sorted path, length, bytes). Editing a fixture changes it, so the golden
+/// counts cannot be re-baselined together with a fixture edit without also touching this reviewed constant.
+const FIXTURE_DIGEST: &str = "dd5337aeb54a93008359c2d50ac5d59752712fbd6aff2c13898f3c9309313c61";
+
+#[test]
+fn golden_counts_are_pinned_to_the_fixture_bytes() {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    for (dir, id) in COHORT {
+        for (path, text) in &fixture(dir).0 {
+            for part in [id, dir, path, &text.len().to_string(), text] {
+                h.update((part.len() as u64).to_le_bytes());
+                h.update(part.as_bytes());
+            }
+        }
+    }
+    let got: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(got, FIXTURE_DIGEST);
+}
+
 #[test]
 fn observed_inferred_and_unapproved_stay_distinct() {
     let r = pipeline();

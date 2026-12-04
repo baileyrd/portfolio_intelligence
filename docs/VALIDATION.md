@@ -440,3 +440,7 @@ Not covered: transactional publish, crash/stale-writer recovery, grant-filtered 
 ## M4.5 — #1037 resumption context
 
 `crates/portfolio-cli/tests/resume.rs` runs the CLI against golden fixtures: dormant-but-not-abandoned, conflicting evidence, unavailable sources, citation merging, staleness, missing fields not invented, bad input. A candidates test covers the feed. Python checks are inapplicable.
+
+## Independent review follow-up (M3-M5, PRs #57-#75)
+
+Fixes for `/mnt/project-files/reviews/independent-review-m3-m5.md`, each with a regression test: RemindMe `returned` overflow (`remind_me.rs`); depgraph marks a repository incomplete when a dependency has no usable source (`depgraph.rs`); unreadable `as_of` or `valid_until` is a `RetrievalGap`; `scrub` covers more token families; memory-derived resumption items carry the revision time; inline `package = { name }` is read and a nameless one is a gap; Ledger `Unauthorized` is `denied`, not `unavailable`; owner decisions attach to a pair only when they name nothing outside it; M3 golden counts are pinned to a fixture digest. Not fixed here: store `record()` cloning (#57), Ledger export validation (latent, no consumer), the Interfaces dimension staying `Unknown` (#72), and the contract-file approval question.

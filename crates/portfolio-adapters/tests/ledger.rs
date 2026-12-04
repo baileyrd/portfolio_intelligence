@@ -61,7 +61,7 @@ fn available_unavailable_and_mismatch_stay_distinct() {
     );
     assert_eq!(
         ledger_status(&Fake(Err(SourceReadError::Unauthorized)), &scope()),
-        LedgerStatus::Unavailable
+        LedgerStatus::Denied
     );
 }
 
