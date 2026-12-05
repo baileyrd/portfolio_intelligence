@@ -1,6 +1,6 @@
 use portfolio_domain::content::{extract, Candidate, ContentFile};
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 const A: &str = "docs-capabilities/1/repo-a/gw";
@@ -22,7 +22,7 @@ fn dir(tag: &str) -> PathBuf {
     std::fs::create_dir_all(&d).unwrap();
     d
 }
-fn write(d: &PathBuf, name: &str, v: &Value) -> String {
+fn write(d: &Path, name: &str, v: &Value) -> String {
     let p = d.join(name);
     std::fs::write(&p, serde_json::to_vec(v).unwrap()).unwrap();
     p.to_string_lossy().into()
@@ -153,6 +153,6 @@ fn hidden_pair_writes_nothing_and_foreign_files_are_refused() {
 }
 
 /// A file that is not a handoff history: arbitrary bytes are not SQLite and must be refused too.
-fn write_foreign(path: &PathBuf) {
+fn write_foreign(path: &Path) {
     std::fs::write(path, b"not a handoff history").unwrap();
 }
