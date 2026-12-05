@@ -12,6 +12,7 @@ pub mod continuity;
 pub mod depgraph;
 pub mod dossier;
 pub mod github;
+pub mod handoff;
 pub mod knowledge_candidates;
 pub mod knowledge_import;
 pub mod ledger;

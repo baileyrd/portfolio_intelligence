@@ -124,7 +124,8 @@ fn authorization_only<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, 
 }
 
 /// Why no proposal was made.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Refusal {
     ConflictingDecisions,
     InsufficientEvidence,
@@ -166,4 +167,38 @@ pub fn propose(d: &Dossier, r: &Recommendation, owner_system: &str) -> Result<Pr
     p.evidence.dedup();
     p.id = content_id(&p);
     Ok(p)
+}
+
+/// Evidence that a pair was examined and no proposal made (#1041 "rejected candidates persist as
+/// evidence"). Like [`Proposal`] it has no approved state; the digest names the dossier it came from.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct RefusalRecord {
+    pub a: String,
+    pub b: String,
+    pub reason: Refusal,
+    /// SHA-256 of the serialized dossier the refusal was derived from.
+    pub dossier_sha256: String,
+}
+
+/// Why no proposal for this dossier, kept as a record.
+pub fn refuse(d: &Dossier, reason: Refusal) -> RefusalRecord {
+    let bytes = serde_json::to_vec(d).unwrap_or_default();
+    RefusalRecord {
+        a: d.overlap.a.contract.clone(),
+        b: d.overlap.b.contract.clone(),
+        reason,
+        dossier_sha256: Sha256::digest(bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect(),
+    }
+}
+
+/// One stored outcome of examining a pair. Serialization only: stores read each kind explicitly.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(tag = "kind", content = "record", rename_all = "snake_case")]
+pub enum Record {
+    Proposal(Proposal),
+    Refusal(RefusalRecord),
 }

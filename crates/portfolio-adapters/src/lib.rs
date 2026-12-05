@@ -2,12 +2,14 @@
 pub mod board_file;
 pub mod development_store;
 pub mod github;
+pub mod handoff_store;
 pub mod knowledge;
 pub mod ledger_export;
 pub mod mcp;
 pub mod publication_journal;
 pub mod registry;
 pub mod remind_me;
+mod sqlite_guard;
 pub mod sync;
 use portfolio_app::PortfolioStore;
 use portfolio_domain::*;

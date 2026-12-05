@@ -1,5 +1,6 @@
 //! Local history of development snapshots in its own SQLite file (D90). Never the sync or
 //! registry database: those schemas stay untouched, and a foreign file is refused unchanged.
+use crate::sqlite_guard::open_exact;
 use portfolio_app::activity_derive::DevelopmentSnapshot;
 use portfolio_domain::source::SourceReadError;
 use rusqlite::{params, Connection, TransactionBehavior};
@@ -25,24 +26,6 @@ fn sha(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-/// Every schema object as `(type, name, sql)`, so a missing constraint, index, trigger or table is
-/// seen, not only a changed version number.
-fn objects(c: &Connection) -> Result<Vec<(String, String, Option<String>)>> {
-    let mut statement = c
-        .prepare("SELECT type,name,sql FROM sqlite_master WHERE substr(name,1,7) != 'sqlite_' ORDER BY type,name")
-        .map_err(unavailable)?;
-    let rows = statement
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-        .map_err(unavailable)?;
-    rows.collect::<std::result::Result<_, _>>()
-        .map_err(unavailable)
-}
-fn expected_objects() -> Result<Vec<(String, String, Option<String>)>> {
-    let c = Connection::open_in_memory().map_err(unavailable)?;
-    c.execute_batch(SCHEMA).map_err(unavailable)?;
-    objects(&c)
-}
-
 pub struct DevelopmentSqliteStore {
     connection: Connection,
 }
@@ -51,41 +34,9 @@ impl DevelopmentSqliteStore {
     /// Create or open the history. Future versions, other application IDs, occupied unversioned
     /// files and a changed schema are refused before anything is written.
     pub fn open(path: &Path) -> Result<Self> {
-        let mut c = Connection::open(path).map_err(unavailable)?;
-        let version: i64 = c
-            .pragma_query_value(None, "user_version", |r| r.get(0))
-            .map_err(unavailable)?;
-        let app: i64 = c
-            .pragma_query_value(None, "application_id", |r| r.get(0))
-            .map_err(unavailable)?;
-        if version > VERSION || (version == VERSION) != (app == APPLICATION_ID) {
-            return Err(SourceReadError::Unavailable);
-        }
-        if version == 0 {
-            let tables: i64 = c
-                .query_row(
-                    "SELECT count(*) FROM sqlite_master WHERE substr(name,1,7) != 'sqlite_'",
-                    [],
-                    |r| r.get(0),
-                )
-                .map_err(unavailable)?;
-            if app != 0 || tables != 0 {
-                return Err(SourceReadError::Unavailable);
-            }
-            let tx = c
-                .transaction_with_behavior(TransactionBehavior::Immediate)
-                .map_err(unavailable)?;
-            tx.execute_batch(SCHEMA).map_err(unavailable)?;
-            tx.pragma_update(None, "application_id", APPLICATION_ID)
-                .map_err(unavailable)?;
-            tx.pragma_update(None, "user_version", VERSION)
-                .map_err(unavailable)?;
-            tx.commit().map_err(unavailable)?;
-        }
-        if objects(&c)? != expected_objects()? {
-            return Err(SourceReadError::Unavailable);
-        }
-        Ok(Self { connection: c })
+        Ok(Self {
+            connection: open_exact(path, APPLICATION_ID, VERSION, SCHEMA)?,
+        })
     }
 
     /// Append `snapshot` if `binding` (the current scope and grant) matches the one it was read
