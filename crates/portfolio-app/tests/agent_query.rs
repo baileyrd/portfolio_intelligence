@@ -702,3 +702,60 @@ fn v1_requests_and_foreign_derived_documents_are_refused() {
     let q = wire(Query::GetActivityCandidates { project: None }, 10, None);
     assert!(query_with(&m, &q, &open(), &NoAuthority, Some(&doc)).is_err());
 }
+
+/// A document derived separately from a source holding only `ids`, with `unavailable` repositories
+/// requested but unread (so the run is incomplete when any are named).
+fn derived_over(ids: &[u64], unavailable: &[u64]) -> DerivedDocument {
+    let repos: Vec<RepoInput> =
+        serde_json::from_str(include_str!("../../../fixtures/activity/repos.json")).unwrap();
+    let snapshot = DevelopmentSnapshot::new(
+        "binding".into(),
+        NOW.into(),
+        DevelopmentReport {
+            observed: repos.into_iter().filter(|r| ids.contains(&r.id)).collect(),
+            unavailable: unavailable.to_vec(),
+            complete: unavailable.is_empty(),
+        },
+    );
+    let mut doc = derive_snapshot(&snapshot, &[], Config { window_days: 1 }, NOW).unwrap();
+    doc.derived.links.push(LinkCandidate {
+        id: "link-1".into(),
+        repo_id: 1,
+        project_id: repository_entity_id(3),
+        label: Label::UnverifiedNameMatch,
+        flags: vec![],
+        evidence: vec![],
+    });
+    doc
+}
+
+#[test]
+fn activity_candidates_reveal_nothing_about_a_hidden_repository_in_the_source() {
+    // Source A also holds hidden repository 2 and lists hidden 9 as unread (an incomplete run);
+    // source B never saw them. Same visible evidence, so the answers must be byte-identical:
+    // no whole-source digest, no whole-source completeness.
+    let with_hidden = derived_over(&[1, 2, 3], &[9]);
+    let without = derived_over(&[1, 3], &[]);
+    assert_ne!(with_hidden.snapshot_sha256, without.snapshot_sha256);
+    assert!(!with_hidden.complete && without.complete);
+    let hidden = Grant(vec!["2", "docs/r2.md", "9", "docs/r9.md"]);
+    let a = activity(
+        &registry(&[1, 2, 3, 9], &[], T1),
+        &hidden,
+        Some(&with_hidden),
+        None,
+    );
+    let b = activity(&registry(&[1, 3], &[], T1), &open(), Some(&without), None);
+    assert!(!a.items.is_empty());
+    assert_eq!(text(&a), text(&b));
+    assert!(!text(&a).contains(&with_hidden.snapshot_sha256));
+    // A visible unread repository is reported: completeness is scoped to the visible view.
+    let visible_gap = derived_over(&[1, 3], &[3]);
+    let r = activity(
+        &registry(&[1, 3], &[], T1),
+        &open(),
+        Some(&visible_gap),
+        None,
+    );
+    assert!(r.items.iter().all(|i| i["snapshot_complete"] == false));
+}

@@ -272,17 +272,24 @@ fn activity_rows(c: &Ctx, project: &Option<String>) -> Result<(Rows, &'static st
                 m.contains(&repo) || project_id.is_some_and(|p| project.as_deref() == Some(p))
             })
     };
+    // Evidence names only the visible entities a row concerns. Whole-source provenance (the
+    // snapshot digest, its completeness) can differ solely because a hidden repository is in the
+    // source, so it stays internal; completeness is scoped to the visible view instead.
     let evidence = |repo: &str, extra: Option<&str>| -> Vec<String> {
-        let mut e = vec![format!("derived:{}", doc.snapshot_sha256), repo.to_string()];
+        let mut e = vec![repo.to_string()];
         e.extend(extra.map(String::from));
         e
     };
+    let complete_here = doc
+        .unavailable
+        .iter()
+        .all(|id| !visible(&repository_entity_id(*id)));
     let mut rows: Rows = Vec::new();
     let mut push = |kind: &str, key: String, basis: &str, detail: Json| {
         rows.push((
             format!("{kind}:{key}"),
             json!({"kind": kind, "basis": basis, "advisory": true, "decision_required": true,
-                "snapshot_generated_at": doc.snapshot_generated_at, "snapshot_complete": doc.complete, "detail": detail}),
+                "snapshot_generated_at": doc.snapshot_generated_at, "snapshot_complete": complete_here, "detail": detail}),
         ))
     };
     for o in &doc.derived.observations {
