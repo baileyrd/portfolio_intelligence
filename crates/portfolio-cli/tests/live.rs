@@ -537,6 +537,38 @@ fn derive_verifies_the_binding_and_writes_advisory_candidates_deterministically(
     assert_eq!(code, 1, "{stderr}");
     assert!(!env.0.join("forged.json").exists());
     std::fs::write(env.0.join("development.json"), original).unwrap();
+    // agent-query reads the derived document with no token, under the current binding.
+    let agent_query = |name: &str, contract: &str| {
+        let request = env.0.join(format!("{name}-request.json"));
+        std::fs::write(
+            &request,
+            json!({"contract": contract, "knowledge": "2026-12-04T00:00:00Z",
+                "effective": "2026-12-04T00:00:00Z", "stale_before": "2026-01-01T00:00:00Z",
+                "limit": 50, "cursor": null, "query": {"type": "get_activity_candidates"}})
+            .to_string(),
+        )
+        .unwrap();
+        let o = Command::new(env!("CARGO_BIN_EXE_portfolio-cli"))
+            .arg("agent-query")
+            .args([db.clone(), "reg".into(), request, policy.clone()])
+            .args([env.0.join("config.json"), env.0.join("derived.json")])
+            .env_remove("PI_TEST_TOKEN")
+            .output()
+            .unwrap();
+        (
+            o.status.code().unwrap(),
+            serde_json::from_slice::<Value>(&o.stdout).unwrap_or(Value::Null),
+            String::from_utf8_lossy(&o.stderr).into_owned(),
+        )
+    };
+    let (code, answer, stderr) = agent_query("visible", "portfolio-agent-query-v2");
+    assert_eq!(code, 0, "{stderr}");
+    let items = answer["items"].as_array().unwrap();
+    assert!(items
+        .iter()
+        .any(|i| i["kind"] == "activity_observation" && i["advisory"] == true));
+    assert!(items.iter().any(|i| i["kind"] == "dormancy_candidate"));
+    assert_eq!(agent_query("old", "portfolio-agent-query-v1").0, 1);
     // A wider window removes the candidate; a zero window is refused.
     let (code, _, _) = derive(
         &["--now", "2026-12-04T00:00:00Z", "--window-days", "2000"],
@@ -556,6 +588,15 @@ fn derive_verifies_the_binding_and_writes_advisory_candidates_deterministically(
     std::fs::write(&policy, "[]").unwrap();
     let (code, hidden, _) = derive(&["--now", "2026-12-04T00:00:00Z"], "hidden.json");
     assert_eq!((code, hidden["links"].as_u64()), (0, Some(0)));
+    let (code, none, _) = agent_query("hidden", "portfolio-agent-query-v2");
+    assert_eq!(
+        (
+            code,
+            none["items"].as_array().map(Vec::len),
+            none["availability"].as_str()
+        ),
+        (0, Some(0), Some("available_or_unknown"))
+    );
 
     // A grant change makes the snapshot unusable and writes nothing.
     let config = env.0.join("config.json");
@@ -567,4 +608,8 @@ fn derive_verifies_the_binding_and_writes_advisory_candidates_deterministically(
     assert_eq!(code, 1);
     assert!(stderr.contains("run development again"));
     assert!(!env.0.join("stale.json").exists());
+    // The same change makes the derived document foreign to agent-query: an error, not an empty answer.
+    let (code, _, stderr) = agent_query("stale", "portfolio-agent-query-v2");
+    assert_eq!(code, 1);
+    assert!(stderr.contains("another scope or grant"), "{stderr}");
 }

@@ -23,6 +23,7 @@ mod incremental;
 mod live;
 mod retry;
 pub use content::safe_branch;
+pub use incremental::sync_binding;
 pub use live::{parse_response, rfc3339, CurlTransport, SystemClock, SystemPacer, CURL_ENV};
 pub use retry::{GitHubPacer, InvalidRetryPolicy, RateHeaders, RetryPolicy};
 
