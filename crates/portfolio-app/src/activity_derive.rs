@@ -2,9 +2,12 @@
 //!
 //! Pure and deterministic over bounded per-repository metadata. No network, no registry write: every
 //! output is advisory and cites its inputs (D1, D9, D10). `pushed_at` is metadata, never work.
-use crate::{activity::RepositoryRef, knowledge_candidates::KnownEntity};
+use crate::{activity::RepositoryRef, knowledge_candidates::KnownEntity, registry::RegistryView};
 use portfolio_domain::{
-    initiative::normalize, knowledge::sha256_hex, memory::epoch_seconds, registry::ActivityKind,
+    initiative::normalize,
+    knowledge::sha256_hex,
+    memory::epoch_seconds,
+    registry::{ActivityKind, EntityKind},
     source::SourceReadError,
 };
 use serde::{Deserialize, Serialize};
@@ -150,7 +153,7 @@ pub enum Flag {
 }
 
 /// One derived observation per repository, typed by the registry's [`ActivityKind`].
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
 pub struct Observation {
     pub repo_id: u64,
     pub kind: ActivityKind,
@@ -163,13 +166,13 @@ pub struct Observation {
 }
 
 /// The only label: a name match, never verified, never a score (D49).
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Label {
     UnverifiedNameMatch,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
 pub struct LinkCandidate {
     pub id: String,
     pub repo_id: u64,
@@ -181,7 +184,7 @@ pub struct LinkCandidate {
 }
 
 /// Observed inactivity, not abandonment: the owner decides lifecycle (D10).
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
 pub struct DormancyCandidate {
     pub repo_id: u64,
     pub last_work_at: String,
@@ -190,7 +193,7 @@ pub struct DormancyCandidate {
     pub flags: Vec<Flag>,
 }
 
-#[derive(Debug, Default, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, Serialize)]
 pub struct Derived {
     /// Each list is ordered by repository ID (then project ID).
     pub observations: Vec<Observation>,
@@ -398,4 +401,61 @@ pub fn derive(
     }
     d.links = links(repos, known);
     Ok(d)
+}
+
+/// Contract identifier of the derived document.
+pub const DERIVED_CONTRACT: &str = "portfolio-development-derived-v1";
+
+/// The derive command's output: advisory candidates and the inputs that shaped them.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct DerivedDocument {
+    pub schema_version: u32,
+    pub contract: String,
+    pub analyzer: String,
+    /// Always true: nothing here is a lifecycle, mapping or classification decision (D1, D9).
+    pub advisory: bool,
+    pub now: String,
+    pub window_days: u32,
+    pub snapshot_generated_at: String,
+    /// False when the source snapshot stopped early.
+    pub complete: bool,
+    /// Repositories requested but not observed; never read as inactive.
+    pub unavailable: Vec<u64>,
+    #[serde(flatten)]
+    pub derived: Derived,
+}
+
+/// Visible projects and repositories as link targets. The caller supplies a view built under the
+/// current grant, so nothing hidden can be named (D43).
+pub fn known_entities(view: &RegistryView) -> Vec<KnownEntity> {
+    view.entities
+        .iter()
+        .filter(|e| matches!(e.kind, EntityKind::Project | EntityKind::Repository))
+        .map(|e| KnownEntity {
+            id: e.id.clone(),
+            name: e.label.clone(),
+        })
+        .collect()
+}
+
+/// Derive from a verified snapshot. Verification of the binding is the caller's: this takes the
+/// document as already accepted.
+pub fn derive_snapshot(
+    snapshot: &DevelopmentSnapshot,
+    known: &[KnownEntity],
+    config: Config,
+    now: &str,
+) -> Result<DerivedDocument, DeriveError> {
+    Ok(DerivedDocument {
+        schema_version: 1,
+        contract: DERIVED_CONTRACT.into(),
+        analyzer: ANALYZER.into(),
+        advisory: true,
+        now: now.into(),
+        window_days: config.window_days,
+        snapshot_generated_at: snapshot.generated_at.clone(),
+        complete: snapshot.complete,
+        unavailable: snapshot.unavailable.clone(),
+        derived: derive(&snapshot.repositories, known, config, now)?,
+    })
 }

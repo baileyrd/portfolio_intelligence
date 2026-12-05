@@ -10,6 +10,12 @@ Mill Board #1026 residuals, decision D85 (owner approved a new additive contract
 
 `portfolio-cli development CONFIG DATABASE OUTPUT_JSON` (D86) reads development metadata for every retained, unarchived repository in the sync history and writes one `DevelopmentSnapshot` file: `{schema_version: 1, contract: "portfolio-development-v1", binding, generated_at, complete, repositories: [RepoInput], unavailable}`. `binding` is the sync binding (scope, policy, grant revision) and carries no credential; a reader must verify it and reject another contract, version, scope or grant. It prints `{schema_version, contract, complete, observed, unavailable}`. Exit 0 when the run reached every repository, 2 when it stopped early (snapshot still written, `complete: false`), 1 on error (401, grant change, config or store failure; no snapshot written). The snapshot is written to a uniquely and exclusively created temporary file beside `OUTPUT_JSON` (`OUTPUT_JSON.PID.N.partial`), then renamed into place; concurrent runs never share a temporary file, the last rename wins, and a failed run removes its temporary file. Config, token handling, transport, retry and grant checks are those of [`sync`](GITHUB-SYNC.md#live-runtime-first-connected-slice).
 
+## Derive command
+
+`portfolio-cli derive CONFIG_JSON DEVELOPMENT_JSON REGISTRY_DATABASE REGISTRY_ID POLICY_JSON OUTPUT_JSON [--window-days N] [--now RFC3339]` (D88, D91) turns a development snapshot into advisory candidates. It verifies the snapshot against the current config (contract, version, scope and grant; the config needs the token variable set, like `city`) and refuses another with "run development again". Link targets are the Project and Repository entities visible through the registry and policy under the current grant (D43); a policy that reads nothing yields no link. `--window-days` defaults to 180 and 0 is refused; `--now` defaults to the snapshot's `generated_at`, so the same inputs give the same bytes. Output is written to a unique temporary file and renamed.
+
+The output is a `portfolio-development-derived-v1` document: `{schema_version: 1, contract, analyzer, advisory: true, now, window_days, snapshot_generated_at, complete, unavailable, observations, links, dormancy}`. `observations` are one per repository typed `meaningful_work`, `metadata` or `unknown` (a bot is an account of type `Bot` or a login ending `[bot]`); `links` are `unverified_name_match` only, flagged `fork`, `archived`, `shared_repository` or `multiple_repositories`, never written to the registry; `dormancy` candidates need a non-bot event older than the window, every source read and an unarchived repository, and mean observed inactivity, not abandonment (D10). Exit 0 complete, 2 when the snapshot was incomplete (document still written), 1 on error (nothing written).
+
 ## Requests
 
 Per repository, all under the allowlisted owner and name, GET only, no redirects, `Link` headers ignored, nothing from a response ever placed in a path:
@@ -38,4 +44,4 @@ Beyond metadata read: **Contents: read** (commits and releases lists) and **Pull
 
 ## Not in this slice
 
-Persistence in the sync database or snapshot history, a command that derives candidates from the snapshot, conditional requests or incremental refresh, surfacing in `agent_query` or dossier, and live GitHub access (tests use synthetic responses only).
+Persistence in the sync database or snapshot history, conditional requests or incremental refresh, surfacing in `agent_query` or dossier, and live GitHub access (tests use synthetic responses only).
