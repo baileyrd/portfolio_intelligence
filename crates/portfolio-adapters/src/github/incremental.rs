@@ -85,6 +85,12 @@ fn echoes(value: &Value, token: &str) -> bool {
         _ => false,
     }
 }
+/// The sync binding over a policy and grant revision. Needs no credential, so offline readers
+/// (agent-query) can check a stored document against the current configuration; the adapter's
+/// `binding` is this plus a check that the revision does not echo the token.
+pub fn sync_binding(policy: &GitHubPolicy, revision: &str) -> String {
+    sha(format!("github-sync-v3:{policy:?}:{revision:?}").as_bytes())
+}
 impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock, P: GitHubPacer> SyncSource
     for GitHubAdapter<T, A, C, P>
 {
@@ -93,11 +99,7 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock, P: GitHubPacer> SyncSo
         if revision.contains(self.credential.bearer()) {
             return Err(SourceReadError::Unauthorized);
         }
-        Ok(sha(format!(
-            "github-sync-v3:{:?}:{revision:?}",
-            self.policy
-        )
-        .as_bytes()))
+        Ok(sync_binding(&self.policy, &revision))
     }
     fn verify(&self, binding: &str) -> SyncResult<()> {
         if self.binding()? != binding {

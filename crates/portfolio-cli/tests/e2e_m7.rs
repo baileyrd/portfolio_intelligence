@@ -205,7 +205,7 @@ fn one_cohort_through_the_api_mcp_workbench_and_planning_preview() {
     let policy = write_policy(&dir, "all.json", &sources);
     let project = repository_entity_id(1);
 
-    // All eight queries answer through the API; the same answers come back through MCP.
+    // All eight v1 queries answer through the API; the same answers come back through MCP.
     let t = Instant::now();
     let api: Vec<Value> = QUERIES
         .iter()
