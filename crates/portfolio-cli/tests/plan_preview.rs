@@ -112,7 +112,7 @@ fn previews_from_a_board_export_without_writing_anything() {
     std::fs::write(&board, cards.to_string()).unwrap();
     // Read the current answer through the agent-query surface, as an owner's tool would.
     let req = dir.join("req.json");
-    std::fs::write(&req, json!({"contract":"portfolio-agent-query-v1","knowledge":"2026-11-12T00:00:00Z","effective":"2026-11-12T00:00:00Z","stale_before":"2026-11-01T00:00:00Z","limit":100,"cursor":null,"query":{"type":"recommend_next_action","project":pid}}).to_string()).unwrap();
+    std::fs::write(&req, json!({"contract":"portfolio-agent-query-v2","knowledge":"2026-11-12T00:00:00Z","effective":"2026-11-12T00:00:00Z","stale_before":"2026-11-01T00:00:00Z","limit":100,"cursor":null,"query":{"type":"recommend_next_action","project":pid}}).to_string()).unwrap();
     let pol = dir.join("p0.json");
     std::fs::write(&pol, serde_json::to_vec(&sources).unwrap()).unwrap();
     let q = Command::new(env!("CARGO_BIN_EXE_portfolio-cli"))

@@ -23,7 +23,7 @@ The first import reports `inserted: true`; the second reports `false`. Report/co
 - `github-discovery`: Read-only GitHub repository metadata sync with checkpoints and conditional refresh
 - `overlap-candidates`: Advisory overlap candidates between documented capabilities
 - `capability-query`: Read-only capability queries filtered by the current grant
-- `agent-query`: The eight agent queries (`portfolio-agent-query-v1`, [contract](contracts/v2/AGENT-QUERY.md)): read-only, grant-filtered, paged, candidates and gaps only
+- `agent-query`: The nine agent queries (`portfolio-agent-query-v2`, [contract](contracts/v2/AGENT-QUERY.md)): read-only, grant-filtered, paged, candidates and gaps only
 - `mcp-serve`: The same eight queries as read-only MCP tools over stdio ([contract](contracts/v2/MCP.md))
 - `workbench`: Writes a self-contained local HTML workbench over the agent queries ([contract](contracts/v2/WORKBENCH.md))
 - `plan-preview`: Preview-only mapping of one selected recommendation to an existing or proposed board card ([contract](contracts/v2/PLANNING-PREVIEW.md))

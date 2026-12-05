@@ -58,7 +58,7 @@ fn run() -> Result<i32> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.is_empty() || args == ["--help"] {
         println!(
-            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | agent-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | mcp-serve DATABASE REGISTRY_ID POLICY_JSON [KNOWLEDGE EFFECTIVE STALE_BEFORE] | workbench DATABASE REGISTRY_ID POLICY_JSON OUTPUT_HTML [KNOWLEDGE EFFECTIVE STALE_BEFORE] | plan-preview DATABASE REGISTRY_ID POLICY_JSON SELECTION_JSON BOARD_JSON | extract CONFIG_JSON OUTPUT_JSON | policy CONFIG_JSON SYNC_DATABASE EXTRACTION_JSON DRAFT_JSON | publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE | activity CONFIG_JSON DATABASE OUTPUT_JSON | development CONFIG_JSON DATABASE OUTPUT_JSON [HISTORY_DATABASE] | derive CONFIG_JSON DEVELOPMENT_JSON REGISTRY_DATABASE REGISTRY_ID POLICY_JSON OUTPUT_JSON [--window-days N] [--now RFC3339] | city CONFIG_JSON DATABASE [ACTIVITY_JSON] | resume INPUT_JSON"
+            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | agent-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON [CONFIG_JSON DERIVED_JSON] | mcp-serve DATABASE REGISTRY_ID POLICY_JSON [KNOWLEDGE EFFECTIVE STALE_BEFORE] | workbench DATABASE REGISTRY_ID POLICY_JSON OUTPUT_HTML [KNOWLEDGE EFFECTIVE STALE_BEFORE] | plan-preview DATABASE REGISTRY_ID POLICY_JSON SELECTION_JSON BOARD_JSON | extract CONFIG_JSON OUTPUT_JSON | policy CONFIG_JSON SYNC_DATABASE EXTRACTION_JSON DRAFT_JSON | publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE | activity CONFIG_JSON DATABASE OUTPUT_JSON | development CONFIG_JSON DATABASE OUTPUT_JSON [HISTORY_DATABASE] | derive CONFIG_JSON DEVELOPMENT_JSON REGISTRY_DATABASE REGISTRY_ID POLICY_JSON OUTPUT_JSON [--window-days N] [--now RFC3339] | city CONFIG_JSON DATABASE [ACTIVITY_JSON] | resume INPUT_JSON"
         );
         return Ok(0);
     }
@@ -81,13 +81,18 @@ fn run() -> Result<i32> {
             code = if response.partial { 2 } else { 0 };
             serde_json::to_value(response)?
         }
-        "agent-query" if args.len() == 5 => {
+        "agent-query" if args.len() == 5 || args.len() == 7 => {
             let policy = read_policy(&args[4])?;
             let request: agent_query::WireRequest =
                 serde_json::from_slice(&std::fs::read(&args[3])?)?;
             let model = RegistrySqliteStore::open_read_only(Path::new(&args[1]))?
                 .query_snapshot(&args[2])?;
-            let response = agent_query::query(&model, &request, &policy, &NoAuthority)?;
+            let derived = match args.get(6) {
+                Some(file) => Some(read_derived(Path::new(&args[5]), Path::new(file))?),
+                None => None,
+            };
+            let response =
+                agent_query::query_with(&model, &request, &policy, &NoAuthority, derived.as_ref())?;
             code = if response.partial { 2 } else { 0 };
             serde_json::to_value(response)?
         }
@@ -257,6 +262,24 @@ fn main() {
             std::process::exit(1);
         }
     }
+}
+
+/// A derived document for `get_activity_candidates`, accepted only when it was derived from a
+/// snapshot read under the current configuration (scope, policy and grant revision). Checking
+/// needs no token (D93); a stale or foreign document is an error, never an empty answer.
+fn read_derived(
+    config: &Path,
+    file: &Path,
+) -> Result<portfolio_app::activity_derive::DerivedDocument> {
+    let doc: portfolio_app::activity_derive::DerivedDocument =
+        serde_json::from_slice(&std::fs::read(file)?)?;
+    if doc.source_binding != live::binding(config)? {
+        return Err(
+            "derived document is for another scope or grant; run development and derive again"
+                .into(),
+        );
+    }
+    Ok(doc)
 }
 
 /// `derive`: verify a development snapshot against the current config, then write advisory

@@ -1,6 +1,7 @@
 //! Feed resumption context from other services (#1037, M4.5). Pure and read-only.
-use crate::activity_derive::LinkCandidate;
+use crate::activity_derive::{Flag as LinkFlag, LinkCandidate};
 use crate::knowledge_candidates::{Candidates, KnownEntity};
+use crate::publication::repository_entity_id;
 use portfolio_domain::continuity::{Basis, Cite, Family, Field, Observation, Standing};
 use portfolio_domain::initiative::{Flag, Kind, Origin, Stance};
 
@@ -122,9 +123,10 @@ pub struct BoardLink {
     pub other_title: Option<String>,
 }
 
-/// Link material becomes `dependencies` observations (#1037, D92). Nothing new is matched here: derive
+/// Link material becomes `dependencies` observations (#1037, D94). Nothing new is matched here: derive
 /// candidates stay `inferred` and `uncertain` (a name match is never verified), registry and Board
-/// links are `observed`. Only the project's own links, and only between `visible` entities, are kept.
+/// links are `observed`. Only the project's own links, and only between `visible` entities, are kept;
+/// candidate ambiguity flags are recomputed from the visible links only (D43, as `get_activity_candidates`).
 pub fn from_links(
     project_id: &str,
     visible: &[KnownEntity],
@@ -157,9 +159,29 @@ pub fn from_links(
             Standing::Current,
         ));
     }
-    for c in candidates.iter().filter(|c| c.project_id == project_id) {
-        let flags: String = c
+    // Ambiguity flags count matches across all candidates, so a hidden repository or project could
+    // change them. Keep only per-repository flags and recompute the rest from authorized links.
+    let authorized: Vec<&LinkCandidate> = candidates
+        .iter()
+        .filter(|c| sees(&repository_entity_id(c.repo_id)) && sees(&c.project_id))
+        .collect();
+    for c in authorized.iter().filter(|c| c.project_id == project_id) {
+        let mut flags: Vec<LinkFlag> = c
             .flags
+            .iter()
+            .copied()
+            .filter(|f| matches!(f, LinkFlag::Archived | LinkFlag::Fork))
+            .collect();
+        let shared = authorized.iter().filter(|o| o.repo_id == c.repo_id).count() > 1;
+        let multiple = authorized
+            .iter()
+            .filter(|o| o.project_id == c.project_id)
+            .count()
+            > 1;
+        flags.extend(shared.then_some(LinkFlag::SharedRepository));
+        flags.extend(multiple.then_some(LinkFlag::MultipleRepositories));
+        flags.sort();
+        let flags: String = flags
             .iter()
             .filter_map(|f| serde_json::to_value(f).ok())
             .filter_map(|v| v.as_str().map(|s| format!("; {s}")))

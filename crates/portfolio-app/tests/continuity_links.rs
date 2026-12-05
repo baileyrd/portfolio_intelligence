@@ -48,7 +48,13 @@ fn board(other: u64, title: Option<&str>) -> BoardLink {
 fn fixture_input() -> ResumeInput {
     let obs = from_links(
         "proj-atlas",
-        &known(&["proj-atlas", "proj-core"]),
+        &known(&[
+            "proj-atlas",
+            "proj-core",
+            "proj-other",
+            "repo-gh-7",
+            "repo-gh-9",
+        ]),
         &[
             cand(7, "proj-atlas", vec![Flag::SharedRepository]),
             cand(7, "proj-other", vec![Flag::SharedRepository]),
@@ -165,4 +171,29 @@ fn golden_context() {
     };
     assert_eq!(read("links.input.json"), got_in);
     assert_eq!(read("links.golden.json"), got_out);
+}
+
+#[test]
+fn hidden_repositories_and_projects_change_nothing() {
+    let visible = known(&["proj-atlas", "proj-other", "repo-gh-7", "repo-gh-9"]);
+    let shown = [
+        cand(7, "proj-atlas", vec![Flag::Fork]),
+        cand(7, "proj-other", vec![Flag::Fork]),
+        cand(9, "proj-atlas", vec![]),
+    ];
+    // The unfiltered source also holds a hidden repository (8) and a hidden project: the shared and
+    // multiple-repository flags the full source would carry must not leak, nor may the names.
+    let mut all = shown.to_vec();
+    all.push(cand(8, "proj-atlas", vec![]));
+    all.push(cand(7, "proj-hidden", vec![]));
+    all[0]
+        .flags
+        .extend([Flag::SharedRepository, Flag::MultipleRepositories]);
+    let run = |c: &[LinkCandidate]| from_links("proj-atlas", &visible, c, &[], &[]);
+    let (with, without) = (run(&all), run(&shown));
+    assert_eq!(with, without);
+    assert!(with.iter().all(|o| !o.text.contains("repository 8")));
+    assert!(with.iter().any(|o| o
+        .text
+        .contains("fork; shared_repository; multiple_repositories")));
 }

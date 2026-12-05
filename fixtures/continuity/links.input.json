@@ -23,7 +23,7 @@
         "locator": "github:repository:7"
       },
       "standing": "uncertain",
-      "text": "possibly repository 7 (unverified name match; shared_repository)"
+      "text": "possibly repository 7 (unverified name match; shared_repository; multiple_repositories)"
     },
     {
       "basis": "inferred",
