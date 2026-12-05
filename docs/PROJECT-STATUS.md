@@ -237,7 +237,7 @@ Stacked on #1030. Adds the additive [capability evidence contract](../contracts/
 
 ## M3.5 / #1032 — capability inventory acceptance evidence — November 30, 2026
 
-Stacked on the #1031 residual. Adds an end-to-end cohort test (five pinned fixture repositories through inventory, graph, evidence and impact queries, with golden counts and false-overlap checks) and the [acceptance report](M3-CAPABILITY-ACCEPTANCE.md) with reuse seams and explicit semantic-coverage gaps. The Rusty Mill/Converge comparison is **not** done (interfaces unavailable). **No independent acceptance is recorded; #1032 stays open (D6, D41).**
+Stacked on the #1031 residual. Adds an end-to-end cohort test (five pinned fixture repositories through inventory, graph, evidence and impact queries, with golden counts and false-overlap checks) and the [acceptance report](M3-CAPABILITY-ACCEPTANCE.md) with reuse seams and explicit semantic-coverage gaps. The Rusty Mill comparison is now recorded (2026-12-05, docs only, pinned `79c7b48`: no code reuse, possible later source of resolved edges); the Converge part stays open (private repository, no grant; its dependency graph is only planned, Board #873). **No independent acceptance is recorded; #1032 stays open (D6, D41).**
 
 ## M4.1 / #1033 — conversation/Markdown export import — November 30, 2026
 
