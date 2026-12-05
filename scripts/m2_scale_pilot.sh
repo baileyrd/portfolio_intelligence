@@ -39,6 +39,7 @@ run)
     local s=$SECONDS rc=0
     "$cli" sync "$cfg" "$db" >"$out/$1.json" 2>"$out/$1.err" || rc=$?
     echo "$1 exit=$rc seconds=$((SECONDS - s))" | tee -a "$out/summary.txt"
+    [ "$rc" = 0 ] || [ "$rc" = 2 ] || { echo "fatal sync error in $1 (see $out/$1.err); stopping" >&2; exit 1; }
   }
   { echo "commit=$(git -C "$root" rev-parse HEAD)"; echo "date=$(date -u +%FT%TZ)"
     echo "os=$(uname -srm)"; echo "cpu=$( (lscpu 2>/dev/null | sed -n 's/^Model name: *//p'; sysctl -n machdep.cpu.brand_string 2>/dev/null) | head -1)"
