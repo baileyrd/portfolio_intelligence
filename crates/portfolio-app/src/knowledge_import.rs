@@ -30,12 +30,19 @@ impl Record {
     }
 }
 
-/// Where imported documents live. Implementations must keep `put_revision` append-only.
+/// Where imported documents live. Implementations must keep `put_revision` append-only, and
+/// `put_revision` (which also clears the tombstone) must be atomic: a failure stores nothing.
+/// Storage failures are `ImportError::Store`, never swallowed.
 pub trait KnowledgeStore {
-    fn record(&self, scope: &SourceScope, source_id: &str) -> Option<Record>;
-    fn put_revision(&mut self, revision: Revision);
-    fn set_tombstone(&mut self, scope: &SourceScope, source_id: &str, tombstoned: bool);
-    fn active_ids(&self, scope: &SourceScope) -> Vec<String>;
+    fn record(&self, scope: &SourceScope, source_id: &str) -> Result<Option<Record>, ImportError>;
+    fn put_revision(&mut self, revision: Revision) -> Result<(), ImportError>;
+    fn set_tombstone(
+        &mut self,
+        scope: &SourceScope,
+        source_id: &str,
+        tombstoned: bool,
+    ) -> Result<(), ImportError>;
+    fn active_ids(&self, scope: &SourceScope) -> Result<Vec<String>, ImportError>;
 }
 
 #[derive(Default)]
@@ -46,26 +53,34 @@ fn key(scope: &SourceScope, id: &str) -> (String, String) {
 }
 
 impl KnowledgeStore for MemoryKnowledgeStore {
-    fn record(&self, scope: &SourceScope, id: &str) -> Option<Record> {
-        self.0.get(&key(scope, id)).cloned()
+    fn record(&self, scope: &SourceScope, id: &str) -> Result<Option<Record>, ImportError> {
+        Ok(self.0.get(&key(scope, id)).cloned())
     }
-    fn put_revision(&mut self, revision: Revision) {
+    fn put_revision(&mut self, revision: Revision) -> Result<(), ImportError> {
         let k = key(&revision.document.scope, &revision.document.source_id);
         let record = self.0.entry(k).or_default();
         record.revisions.push(revision);
         record.tombstoned = false;
+        Ok(())
     }
-    fn set_tombstone(&mut self, scope: &SourceScope, id: &str, tombstoned: bool) {
+    fn set_tombstone(
+        &mut self,
+        scope: &SourceScope,
+        id: &str,
+        tombstoned: bool,
+    ) -> Result<(), ImportError> {
         if let Some(r) = self.0.get_mut(&key(scope, id)) {
             r.tombstoned = tombstoned;
         }
+        Ok(())
     }
-    fn active_ids(&self, scope: &SourceScope) -> Vec<String> {
-        self.0
+    fn active_ids(&self, scope: &SourceScope) -> Result<Vec<String>, ImportError> {
+        Ok(self
+            .0
             .iter()
             .filter(|((s, _), r)| *s == scope.id && !r.tombstoned)
             .map(|((_, id), _)| id.clone())
-            .collect()
+            .collect())
     }
 }
 
@@ -145,13 +160,13 @@ pub fn import(
             });
             return Ok(report);
         }
-        let outcome = apply(store, doc, original);
+        let outcome = apply(store, doc, original)?;
         report.outcomes.push((doc.source_id.clone(), outcome));
     }
     if batch.coverage == Coverage::Complete {
-        for id in store.active_ids(scope) {
+        for id in store.active_ids(scope)? {
             if !seen.contains(id.as_str()) {
-                store.set_tombstone(scope, &id, true);
+                store.set_tombstone(scope, &id, true)?;
                 report.tombstoned.push(id);
             }
         }
@@ -163,8 +178,8 @@ fn apply(
     store: &mut impl KnowledgeStore,
     doc: &KnowledgeDocument,
     original: &[u8],
-) -> DocumentOutcome {
-    let existing = store.record(&doc.scope, &doc.source_id);
+) -> Result<DocumentOutcome, ImportError> {
+    let existing = store.record(&doc.scope, &doc.source_id)?;
     let same = existing
         .as_ref()
         .and_then(Record::current)
@@ -172,26 +187,30 @@ fn apply(
     let tombstoned = existing.as_ref().is_some_and(|r| r.tombstoned);
     let outcome = match (&existing, same, tombstoned) {
         (None, _, _) => DocumentOutcome::Added,
-        (Some(_), true, false) => return DocumentOutcome::Unchanged,
+        (Some(_), true, false) => return Ok(DocumentOutcome::Unchanged),
         (Some(_), _, true) => DocumentOutcome::Restored,
         (Some(_), false, false) => DocumentOutcome::Revised,
     };
     if same {
-        store.set_tombstone(&doc.scope, &doc.source_id, false);
+        store.set_tombstone(&doc.scope, &doc.source_id, false)?;
     } else {
         store.put_revision(Revision {
             document: doc.clone(),
             original: original.to_vec(),
-        });
+        })?;
     }
-    outcome
+    Ok(outcome)
 }
 
 /// Explicit source deletion: mark inactive but keep every revision and its bytes.
-pub fn tombstone(store: &mut impl KnowledgeStore, scope: &SourceScope, source_id: &str) -> bool {
-    if store.record(scope, source_id).is_none() {
-        return false;
+pub fn tombstone(
+    store: &mut impl KnowledgeStore,
+    scope: &SourceScope,
+    source_id: &str,
+) -> Result<bool, ImportError> {
+    if store.record(scope, source_id)?.is_none() {
+        return Ok(false);
     }
-    store.set_tombstone(scope, source_id, true);
-    true
+    store.set_tombstone(scope, source_id, true)?;
+    Ok(true)
 }

@@ -25,6 +25,16 @@ Everything else is rejected, not guessed. No other format parser and no new depe
 
 Coverage is only the supplied artifact. ChatGPT history crawling, Project operations and automatic Project creation are unsupported. No classification of the text happens here.
 
+## Persistent store and CLI (D92, D93)
+
+`KnowledgeSqliteStore` (adapter `knowledge_store`) keeps everything in its own SQLite file (application ID `0x50494B53`, schema v1); the sync, registry and development-history files are untouched. Revisions (parsed document, original bytes, digest) are append-only: triggers refuse UPDATE and DELETE, a row whose bytes no longer match its digest is refused on read, and a foreign, future or altered file is refused on open. A revision and its cleared tombstone are written in one transaction. The `KnowledgeStore` port is fallible (`ImportError::Store`). The file holds raw private conversation bytes; the tool never prunes it.
+
+```
+portfolio-cli knowledge-import DATABASE SCOPE_ID FORMAT INPUT [--source-id ID] [--coverage unknown|complete] [--tombstone ID]...
+```
+
+`FORMAT` is `markdown` (source id defaults to the file name) or `chatgpt`. The JSON report (outcomes, tombstoned, skipped_empty) goes to stdout; exit 0 on success, 1 on error. Coverage defaults to `unknown`, so nothing is tombstoned unless `--coverage complete` or `--tombstone` is given. The command cannot be cancelled and persists no checkpoint: re-running skips unchanged documents. Cancellation and checkpoints stay library behaviour.
+
 ## Not built yet
 
-A persistent (SQLite) `KnowledgeStore`; only the port and an in-memory store exist. A CLI command is not wired.
+Any other format, a prune command, and surfacing imported knowledge in queries.

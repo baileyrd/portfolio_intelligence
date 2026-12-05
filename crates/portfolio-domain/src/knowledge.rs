@@ -98,6 +98,8 @@ pub enum ImportError {
     DuplicateSourceId,
     /// A resume checkpoint belongs to a different artifact.
     StaleCheckpoint,
+    /// The store could not read or write (I/O, corruption, foreign file).
+    Store,
 }
 
 pub fn sha256_hex(bytes: &[u8]) -> String {

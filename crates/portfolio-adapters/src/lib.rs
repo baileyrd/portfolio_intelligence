@@ -3,6 +3,7 @@ pub mod board_file;
 pub mod development_store;
 pub mod github;
 pub mod knowledge;
+pub mod knowledge_store;
 pub mod ledger_export;
 pub mod mcp;
 pub mod publication_journal;

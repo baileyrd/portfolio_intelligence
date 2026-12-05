@@ -52,13 +52,21 @@ fn repeat_import_changes_nothing_and_change_appends_a_revision() {
         .outcomes
         .iter()
         .all(|o| o.1 == DocumentOutcome::Unchanged));
-    assert_eq!(store.record(&scope(), "c1").unwrap().revisions.len(), 1);
+    assert_eq!(
+        store
+            .record(&scope(), "c1")
+            .unwrap()
+            .unwrap()
+            .revisions
+            .len(),
+        1
+    );
 
     let edited = String::from_utf8_lossy(EXPORT).replace("Reuse the docs parser.", "Reuse it.");
     let next = parse(edited.as_bytes(), Coverage::Unknown).unwrap().batch;
     let r = import(&mut store, &scope(), &next, None, || false).unwrap();
     assert_eq!(r.outcomes[0].1, DocumentOutcome::Revised);
-    let rec = store.record(&scope(), "c1").unwrap();
+    let rec = store.record(&scope(), "c1").unwrap().unwrap();
     assert_eq!(rec.revisions.len(), 2);
     assert_ne!(rec.revisions[0].original, rec.revisions[1].original);
 }
@@ -75,7 +83,7 @@ fn cancellation_stops_between_documents_and_resumes() {
     .unwrap();
     let cp = r.cancelled_at.expect("cancelled");
     assert_eq!(cp.done, 1);
-    assert_eq!(store.active_ids(&scope()), ["c1"]);
+    assert_eq!(store.active_ids(&scope()).unwrap(), ["c1"]);
     let done = import(&mut store, &scope(), &batch, Some(&cp), || false).unwrap();
     assert_eq!(
         done.outcomes,
@@ -104,7 +112,7 @@ fn deletion_needs_explicit_tombstone_or_declared_complete_coverage() {
     .batch;
     import(&mut store, &scope(), &only_c2, None, || false).unwrap();
     assert_eq!(
-        store.active_ids(&scope()),
+        store.active_ids(&scope()).unwrap(),
         ["c1", "c2", "c3"],
         "unknown coverage never deletes"
     );
@@ -117,7 +125,7 @@ fn deletion_needs_explicit_tombstone_or_declared_complete_coverage() {
     .batch;
     let r = import(&mut store, &scope(), &complete, None, || false).unwrap();
     assert_eq!(r.tombstoned, ["c1", "c3"]);
-    let rec = store.record(&scope(), "c1").unwrap();
+    let rec = store.record(&scope(), "c1").unwrap().unwrap();
     assert!(
         rec.tombstoned && !rec.revisions.is_empty(),
         "bytes survive a tombstone"
@@ -127,8 +135,8 @@ fn deletion_needs_explicit_tombstone_or_declared_complete_coverage() {
     assert!(back
         .outcomes
         .contains(&("c1".to_string(), DocumentOutcome::Restored)));
-    assert!(tombstone(&mut store, &scope(), "c2"));
-    assert!(!tombstone(&mut store, &scope(), "nope"));
+    assert!(tombstone(&mut store, &scope(), "c2").unwrap());
+    assert!(!tombstone(&mut store, &scope(), "nope").unwrap());
 }
 
 #[test]
@@ -250,7 +258,7 @@ fn checkpoint_is_bound_to_scope_and_sequence() {
         import(&mut store, &scope(), &batch, Some(&forged), || false),
         Err(ImportError::StaleCheckpoint)
     );
-    assert!(store.active_ids(&scope()).is_empty());
+    assert!(store.active_ids(&scope()).unwrap().is_empty());
 }
 
 #[test]
@@ -261,7 +269,7 @@ fn present_but_textless_conversation_is_not_tombstoned_and_keeps_bytes() {
     let complete = parse(EXPORT, Coverage::Complete).unwrap().batch;
     let r = import(&mut store, &scope(), &complete, None, || false).unwrap();
     assert!(r.tombstoned.is_empty());
-    let c3 = store.record(&scope(), "c3").unwrap();
+    let c3 = store.record(&scope(), "c3").unwrap().unwrap();
     assert!(!c3.tombstoned && c3.revisions[0].original.starts_with(b"{\"id\":\"c3\""));
 }
 
