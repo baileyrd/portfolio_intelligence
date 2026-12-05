@@ -191,7 +191,7 @@ static TEMP_SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU6
 /// Write to a uniquely named, exclusively created file beside the target, then rename it into
 /// place: a reader sees only a complete snapshot, and concurrent runs never share a temporary
 /// file. The last rename wins. The temporary file is removed on any failure.
-fn write_atomically(output: &Path, bytes: &[u8]) -> Result<()> {
+pub fn write_atomically(output: &Path, bytes: &[u8]) -> Result<()> {
     use std::{io::Write, sync::atomic::Ordering};
     let Some(name) = output.file_name() else {
         return Err("the output path has no file name".into());
@@ -353,6 +353,11 @@ pub fn development(config: &Path, database: &Path, output: &Path) -> Result<(Val
         }),
         snapshot.complete,
     ))
+}
+
+/// The sync binding (scope, policy, grant revision) the current config would stamp on a snapshot.
+pub fn binding(config: &Path) -> Result<String> {
+    adapter(config)?.binding().map_err(failed)
 }
 
 /// `portfolio-city-v1` document for `web/city/` (contracts/v1/CITY.md),

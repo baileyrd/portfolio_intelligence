@@ -58,7 +58,7 @@ fn run() -> Result<i32> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.is_empty() || args == ["--help"] {
         println!(
-            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | agent-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | mcp-serve DATABASE REGISTRY_ID POLICY_JSON [KNOWLEDGE EFFECTIVE STALE_BEFORE] | workbench DATABASE REGISTRY_ID POLICY_JSON OUTPUT_HTML [KNOWLEDGE EFFECTIVE STALE_BEFORE] | plan-preview DATABASE REGISTRY_ID POLICY_JSON SELECTION_JSON BOARD_JSON | extract CONFIG_JSON OUTPUT_JSON | policy CONFIG_JSON SYNC_DATABASE EXTRACTION_JSON DRAFT_JSON | publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE | activity CONFIG_JSON DATABASE OUTPUT_JSON | development CONFIG_JSON DATABASE OUTPUT_JSON | city CONFIG_JSON DATABASE [ACTIVITY_JSON] | resume INPUT_JSON"
+            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | agent-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | mcp-serve DATABASE REGISTRY_ID POLICY_JSON [KNOWLEDGE EFFECTIVE STALE_BEFORE] | workbench DATABASE REGISTRY_ID POLICY_JSON OUTPUT_HTML [KNOWLEDGE EFFECTIVE STALE_BEFORE] | plan-preview DATABASE REGISTRY_ID POLICY_JSON SELECTION_JSON BOARD_JSON | extract CONFIG_JSON OUTPUT_JSON | policy CONFIG_JSON SYNC_DATABASE EXTRACTION_JSON DRAFT_JSON | publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE | activity CONFIG_JSON DATABASE OUTPUT_JSON | development CONFIG_JSON DATABASE OUTPUT_JSON | derive CONFIG_JSON DEVELOPMENT_JSON REGISTRY_DATABASE REGISTRY_ID POLICY_JSON OUTPUT_JSON [--window-days N] [--now RFC3339] | city CONFIG_JSON DATABASE [ACTIVITY_JSON] | resume INPUT_JSON"
         );
         return Ok(0);
     }
@@ -211,6 +211,11 @@ fn run() -> Result<i32> {
             code = if complete { 0 } else { 2 };
             report
         }
+        "derive" if args.len() >= 7 => {
+            let (document, complete) = derive_command(&args)?;
+            code = if complete { 0 } else { 2 };
+            document
+        }
         "city" if args.len() == 3 || args.len() == 4 => live::city(
             Path::new(&args[1]),
             Path::new(&args[2]),
@@ -251,4 +256,50 @@ fn main() {
             std::process::exit(1);
         }
     }
+}
+
+/// `derive`: verify a development snapshot against the current config, then write advisory
+/// candidates beside it (D88). Registry entities come through the current grant and policy.
+fn derive_command(args: &[String]) -> Result<(serde_json::Value, bool)> {
+    use portfolio_app::activity_derive::{
+        derive_snapshot, known_entities, Config, DevelopmentSnapshot,
+    };
+    let mut config = Config::default();
+    let mut now = None;
+    let mut rest = args[7..].iter();
+    while let Some(flag) = rest.next() {
+        let value = rest.next().ok_or("a flag needs a value")?;
+        match flag.as_str() {
+            "--window-days" => config.window_days = value.parse()?,
+            "--now" => now = Some(value.clone()),
+            other => return Err(format!("unknown flag {other}").into()),
+        }
+    }
+    let snapshot: DevelopmentSnapshot = serde_json::from_slice(&std::fs::read(&args[2])?)?;
+    snapshot
+        .verify(&live::binding(Path::new(&args[1]))?)
+        .map_err(|_| {
+            "development snapshot is for another contract, scope or grant; run development again"
+        })?;
+    // Same inputs, same output: time defaults to the snapshot's own read time.
+    let now = now.unwrap_or_else(|| snapshot.generated_at.clone());
+    let policy = read_policy(&args[5])?;
+    let model =
+        RegistrySqliteStore::open_read_only(Path::new(&args[3]))?.query_snapshot(&args[4])?;
+    let view = model.view(&now, &now, &policy, &NoAuthority)?;
+    let document = derive_snapshot(&snapshot, &known_entities(&view), config, &now)
+        .map_err(|e| format!("cannot derive: {e:?}"))?;
+    live::write_atomically(Path::new(&args[6]), &serde_json::to_vec_pretty(&document)?)?;
+    let complete = document.complete;
+    Ok((
+        json!({
+            "schema_version": document.schema_version,
+            "contract": document.contract,
+            "complete": complete,
+            "observations": document.derived.observations.len(),
+            "links": document.derived.links.len(),
+            "dormancy": document.derived.dormancy.len(),
+        }),
+        complete,
+    ))
 }

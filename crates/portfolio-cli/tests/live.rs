@@ -1,6 +1,6 @@
 //! Process-level live flow through the real binary with a stand-in `curl`.
 #![cfg(unix)]
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::{os::unix::fs::PermissionsExt, process::Command};
 const TOKEN: &str = "synthetic-secret-token";
 const BODY: &str = r#"[{"id":1,"owner":{"login":"acme"},"name":"a","private":true,"archived":false,"fork":false},{"id":9,"owner":{"login":"acme"},"name":"not-allowlisted","private":true,"archived":false,"fork":false}]"#;
@@ -307,4 +307,187 @@ fn development_exits_two_and_writes_an_incomplete_snapshot_when_the_source_is_do
     assert_eq!(report["observed"].as_u64(), Some(0));
     assert_eq!(report["unavailable"].as_u64(), Some(1));
     assert_eq!((code, report["complete"].as_bool()), (2, Some(false)));
+}
+
+/// A one-repository registry (acme/a, ID 1), published through the library, plus a policy that
+/// lets the CLI read all of its evidence.
+fn registry_for_derive(dir: &std::path::Path) -> (std::path::PathBuf, std::path::PathBuf, String) {
+    use portfolio_adapters::registry::RegistrySqliteStore;
+    use portfolio_app::{
+        publication::{map, repository_entity_id, Input},
+        registry::{NoAuthority, RegistryAccess},
+        registry_store::RegistryStore,
+        sync::SyncRecord,
+    };
+    use portfolio_domain::registry::SourceRef;
+    use sha2::{Digest, Sha256};
+    struct Open;
+    impl RegistryAccess for Open {
+        fn can_read(&self, _: &SourceRef) -> bool {
+            true
+        }
+    }
+    let raw = r#"{"id":1,"name":"a","owner":{"login":"acme"},"private":true,"archived":false,"fork":false}"#;
+    let record = SyncRecord {
+        id: 1,
+        content_sha256: format!(
+            "{:x}",
+            Sha256::digest(
+                serde_json::to_vec(&serde_json::from_str::<Value>(raw).unwrap()).unwrap()
+            )
+        ),
+        raw_json: raw.into(),
+        response_sha256: "r".into(),
+        response_url: "https://api.github.com/x".into(),
+        retrieved_at: "2026-11-10T10:00:00Z".into(),
+    };
+    // An entity is visible only through a claim, so the repository documents one capability.
+    let candidates = portfolio_domain::content::extract(&portfolio_domain::content::ContentFile {
+        repository_id: repository_entity_id(1),
+        path: "docs/a.md".into(),
+        commit: "c1".into(),
+        blob_id: "blob-1".into(),
+        text: "## Capabilities\n- `gw`: Routes HTTP requests\n".into(),
+    })
+    .0;
+    let envelope = map(
+        None,
+        &Input {
+            registry_id: "reg",
+            scope_id: "scope",
+            records: &[record],
+            sync_complete: true,
+            candidates: &candidates,
+            gaps: &[],
+            retrieved_at: "2026-11-10T10:00:00Z",
+            recorded_at: "2026-11-11T10:00:00Z",
+        },
+    )
+    .unwrap()
+    .envelope;
+    let db = dir.join("registry.sqlite");
+    RegistrySqliteStore::open(&db)
+        .unwrap()
+        .publish(&serde_json::to_vec(&envelope).unwrap(), &Open, &NoAuthority)
+        .unwrap();
+    let policy = dir.join("policy.json");
+    let sources: Vec<_> = envelope.evidence.iter().map(|e| e.source.clone()).collect();
+    std::fs::write(&policy, serde_json::to_vec(&sources).unwrap()).unwrap();
+    (db, policy, repository_entity_id(1))
+}
+
+#[test]
+fn derive_verifies_the_binding_and_writes_advisory_candidates_deterministically() {
+    let env = Env::new("derive");
+    env.curl(0);
+    assert_eq!(env.run("sync", true).0, 0);
+    env.curl_routes(&[
+        (
+            "*/repos/acme/a/commits[?]per_page=100",
+            r#"[{"author":{"login":"octo-dev","type":"User"},"commit":{"committer":{"date":"2025-01-01T00:00:00Z"}}}]"#,
+        ),
+        ("*/repos/acme/a/releases[?]per_page=100", "[]"),
+        ("*/repos/acme/a/pulls[?]state=all*", "[]"),
+        (
+            "*/repos/acme/a",
+            r#"{"id":1,"archived":false,"fork":false,"pushed_at":"2026-11-30T00:00:00Z"}"#,
+        ),
+    ]);
+    assert_eq!(
+        env.run_with("development", &["development.json"], true).0,
+        0
+    );
+    let (db, policy, repo_entity) = registry_for_derive(&env.0);
+
+    let derive = |extra: &[&str], out: &str| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_portfolio-cli"));
+        cmd.arg("derive")
+            .args([
+                env.0.join("config.json"),
+                env.0.join("development.json"),
+                db.clone(),
+            ])
+            .arg("reg")
+            .args([policy.clone(), env.0.join(out)])
+            .args(extra)
+            .env_remove("PI_TEST_TOKEN")
+            .env("PI_TEST_TOKEN", TOKEN);
+        let o = cmd.output().unwrap();
+        (
+            o.status.code().unwrap(),
+            serde_json::from_slice::<Value>(&o.stdout).unwrap_or(Value::Null),
+            String::from_utf8_lossy(&o.stderr).into_owned(),
+        )
+    };
+    let (code, summary, stderr) = derive(&["--now", "2026-12-04T00:00:00Z"], "derived.json");
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(summary["contract"], "portfolio-development-derived-v1");
+    assert_eq!(
+        (
+            summary["observations"].as_u64(),
+            summary["links"].as_u64(),
+            summary["dormancy"].as_u64()
+        ),
+        (Some(1), Some(1), Some(1))
+    );
+    let first = std::fs::read(env.0.join("derived.json")).unwrap();
+    let doc: Value = serde_json::from_slice(&first).unwrap();
+    assert_eq!(doc["advisory"], true);
+    assert_eq!(doc["window_days"], 180);
+    let snapshot_bytes = std::fs::read(env.0.join("development.json")).unwrap();
+    let snapshot: Value = serde_json::from_slice(&snapshot_bytes).unwrap();
+    assert_eq!(doc["source_binding"], snapshot["binding"]);
+    assert_eq!(doc["snapshot_sha256"].as_str().map(str::len), Some(64));
+    assert_eq!(doc["observations"][0]["kind"], "meaningful_work");
+    assert_eq!(doc["links"][0]["label"], "unverified_name_match");
+    assert_eq!(doc["links"][0]["project_id"], repo_entity);
+    assert_eq!(doc["dormancy"][0]["repo_id"], 1);
+    // Same inputs, same bytes.
+    assert_eq!(
+        derive(&["--now", "2026-12-04T00:00:00Z"], "again.json").0,
+        0
+    );
+    assert_eq!(first, std::fs::read(env.0.join("again.json")).unwrap());
+    // A snapshot with a full page in an observed source was not made by `development`: refused.
+    let mut forged = snapshot.clone();
+    let events: Vec<Value> = (0..100)
+        .map(|_| json!({"at": "2025-01-01T00:00:00Z", "actor": null}))
+        .collect();
+    forged["repositories"][0]["commits"] = json!({"observed": events});
+    let original = std::fs::read(env.0.join("development.json")).unwrap();
+    std::fs::write(env.0.join("development.json"), forged.to_string()).unwrap();
+    let (code, _, stderr) = derive(&[], "forged.json");
+    assert_eq!(code, 1, "{stderr}");
+    assert!(!env.0.join("forged.json").exists());
+    std::fs::write(env.0.join("development.json"), original).unwrap();
+    // A wider window removes the candidate; a zero window is refused.
+    let (code, _, _) = derive(
+        &["--now", "2026-12-04T00:00:00Z", "--window-days", "2000"],
+        "wide.json",
+    );
+    let wide: Value =
+        serde_json::from_slice(&std::fs::read(env.0.join("wide.json")).unwrap()).unwrap();
+    assert_eq!(
+        (code, wide["dormancy"].as_array().map(Vec::len)),
+        (0, Some(0))
+    );
+    let (code, _, _) = derive(&["--window-days", "0"], "zero.json");
+    assert_eq!(code, 1);
+    assert!(!env.0.join("zero.json").exists());
+
+    // A policy that reads nothing hides every entity: no link candidate can name one (D43).
+    std::fs::write(&policy, "[]").unwrap();
+    let (code, hidden, _) = derive(&["--now", "2026-12-04T00:00:00Z"], "hidden.json");
+    assert_eq!((code, hidden["links"].as_u64()), (0, Some(0)));
+
+    // A grant change makes the snapshot unusable and writes nothing.
+    let config = env.0.join("config.json");
+    let bumped = std::fs::read_to_string(&config)
+        .unwrap()
+        .replace(r#""grant_revision":"1""#, r#""grant_revision":"2""#);
+    std::fs::write(&config, bumped).unwrap();
+    let (code, _, stderr) = derive(&[], "stale.json");
+    assert_eq!(code, 1);
+    assert!(stderr.contains("run development again"));
+    assert!(!env.0.join("stale.json").exists());
 }
