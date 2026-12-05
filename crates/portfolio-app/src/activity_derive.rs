@@ -209,7 +209,15 @@ pub enum DeriveError {
     ZeroWindow,
     /// The same repository ID appears twice.
     DuplicateRepo(u64),
+    /// A source holds a full page or more: the contract marks those `Unavailable`, so the snapshot
+    /// was not produced by `development`.
+    OverBound(u64),
+    /// The snapshot could not be serialized to hash.
+    Unserializable,
 }
+
+/// Rows per source request; a source this full is `Unavailable` in a genuine snapshot.
+pub const SOURCE_BOUND: usize = 100;
 
 fn sources(r: &RepoInput) -> [&Read; 3] {
     [&r.commits, &r.releases, &r.pull_requests]
@@ -417,6 +425,10 @@ pub struct DerivedDocument {
     pub now: String,
     pub window_days: u32,
     pub snapshot_generated_at: String,
+    /// Binding the snapshot was read under (scope and grant revision).
+    pub source_binding: String,
+    /// SHA-256 of the snapshot's compact JSON, identifying exactly what was derived from.
+    pub snapshot_sha256: String,
     /// False when the source snapshot stopped early.
     pub complete: bool,
     /// Repositories requested but not observed; never read as inactive.
@@ -446,6 +458,15 @@ pub fn derive_snapshot(
     config: Config,
     now: &str,
 ) -> Result<DerivedDocument, DeriveError> {
+    for r in &snapshot.repositories {
+        if sources(r)
+            .iter()
+            .any(|s| matches!(s, Read::Observed(e) if e.len() >= SOURCE_BOUND))
+        {
+            return Err(DeriveError::OverBound(r.id));
+        }
+    }
+    let bytes = serde_json::to_vec(snapshot).map_err(|_| DeriveError::Unserializable)?;
     Ok(DerivedDocument {
         schema_version: 1,
         contract: DERIVED_CONTRACT.into(),
@@ -454,6 +475,8 @@ pub fn derive_snapshot(
         now: now.into(),
         window_days: config.window_days,
         snapshot_generated_at: snapshot.generated_at.clone(),
+        source_binding: snapshot.binding.clone(),
+        snapshot_sha256: sha256_hex(&bytes),
         complete: snapshot.complete,
         unavailable: snapshot.unavailable.clone(),
         derived: derive(&snapshot.repositories, known, config, now)?,

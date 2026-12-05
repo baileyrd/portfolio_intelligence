@@ -1,6 +1,6 @@
 //! Process-level live flow through the real binary with a stand-in `curl`.
 #![cfg(unix)]
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::{os::unix::fs::PermissionsExt, process::Command};
 const TOKEN: &str = "synthetic-secret-token";
 const BODY: &str = r#"[{"id":1,"owner":{"login":"acme"},"name":"a","private":true,"archived":false,"fork":false},{"id":9,"owner":{"login":"acme"},"name":"not-allowlisted","private":true,"archived":false,"fork":false}]"#;
@@ -434,6 +434,10 @@ fn derive_verifies_the_binding_and_writes_advisory_candidates_deterministically(
     let doc: Value = serde_json::from_slice(&first).unwrap();
     assert_eq!(doc["advisory"], true);
     assert_eq!(doc["window_days"], 180);
+    let snapshot_bytes = std::fs::read(env.0.join("development.json")).unwrap();
+    let snapshot: Value = serde_json::from_slice(&snapshot_bytes).unwrap();
+    assert_eq!(doc["source_binding"], snapshot["binding"]);
+    assert_eq!(doc["snapshot_sha256"].as_str().map(str::len), Some(64));
     assert_eq!(doc["observations"][0]["kind"], "meaningful_work");
     assert_eq!(doc["links"][0]["label"], "unverified_name_match");
     assert_eq!(doc["links"][0]["project_id"], repo_entity);
@@ -444,6 +448,18 @@ fn derive_verifies_the_binding_and_writes_advisory_candidates_deterministically(
         0
     );
     assert_eq!(first, std::fs::read(env.0.join("again.json")).unwrap());
+    // A snapshot with a full page in an observed source was not made by `development`: refused.
+    let mut forged = snapshot.clone();
+    let events: Vec<Value> = (0..100)
+        .map(|_| json!({"at": "2025-01-01T00:00:00Z", "actor": null}))
+        .collect();
+    forged["repositories"][0]["commits"] = json!({"observed": events});
+    let original = std::fs::read(env.0.join("development.json")).unwrap();
+    std::fs::write(env.0.join("development.json"), forged.to_string()).unwrap();
+    let (code, _, stderr) = derive(&[], "forged.json");
+    assert_eq!(code, 1, "{stderr}");
+    assert!(!env.0.join("forged.json").exists());
+    std::fs::write(env.0.join("development.json"), original).unwrap();
     // A wider window removes the candidate; a zero window is refused.
     let (code, _, _) = derive(
         &["--now", "2026-12-04T00:00:00Z", "--window-days", "2000"],

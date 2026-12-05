@@ -213,3 +213,50 @@ fn snapshot_round_trips_and_rejects_another_binding_contract_or_version() {
     other.schema_version = 2;
     assert_eq!(other.verify("b1"), Err(SourceReadError::UnsupportedVersion));
 }
+
+fn snapshot(repositories: Vec<RepoInput>) -> DevelopmentSnapshot {
+    DevelopmentSnapshot::new(
+        "b1".into(),
+        NOW.into(),
+        DevelopmentReport {
+            observed: repositories,
+            unavailable: vec![],
+            complete: true,
+        },
+    )
+}
+
+#[test]
+fn derived_document_names_the_exact_snapshot_it_came_from() {
+    let snap = snapshot(repos());
+    let a = derive_snapshot(&snap, &[], Config::default(), NOW).unwrap();
+    assert_eq!(a.source_binding, "b1");
+    assert_eq!(a.snapshot_sha256.len(), 64);
+    assert_eq!(
+        a,
+        derive_snapshot(&snap, &[], Config::default(), NOW).unwrap()
+    );
+    let mut other = snap;
+    other.generated_at = "2026-12-03T00:00:00Z".into();
+    let b = derive_snapshot(&other, &[], Config::default(), NOW).unwrap();
+    assert_ne!(a.snapshot_sha256, b.snapshot_sha256);
+}
+
+#[test]
+fn snapshot_with_a_full_page_in_an_observed_source_is_rejected() {
+    let mut r = repos();
+    let full = r.iter_mut().find(|r| r.id == 1).unwrap();
+    let event = Event {
+        at: "2026-11-20T09:00:00Z".into(),
+        actor: None,
+    };
+    full.commits = Read::Observed(vec![event; SOURCE_BOUND]);
+    assert_eq!(
+        derive_snapshot(&snapshot(r.clone()), &[], Config::default(), NOW),
+        Err(DeriveError::OverBound(1))
+    );
+    if let Read::Observed(e) = &mut r[0].commits {
+        e.pop();
+    }
+    assert!(derive_snapshot(&snapshot(r), &[], Config::default(), NOW).is_ok());
+}
