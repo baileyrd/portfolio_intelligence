@@ -2,6 +2,7 @@
 //! persisted except the sync database; the token is read once per command from
 //! the operator-named environment variable and passed on to curl's stdin.
 use portfolio_adapters::{
+    development_store::DevelopmentSqliteStore,
     github::{
         safe_branch, CurlTransport, GitHubAccess, GitHubAdapter, GitHubClock, GitHubCredential,
         GitHubPolicy, GitHubTransport, MetadataRequest, MetadataResponse, RetryPolicy, SystemClock,
@@ -336,23 +337,38 @@ pub fn activity(config: &Path, database: &Path, output: &Path) -> Result<(Value,
 /// Read commit, release and pull request metadata for every retained, unarchived repository and
 /// write a `portfolio-development-v1` snapshot (GITHUB-DEVELOPMENT.md). The bool is false when
 /// the run stopped early: the caller should exit non-zero.
-pub fn development(config: &Path, database: &Path, output: &Path) -> Result<(Value, bool)> {
+/// With `store_path`, the snapshot is also appended to that separate store (D90) before the output
+/// file is written, so a refused store leaves nothing behind.
+pub fn development(
+    config: &Path,
+    database: &Path,
+    output: &Path,
+    store_path: Option<&Path>,
+) -> Result<(Value, bool)> {
     let (source, records) = history(config, database)?;
     let targets = activity::targets(&records).map_err(failed)?;
     let report = source.development(&targets).map_err(failed)?;
     let binding = source.binding().map_err(failed)?;
     let snapshot = DevelopmentSnapshot::new(binding, SystemClock.now(), report);
+    let stored = store_path
+        .map(|path| {
+            DevelopmentSqliteStore::open(path)
+                .and_then(|mut store| store.append(&snapshot, &snapshot.binding))
+                .map_err(failed)
+        })
+        .transpose()?;
     write_atomically(output, &serde_json::to_vec_pretty(&snapshot)?)?;
-    Ok((
-        json!({
-            "schema_version": activity_derive::SCHEMA_VERSION,
-            "contract": activity_derive::CONTRACT,
-            "complete": snapshot.complete,
-            "observed": snapshot.repositories.len(),
-            "unavailable": snapshot.unavailable.len(),
-        }),
-        snapshot.complete,
-    ))
+    let mut summary = json!({
+        "schema_version": activity_derive::SCHEMA_VERSION,
+        "contract": activity_derive::CONTRACT,
+        "complete": snapshot.complete,
+        "observed": snapshot.repositories.len(),
+        "unavailable": snapshot.unavailable.len(),
+    });
+    if let Some(stored) = stored {
+        summary["history_appended"] = stored.into();
+    }
+    Ok((summary, snapshot.complete))
 }
 
 /// The sync binding (scope, policy, grant revision) the current config would stamp on a snapshot.

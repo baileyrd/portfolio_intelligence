@@ -297,6 +297,45 @@ fn development_snapshot_is_written_atomically_bound_to_its_grant_and_keeps_only_
 }
 
 #[test]
+fn development_appends_to_a_separate_history_and_refuses_the_sync_database() {
+    let env = Env::new("development-history");
+    env.curl(0);
+    assert_eq!(env.run("sync", true).0, 0);
+    env.curl_routes(&[
+        (
+            "*/repos/acme/a/commits[?]per_page=100",
+            r#"[{"author":{"login":"octo-dev","type":"User"},"commit":{"committer":{"date":"2026-11-20T09:00:00Z"}}}]"#,
+        ),
+        ("*/repos/acme/a/releases[?]per_page=100", "[]"),
+        ("*/repos/acme/a/pulls[?]state=all*", "[]"),
+        (
+            "*/repos/acme/a",
+            r#"{"id":1,"archived":false,"fork":false,"pushed_at":"2026-11-30T00:00:00Z"}"#,
+        ),
+    ]);
+    let args = ["development.json", "history.sqlite"];
+    let (code, report, stderr) = env.run_with("development", &args, true);
+    assert_eq!(
+        (code, report["history_appended"].as_bool()),
+        (0, Some(true)),
+        "{stderr}"
+    );
+    // A second run differs by generated_at, so it is a second history row.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let (_, report, _) = env.run_with("development", &args, true);
+    assert_eq!(report["history_appended"].as_bool(), Some(true));
+    let store = portfolio_adapters::development_store::DevelopmentSqliteStore::open(
+        &env.0.join("history.sqlite"),
+    )
+    .unwrap();
+    assert_eq!(store.count().unwrap(), 2);
+    // The sync database is not a history file: refused, no output written.
+    let (code, _, _) = env.run_with("development", &["refused.json", "db.sqlite"], true);
+    assert_eq!(code, 1);
+    assert!(!env.0.join("refused.json").exists());
+}
+
+#[test]
 fn development_exits_two_and_writes_an_incomplete_snapshot_when_the_source_is_down() {
     let env = Env::new("development-down");
     env.curl(0);

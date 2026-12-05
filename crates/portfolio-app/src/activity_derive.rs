@@ -115,6 +115,11 @@ impl DevelopmentSnapshot {
         }
     }
 
+    /// SHA-256 of the compact JSON: the snapshot's identity in derived output and in history.
+    pub fn sha256(&self) -> Result<String, serde_json::Error> {
+        serde_json::to_vec(self).map(|b| sha256_hex(&b))
+    }
+
     /// Reject another contract, version, scope or grant.
     pub fn verify(&self, binding: &str) -> Result<(), SourceReadError> {
         if self.schema_version != SCHEMA_VERSION || self.contract != CONTRACT {
@@ -466,7 +471,7 @@ pub fn derive_snapshot(
             return Err(DeriveError::OverBound(r.id));
         }
     }
-    let bytes = serde_json::to_vec(snapshot).map_err(|_| DeriveError::Unserializable)?;
+    let snapshot_sha256 = snapshot.sha256().map_err(|_| DeriveError::Unserializable)?;
     Ok(DerivedDocument {
         schema_version: 1,
         contract: DERIVED_CONTRACT.into(),
@@ -476,7 +481,7 @@ pub fn derive_snapshot(
         window_days: config.window_days,
         snapshot_generated_at: snapshot.generated_at.clone(),
         source_binding: snapshot.binding.clone(),
-        snapshot_sha256: sha256_hex(&bytes),
+        snapshot_sha256,
         complete: snapshot.complete,
         unavailable: snapshot.unavailable.clone(),
         derived: derive(&snapshot.repositories, known, config, now)?,
