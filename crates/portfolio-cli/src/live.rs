@@ -376,18 +376,26 @@ pub fn development(
     Ok((summary, snapshot.complete))
 }
 
-/// Whether two paths name the same file, even if one does not exist yet or is spelled differently
-/// (`./x` and `x`). The parent directory must exist, as for any write.
+/// Whether two paths name the same file: spelled differently (`./x`), not created yet, or reached
+/// through symlinks, including dangling ones. The parent directory must exist, as for any write.
 fn same_file(a: &Path, b: &Path) -> bool {
-    let resolve = |p: &Path| {
-        let parent = p.parent().filter(|d| !d.as_os_str().is_empty());
+    matches!((resolve(a), resolve(b)), (Some(a), Some(b)) if a == b)
+}
+
+/// Absolute path with the directory and every symlink in the final name followed. A dangling link
+/// resolves to the path it points at.
+fn resolve(path: &Path) -> Option<std::path::PathBuf> {
+    let mut path = path.to_path_buf();
+    for _ in 0..40 {
+        let parent = path.parent().filter(|d| !d.as_os_str().is_empty());
         let dir = parent.unwrap_or(Path::new(".")).canonicalize().ok()?;
-        Some(dir.join(p.file_name()?))
-    };
-    match (resolve(a), resolve(b)) {
-        (Some(a), Some(b)) => a == b,
-        _ => false,
+        let full = dir.join(path.file_name()?);
+        match std::fs::symlink_metadata(&full) {
+            Ok(m) if m.file_type().is_symlink() => path = dir.join(std::fs::read_link(&full).ok()?),
+            _ => return Some(full),
+        }
     }
+    None
 }
 
 /// The sync binding (scope, policy, grant revision) the current config would stamp on a snapshot.

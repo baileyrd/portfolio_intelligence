@@ -145,4 +145,12 @@ fn tampered_rows_and_changed_schema_are_detected() {
         .execute("CREATE INDEX extra ON snapshots(payload)", [])
         .unwrap();
     assert!(DevelopmentSqliteStore::open(&other).is_err());
+    // A trigger whose name starts `sqlite` plus any character is not a reserved object: refused.
+    let hidden = dir("hidden").join("dev.sqlite");
+    drop(DevelopmentSqliteStore::open(&hidden).unwrap());
+    Connection::open(&hidden)
+        .unwrap()
+        .execute_batch("CREATE TRIGGER sqliteXdrop AFTER INSERT ON snapshots BEGIN DELETE FROM snapshots; END;")
+        .unwrap();
+    assert!(DevelopmentSqliteStore::open(&hidden).is_err());
 }

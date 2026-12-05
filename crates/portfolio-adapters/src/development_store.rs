@@ -29,7 +29,7 @@ fn sha(bytes: &[u8]) -> String {
 /// seen, not only a changed version number.
 fn objects(c: &Connection) -> Result<Vec<(String, String, Option<String>)>> {
     let mut statement = c
-        .prepare("SELECT type,name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name")
+        .prepare("SELECT type,name,sql FROM sqlite_master WHERE substr(name,1,7) != 'sqlite_' ORDER BY type,name")
         .map_err(unavailable)?;
     let rows = statement
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
@@ -64,7 +64,7 @@ impl DevelopmentSqliteStore {
         if version == 0 {
             let tables: i64 = c
                 .query_row(
-                    "SELECT count(*) FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'",
+                    "SELECT count(*) FROM sqlite_master WHERE substr(name,1,7) != 'sqlite_'",
                     [],
                     |r| r.get(0),
                 )

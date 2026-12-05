@@ -336,6 +336,19 @@ fn development_appends_to_a_separate_history_and_refuses_the_sync_database() {
         assert_eq!(code, 1, "{stderr}");
     }
     assert_eq!(before, std::fs::read(env.0.join("history.sqlite")).unwrap());
+    // A symlink to the output, existing or dangling, is the same destination.
+    for target in ["linked.json", "later.json"] {
+        let link = env.0.join(format!("{target}.link"));
+        std::os::unix::fs::symlink(env.0.join(target), &link).unwrap();
+        if target == "linked.json" {
+            std::fs::write(env.0.join(target), "{}").unwrap();
+        }
+        let name = link.file_name().unwrap().to_str().unwrap().to_owned();
+        let (code, _, stderr) = env.run_with("development", &[target, &name], true);
+        assert_eq!(code, 1, "{stderr}");
+    }
+    assert_eq!(std::fs::read(env.0.join("linked.json")).unwrap(), b"{}");
+    assert!(!env.0.join("later.json").exists());
     // The sync database is not a history file: refused, no output written.
     let (code, _, _) = env.run_with("development", &["refused.json", "db.sqlite"], true);
     assert_eq!(code, 1);
