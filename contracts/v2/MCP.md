@@ -4,7 +4,7 @@
 
 Newline-delimited JSON-RPC 2.0 on stdin/stdout, protocol revision `2024-11-05`. Methods: `initialize`,
 `ping`, `tools/list`, `tools/call`; notifications get no reply. Eight read-only tools, one per
-`portfolio-agent-query-v1` query ([AGENT-QUERY.md](AGENT-QUERY.md)); results are `structuredContent`
+`portfolio-agent-query-v2` query ([AGENT-QUERY.md](AGENT-QUERY.md)); results are `structuredContent`
 plus a text copy. Bad arguments are tool errors (`isError:true`); unknown tools and methods are JSON-RPC
 errors; a bad line gets one parse error and the session continues. There is no write tool, no resource
 or prompt surface, no HTTP and no network.

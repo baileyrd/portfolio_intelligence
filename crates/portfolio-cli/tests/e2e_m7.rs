@@ -119,7 +119,7 @@ fn agent_query_raw(
     let req = dir.join(format!("q-{name}.json"));
     let mut query = query_args(name, project);
     query["type"] = json!(name);
-    std::fs::write(&req, json!({"contract":"portfolio-agent-query-v1","knowledge":K,"effective":K,"stale_before":STALE,"limit":100,"cursor":null,"query":query}).to_string()).unwrap();
+    std::fs::write(&req, json!({"contract":"portfolio-agent-query-v2","knowledge":K,"effective":K,"stale_before":STALE,"limit":100,"cursor":null,"query":query}).to_string()).unwrap();
     let o = Command::new(env!("CARGO_BIN_EXE_portfolio-cli"))
         .args([
             "agent-query".as_ref(),
@@ -205,7 +205,7 @@ fn one_cohort_through_the_api_mcp_workbench_and_planning_preview() {
     let policy = write_policy(&dir, "all.json", &sources);
     let project = repository_entity_id(1);
 
-    // All eight queries answer through the API; the same answers come back through MCP.
+    // All eight v1 queries answer through the API; the same answers come back through MCP.
     let t = Instant::now();
     let api: Vec<Value> = QUERIES
         .iter()
@@ -220,7 +220,7 @@ fn one_cohort_through_the_api_mcp_workbench_and_planning_preview() {
     let mcp = mcp_all(&db, &policy, &project);
     let mcp_ms = t.elapsed().as_millis();
     for (i, q) in QUERIES.iter().enumerate() {
-        assert_eq!(api[i]["contract"], "portfolio-agent-query-v1", "{q}");
+        assert_eq!(api[i]["contract"], "portfolio-agent-query-v2", "{q}");
         assert_eq!(api[i], mcp[i], "API and MCP agree for {q}");
     }
     assert!(

@@ -94,7 +94,7 @@ fn request(dir: &Temp, limit: usize, cursor: Value) -> PathBuf {
         .join(format!("req-{limit}-{cursor}.json").replace(['"', ':'], "_"));
     std::fs::write(
         &p,
-        json!({"contract":"portfolio-agent-query-v1","knowledge":"2026-11-12T00:00:00Z",
+        json!({"contract":"portfolio-agent-query-v2","knowledge":"2026-11-12T00:00:00Z",
         "effective":"2026-11-12T00:00:00Z","stale_before":"2026-11-01T00:00:00Z","limit":limit,
         "cursor":cursor,"query":{"type":"identify_duplicates"}})
         .to_string(),
@@ -137,7 +137,7 @@ fn answers_duplicate_candidates_read_only_and_exits_2_when_partial() {
         String::from_utf8_lossy(&out.stderr)
     );
     let v = body(&out);
-    assert_eq!(v["contract"], "portfolio-agent-query-v1");
+    assert_eq!(v["contract"], "portfolio-agent-query-v2");
     assert!(v["items"]
         .as_array()
         .unwrap()
