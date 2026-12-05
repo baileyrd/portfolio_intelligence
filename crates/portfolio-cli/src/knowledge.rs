@@ -5,6 +5,7 @@ use portfolio_domain::knowledge::{Coverage, ImportBatch, ImportLimits};
 use portfolio_domain::source::{SourceKind, SourceScope};
 use portfolio_domain::Result;
 use serde_json::{json, Value};
+use std::io::Read;
 use std::path::Path;
 
 /// `DATABASE SCOPE_ID FORMAT INPUT [--source-id ID] [--coverage unknown|complete] [--tombstone ID]...`
@@ -34,11 +35,14 @@ pub fn run(args: &[String]) -> Result<Value> {
         id: scope_id.clone(),
     };
     let limits = ImportLimits::default();
-    // Refuse an oversized file before reading it into memory.
-    if std::fs::metadata(input)?.len() > limits.max_bytes as u64 {
+    // Bounded read: a FIFO, /dev/zero or a growing file can never exceed the import limit in memory.
+    let mut bytes = Vec::new();
+    std::fs::File::open(input)?
+        .take(limits.max_bytes as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() > limits.max_bytes {
         return Err("input is larger than the import byte limit".into());
     }
-    let bytes = std::fs::read(input)?;
     let (batch, skipped_empty): (ImportBatch, Vec<String>) = match format.as_str() {
         "markdown" => {
             let id = source_id

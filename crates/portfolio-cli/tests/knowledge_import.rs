@@ -73,3 +73,12 @@ fn bad_input_exits_one_and_writes_no_database_rows() {
     // Parsing fails before the store is opened, so no file appears.
     assert!(!db.exists());
 }
+
+#[test]
+fn unbounded_input_is_refused_without_a_database() {
+    let db = tmp("zero-db");
+    let out = run(&[db.to_str().unwrap(), "s1", "chatgpt", "/dev/zero"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("byte limit"));
+    assert!(!db.exists());
+}
