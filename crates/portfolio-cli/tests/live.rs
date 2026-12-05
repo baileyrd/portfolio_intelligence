@@ -297,6 +297,83 @@ fn development_snapshot_is_written_atomically_bound_to_its_grant_and_keeps_only_
 }
 
 #[test]
+fn development_appends_to_a_separate_history_and_refuses_the_sync_database() {
+    let env = Env::new("development-history");
+    env.curl(0);
+    assert_eq!(env.run("sync", true).0, 0);
+    env.curl_routes(&[
+        (
+            "*/repos/acme/a/commits[?]per_page=100",
+            r#"[{"author":{"login":"octo-dev","type":"User"},"commit":{"committer":{"date":"2026-11-20T09:00:00Z"}}}]"#,
+        ),
+        ("*/repos/acme/a/releases[?]per_page=100", "[]"),
+        ("*/repos/acme/a/pulls[?]state=all*", "[]"),
+        (
+            "*/repos/acme/a",
+            r#"{"id":1,"archived":false,"fork":false,"pushed_at":"2026-11-30T00:00:00Z"}"#,
+        ),
+    ]);
+    let args = ["development.json", "history.sqlite"];
+    let (code, report, stderr) = env.run_with("development", &args, true);
+    assert_eq!(
+        (code, report["history_appended"].as_bool()),
+        (0, Some(true)),
+        "{stderr}"
+    );
+    // A second run differs by generated_at, so it is a second history row.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let (_, report, _) = env.run_with("development", &args, true);
+    assert_eq!(report["history_appended"].as_bool(), Some(true));
+    let store = portfolio_adapters::development_store::DevelopmentSqliteStore::open(
+        &env.0.join("history.sqlite"),
+    )
+    .unwrap();
+    assert_eq!(store.count().unwrap(), 2);
+    // The same file for output and history would overwrite the history: refused up front.
+    let before = std::fs::read(env.0.join("history.sqlite")).unwrap();
+    for spelling in ["history.sqlite", "./history.sqlite"] {
+        let (code, _, stderr) = env.run_with("development", &["history.sqlite", spelling], true);
+        assert_eq!(code, 1, "{stderr}");
+    }
+    assert_eq!(before, std::fs::read(env.0.join("history.sqlite")).unwrap());
+    // A symlink to the output, existing or dangling, is the same destination.
+    for target in ["linked.json", "later.json"] {
+        let link = env.0.join(format!("{target}.link"));
+        std::os::unix::fs::symlink(env.0.join(target), &link).unwrap();
+        if target == "linked.json" {
+            std::fs::write(env.0.join(target), "{}").unwrap();
+        }
+        let name = link.file_name().unwrap().to_str().unwrap().to_owned();
+        let (code, _, stderr) = env.run_with("development", &[target, &name], true);
+        assert_eq!(code, 1, "{stderr}");
+    }
+    assert_eq!(std::fs::read(env.0.join("linked.json")).unwrap(), b"{}");
+    assert!(!env.0.join("later.json").exists());
+    // Output may not be the input sync database or the config either, however reached; both inputs
+    // stay byte-identical and nothing is replaced.
+    let inputs = ["db.sqlite", "config.json"];
+    let before: Vec<_> = inputs
+        .iter()
+        .map(|n| std::fs::read(env.0.join(n)).unwrap())
+        .collect();
+    std::os::unix::fs::symlink(env.0.join("db.sqlite"), env.0.join("db.link")).unwrap();
+    for target in ["db.sqlite", "./db.sqlite", "db.link", "config.json"] {
+        let (code, _, stderr) = env.run_with("development", &[target], true);
+        assert_eq!(code, 1, "{target}: {stderr}");
+        assert!(stderr.contains("same file"), "{target}: {stderr}");
+    }
+    let after: Vec<_> = inputs
+        .iter()
+        .map(|n| std::fs::read(env.0.join(n)).unwrap())
+        .collect();
+    assert_eq!(before, after);
+    // The sync database is not a history file: refused, no output written.
+    let (code, _, _) = env.run_with("development", &["refused.json", "db.sqlite"], true);
+    assert_eq!(code, 1);
+    assert!(!env.0.join("refused.json").exists());
+}
+
+#[test]
 fn development_exits_two_and_writes_an_incomplete_snapshot_when_the_source_is_down() {
     let env = Env::new("development-down");
     env.curl(0);
