@@ -8,7 +8,7 @@
 set -euo pipefail
 : "${PI_GH_TOKEN:?set PI_GH_TOKEN in the environment (never paste it into chat)}"
 cmd=${1:?config|run}; shift
-root=$(cd "$(dirname "$0")/.." && pwd)
+root=$(CDPATH= cd "$(dirname "$0")/.." >/dev/null && pwd)
 cli="$root/target/release/portfolio-cli"
 
 case $cmd in
