@@ -15,7 +15,7 @@ Golden example: [examples/handoff-proposal.json](examples/handoff-proposal.json)
 
 `fixtures/duplication-eval/v1.json` is an owner-reviewable labelled set (`overlap`, `complementary`, `distinct`, optional `expected_loss`). `evaluation::evaluate` reports true/false positives, misses, undisclosed loss, a fixture digest and analyzer versions. Seven labels are an anecdote, not an estimate, and the report says so. It deliberately contains a false duplicate (`docs`/`apidoc`) and a missed overlap (`auth`/`login`).
 
-## CLI and local record (D92)
+## CLI and local record (D95)
 
 Caller-supplied JSON files: `CANDIDATES` (candidates), `FACTS`, `DECISIONS` (owner decisions) and `POLICY` (`{"repositories": [...], "stale_commits": [...]}`, operator-approved; unknown fields rejected).
 

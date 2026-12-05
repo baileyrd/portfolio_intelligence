@@ -1,4 +1,5 @@
-//! `portfolio-agent-query-v1` (#1046 remainder, owner direction 2026-11-30): the eight agent queries over one
+//! `portfolio-agent-query-v2` (v1 from #1046, owner direction 2026-11-30; v2 adds
+//! `get_activity_candidates`, D89): the agent queries over one
 //! current-grant-filtered registry view. Additive; `registry-query-v1` and `capability-query-v1`
 //! are untouched. Every call rechecks the grant, so a cached model never widens access.
 //!
@@ -6,11 +7,14 @@
 //! or assigns work. Similarity and duplicate rows are labelled candidates; next actions are the
 //! gaps the evidence itself declares. A hidden project, a denied one and a missing one all give
 //! the same empty answer.
+use crate::activity_derive::{DerivedDocument, Flag, LinkCandidate, DERIVED_CONTRACT};
+use crate::publication::repository_entity_id;
 use crate::registry::{
     ClaimView, ConflictState, DecisionAuthority, RegistryAccess, RegistryModel, RegistryView,
     Selection,
 };
 use crate::registry_query::hash;
+use portfolio_domain::registry::ActivityKind;
 use portfolio_domain::registry::{Applicability, EntityKind, Instant, Predicate};
 use portfolio_domain::taxonomy::{index, CapabilityEntry};
 use portfolio_domain::{Result, Status};
@@ -18,7 +22,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const CONTRACT: &str = "portfolio-agent-query-v1";
+pub const CONTRACT: &str = "portfolio-agent-query-v2";
+const SCHEMA_VERSION: u32 = 2;
 const MAX_LIMIT: usize = 100;
 /// The one diagnostic for any unusable cursor: forged, stale or for another request alike.
 pub const INVALID_CURSOR: &str = "invalid or changed query cursor";
@@ -61,6 +66,11 @@ pub enum Query {
     RecommendNextAction {
         project: String,
     },
+    /// Advisory activity observations, link candidates and dormancy candidates from a derived
+    /// document supplied to the call; all visible ones, or those touching `project`.
+    GetActivityCandidates {
+        project: Option<String>,
+    },
 }
 
 #[derive(Debug, Serialize)]
@@ -88,12 +98,14 @@ pub fn describe() -> Vec<Json> {
         q("get_portfolio_priorities", "owner-claimed objectives and who pursues them; empty until objective claims exist; no invented ranking"),
         q("explain_project_relationships", "one-hop claims touching the project and its repositories, with evidence"),
         q("recommend_next_action", "gaps, conflicts, planned work and stale evidence the registry declares; no task assignment"),
+        q("get_activity_candidates", "advisory candidates from a derived development document supplied to the call, filtered to visible entities; empty `missing_or_unavailable` without one; observed inactivity is not abandonment and nothing is decided"),
     ]
 }
 
 struct Ctx<'a> {
     view: RegistryView<'a>,
     stale: Instant,
+    activity: Option<&'a DerivedDocument>,
 }
 impl<'a> Ctx<'a> {
     fn live(&self) -> impl Iterator<Item = &ClaimView<'a>> {
@@ -236,6 +248,122 @@ fn duplicate_rows(c: &Ctx, caps: &[CapabilityEntry]) -> Rows {
         .collect()
 }
 
+/// Candidates from the supplied derived document, each only if every entity it names is visible
+/// under the current grant. Hidden, denied, missing and unsupplied all give the same empty answer.
+fn activity_rows(c: &Ctx, project: &Option<String>) -> Result<(Rows, &'static str)> {
+    const NONE: (Rows, &str) = (Vec::new(), "missing_or_unavailable");
+    let Some(doc) = c.activity else {
+        return Ok(NONE);
+    };
+    if doc.contract != DERIVED_CONTRACT || doc.schema_version != 1 || !doc.advisory {
+        return Err("unsupported derived activity document".into());
+    }
+    let mine = match project {
+        Some(p) => match c.repos(p) {
+            Some(r) => Some(r),
+            None => return Ok(NONE),
+        },
+        None => None,
+    };
+    let visible = |id: &str| matches!(c.kind(id), Some(EntityKind::Repository));
+    let wanted = |repo: &str, project_id: Option<&str>| {
+        visible(repo)
+            && mine.as_ref().is_none_or(|m| {
+                m.contains(&repo) || project_id.is_some_and(|p| project.as_deref() == Some(p))
+            })
+    };
+    // Evidence names only the visible entities a row concerns. Whole-source provenance (the
+    // snapshot digest, its completeness) can differ solely because a hidden repository is in the
+    // source, so it stays internal; completeness is scoped to the visible view instead.
+    let evidence = |repo: &str, extra: Option<&str>| -> Vec<String> {
+        let mut e = vec![repo.to_string()];
+        e.extend(extra.map(String::from));
+        e
+    };
+    let complete_here = doc
+        .unavailable
+        .iter()
+        .all(|id| !visible(&repository_entity_id(*id)));
+    let mut rows: Rows = Vec::new();
+    let mut push = |kind: &str, key: String, basis: &str, detail: Json| {
+        rows.push((
+            format!("{kind}:{key}"),
+            json!({"kind": kind, "basis": basis, "advisory": true, "decision_required": true,
+                "snapshot_generated_at": doc.snapshot_generated_at, "snapshot_complete": complete_here, "detail": detail}),
+        ))
+    };
+    for o in &doc.derived.observations {
+        let repo = repository_entity_id(o.repo_id);
+        if wanted(&repo, None) {
+            push(
+                "activity_observation",
+                repo.clone(),
+                "observed",
+                json!({"repository": repo, "activity_kind": o.kind,
+                "occurred_at": o.occurred_at, "description": o.description, "complete": o.complete, "flags": o.flags,
+                "evidence": evidence(&repo, None)}),
+            );
+        }
+    }
+    // Ambiguity flags count matches across the whole source, so a hidden repository or project
+    // could change them. Only per-repository flags are kept; the aggregate ones are recomputed
+    // from the links the caller is authorized to see, before any project scoping.
+    let authorized: Vec<&LinkCandidate> = doc
+        .derived
+        .links
+        .iter()
+        .filter(|l| visible(&repository_entity_id(l.repo_id)) && c.kind(&l.project_id).is_some())
+        .collect();
+    for l in &authorized {
+        let repo = repository_entity_id(l.repo_id);
+        if !wanted(&repo, Some(&l.project_id)) {
+            continue;
+        }
+        let projects = authorized.iter().filter(|o| o.repo_id == l.repo_id).count();
+        let repos = authorized
+            .iter()
+            .filter(|o| o.project_id == l.project_id)
+            .count();
+        let mut flags: Vec<Flag> = l
+            .flags
+            .iter()
+            .copied()
+            .filter(|f| matches!(f, Flag::Archived | Flag::Fork))
+            .collect();
+        flags.extend((projects > 1).then_some(Flag::SharedRepository));
+        flags.extend((repos > 1).then_some(Flag::MultipleRepositories));
+        flags.sort();
+        push(
+            "link_candidate",
+            l.id.clone(),
+            "inferred",
+            json!({"repository": repo, "project": l.project_id,
+            "label": l.label, "flags": flags, "verified": false,
+            "note": "A name match only; nothing is linked or written to the registry.",
+            "evidence": evidence(&repo, Some(&l.project_id))}),
+        );
+    }
+    for d in &doc.derived.dormancy {
+        let repo = repository_entity_id(d.repo_id);
+        // Only a complete observation of real work can be dormant; Unknown and Metadata never are.
+        let real = doc.derived.observations.iter().any(|o| {
+            o.repo_id == d.repo_id && o.kind == ActivityKind::MeaningfulWork && o.complete
+        });
+        if real && wanted(&repo, None) {
+            push(
+                "dormancy_candidate",
+                repo.clone(),
+                "observed",
+                json!({"repository": repo, "last_work_at": d.last_work_at,
+                "idle_days": d.idle_days, "window_days": d.window_days, "flags": d.flags,
+                "note": "Observed inactivity for the window, not abandonment; the owner decides lifecycle.",
+                "evidence": evidence(&repo, None)}),
+            );
+        }
+    }
+    Ok((rows, "available_or_unknown"))
+}
+
 fn build(c: &Ctx, q: &Query) -> Result<(Rows, &'static str)> {
     let caps = index(c.view.entities.iter().copied(), c.live().map(|v| v.claim));
     let mut rows: Rows = Vec::new();
@@ -249,6 +377,7 @@ fn build(c: &Ctx, q: &Query) -> Result<(Rows, &'static str)> {
                 rows.push((e.capability.id.clone(), json!({"id": e.capability.id, "label": e.capability.label, "provisions": provision_rows(c, e)})));
             }
         }
+        Query::GetActivityCandidates { project } => return activity_rows(c, project).map(|(mut r, a)| { r.sort_by(|x, y| x.0.cmp(&y.0)); (r, a) }),
         Query::IdentifyDuplicates => rows = duplicate_rows(c, &caps),
         Query::RecommendConsolidation => {
             rows = duplicate_rows(c, &caps)
@@ -335,12 +464,25 @@ pub fn query(
     access: &impl RegistryAccess,
     authority: &impl DecisionAuthority,
 ) -> Result<Response> {
+    query_with(model, request, access, authority, None)
+}
+
+/// `query` with an optional derived development document for `get_activity_candidates`. The
+/// caller has already verified the document's source binding against the current configuration.
+pub fn query_with(
+    model: &RegistryModel,
+    request: &WireRequest,
+    access: &impl RegistryAccess,
+    authority: &impl DecisionAuthority,
+    activity: Option<&DerivedDocument>,
+) -> Result<Response> {
     if request.contract != CONTRACT || !(1..=MAX_LIMIT).contains(&request.limit) {
         return Err("unsupported query contract or page limit".into());
     }
     let ctx = Ctx {
         stale: Instant::parse(&request.stale_before)?,
         view: model.view(&request.knowledge, &request.effective, access, authority)?,
+        activity,
     };
     let (rows, availability) = build(&ctx, &request.query)?;
     let mut missing: Vec<_> = ctx
@@ -368,7 +510,7 @@ pub fn query(
     let next = offset + request.limit;
     Ok(Response {
         contract: CONTRACT,
-        schema_version: 1,
+        schema_version: SCHEMA_VERSION,
         partial: !ctx.view.registry_missing.is_empty(),
         availability,
         items: rows
@@ -390,7 +532,7 @@ pub struct Defaults {
     pub stale_before: String,
 }
 
-const NAMES: [&str; 8] = [
+const NAMES: [&str; 9] = [
     "find_existing_capability",
     "find_similar_projects",
     "get_project_context",
@@ -399,6 +541,7 @@ const NAMES: [&str; 8] = [
     "get_portfolio_priorities",
     "explain_project_relationships",
     "recommend_next_action",
+    "get_activity_candidates",
 ];
 
 /// Read-only tool definitions (name, description, JSON input schema) for a protocol adapter.
@@ -416,7 +559,9 @@ pub fn tool_specs() -> Vec<Json> {
                 "stale_before": text("evidence retrieved earlier is labelled stale"),
             });
             let mut required: Vec<&str> = Vec::new();
-            if !matches!(
+            if name == "get_activity_candidates" {
+                props["project"] = text("Project or repository entity id; all visible candidates if omitted");
+            } else if !matches!(
                 name,
                 "find_existing_capability" | "identify_duplicates" | "recommend_consolidation" | "get_portfolio_priorities"
             ) {
@@ -474,6 +619,9 @@ pub fn tool_request(name: &str, args: &Json, d: &Defaults) -> Result<WireRequest
         "get_portfolio_priorities" => Query::GetPortfolioPriorities,
         "explain_project_relationships" => Query::ExplainProjectRelationships {
             project: need("project")?,
+        },
+        "get_activity_candidates" => Query::GetActivityCandidates {
+            project: get("project")?,
         },
         _ => Query::RecommendNextAction {
             project: need("project")?,

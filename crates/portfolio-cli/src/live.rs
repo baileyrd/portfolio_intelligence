@@ -4,9 +4,9 @@
 use portfolio_adapters::{
     development_store::DevelopmentSqliteStore,
     github::{
-        safe_branch, CurlTransport, GitHubAccess, GitHubAdapter, GitHubClock, GitHubCredential,
-        GitHubPolicy, GitHubTransport, MetadataRequest, MetadataResponse, RetryPolicy, SystemClock,
-        SystemPacer, TransportError, CURL_ENV,
+        safe_branch, sync_binding, CurlTransport, GitHubAccess, GitHubAdapter, GitHubClock,
+        GitHubCredential, GitHubPolicy, GitHubTransport, MetadataRequest, MetadataResponse,
+        RetryPolicy, SystemClock, SystemPacer, TransportError, CURL_ENV,
     },
     publication_journal::FileJournal,
     registry::{ExpectedHead, RegistrySqliteStore},
@@ -112,17 +112,7 @@ fn adapter_with<T: GitHubTransport>(
     )
     .map_err(|e| format!("{e:?}"))?;
     GitHubAdapter::new(
-        GitHubPolicy {
-            scope: SourceScope {
-                source: SourceKind::GitHub,
-                id: config.scope_id,
-            },
-            organizations: config.organizations,
-            public_users: config.public_users,
-            allowed_owners: config.allowed_owners,
-            repository_ids: config.repository_ids,
-            repositories: config.repositories,
-        },
+        github_policy(&config),
         GitHubCredential::new(token).map_err(|e| format!("invalid token: {e:?}"))?,
         transport,
         Grant(config.grant_revision),
@@ -131,6 +121,19 @@ fn adapter_with<T: GitHubTransport>(
         SystemPacer,
     )
     .map_err(|e| format!("invalid configuration: {e:?}").into())
+}
+fn github_policy(config: &Config) -> GitHubPolicy {
+    GitHubPolicy {
+        scope: SourceScope {
+            source: SourceKind::GitHub,
+            id: config.scope_id.clone(),
+        },
+        organizations: config.organizations.clone(),
+        public_users: config.public_users.clone(),
+        allowed_owners: config.allowed_owners.clone(),
+        repository_ids: config.repository_ids.clone(),
+        repositories: config.repositories.clone(),
+    }
 }
 fn failed(e: SourceReadError) -> Box<dyn std::error::Error> {
     format!("{e:?}").into()
@@ -414,8 +417,17 @@ fn resolve(path: &Path) -> Option<std::path::PathBuf> {
 }
 
 /// The sync binding (scope, policy, grant revision) the current config would stamp on a snapshot.
+///
+/// Needs no token (D93): offline commands check stored documents without holding the credential.
 pub fn binding(config: &Path) -> Result<String> {
-    adapter(config)?.binding().map_err(failed)
+    let config: Config = serde_json::from_slice(&std::fs::read(config)?)?;
+    if config.grant_revision.is_empty() {
+        return Err("grant_revision must not be empty".into());
+    }
+    Ok(sync_binding(
+        &github_policy(&config),
+        &config.grant_revision,
+    ))
 }
 
 /// `portfolio-city-v1` document for `web/city/` (contracts/v1/CITY.md),

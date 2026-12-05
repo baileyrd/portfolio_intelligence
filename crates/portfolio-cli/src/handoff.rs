@@ -1,5 +1,5 @@
 //! `recommend`, `propose` and `proposals`: advisory output for one candidate pair, and its local
-//! append-only record (#1040, #1041, D92). Nothing here approves or applies anything.
+//! append-only record (#1040, #1041, D95). Nothing here approves or applies anything.
 use portfolio_adapters::handoff_store::HandoffSqliteStore;
 use portfolio_app::dossier::DossierPolicy;
 use portfolio_app::handoff::outcome_for;
