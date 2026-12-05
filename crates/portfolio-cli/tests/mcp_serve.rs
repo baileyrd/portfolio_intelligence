@@ -112,9 +112,16 @@ fn real_stdio_session_discovers_calls_errors_and_rechecks_the_grant_per_call() {
         .iter()
         .map(|t| t["name"].as_str().unwrap().to_string())
         .collect();
-    assert_eq!(names.len(), 8);
+    assert_eq!(names.len(), 9);
     assert!(names.contains(&"get_portfolio_priorities".to_string()));
+    assert!(names.contains(&"get_activity_candidates".to_string()));
     let call = |id: u64, name: &str, args: Value| json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":name,"arguments":args}});
+    // No derived document reaches the MCP server in this slice: an empty, unavailable answer.
+    let activity = rpc(call(30, "get_activity_candidates", json!({})));
+    assert_eq!(
+        activity["result"]["structuredContent"]["availability"],
+        "missing_or_unavailable"
+    );
     let dup = rpc(call(3, "identify_duplicates", json!({})));
     assert_eq!(dup["result"]["isError"], false);
     assert!(!dup["result"]["structuredContent"]["items"]

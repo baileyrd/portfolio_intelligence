@@ -25,7 +25,7 @@ Everything else is rejected, not guessed. No other format parser and no new depe
 
 Coverage is only the supplied artifact. ChatGPT history crawling, Project operations and automatic Project creation are unsupported. No classification of the text happens here.
 
-## Persistent store and CLI (D92, D93)
+## Persistent store and CLI (D94, D95)
 
 `KnowledgeSqliteStore` (adapter `knowledge_store`) keeps everything in its own SQLite file (application ID `0x50494B53`, schema v1); the sync, registry and development-history files are untouched. Revisions (parsed document, original bytes, digest) are append-only: triggers refuse UPDATE and DELETE, a row whose bytes no longer match its digest is refused on read, and a foreign, future or altered file is refused on open. A revision and its cleared tombstone are written in one transaction. The `KnowledgeStore` port is fallible (`ImportError::Store`). The file holds raw private conversation bytes; the tool never prunes it.
 
