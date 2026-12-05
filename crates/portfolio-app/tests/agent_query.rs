@@ -759,3 +759,75 @@ fn activity_candidates_reveal_nothing_about_a_hidden_repository_in_the_source() 
     );
     assert!(r.items.iter().all(|i| i["snapshot_complete"] == false));
 }
+
+fn link(id: &str, repo: u64, project: u64, flags: Vec<Flag>) -> LinkCandidate {
+    LinkCandidate {
+        id: id.into(),
+        repo_id: repo,
+        project_id: repository_entity_id(project),
+        label: Label::UnverifiedNameMatch,
+        flags,
+        evidence: vec![],
+    }
+}
+fn with_links(ids: &[u64], links: Vec<LinkCandidate>) -> DerivedDocument {
+    let mut doc = derived_over(ids, &[]);
+    doc.derived.links = links;
+    doc
+}
+
+#[test]
+fn link_ambiguity_flags_are_recomputed_from_the_authorized_links() {
+    use Flag::{Fork, MultipleRepositories, SharedRepository};
+    // Hidden repository 2 also matches visible project 3: whole-source derive marks the visible
+    // link `multiple_repositories`; without repository 2 it has no such flag. Same answer needed.
+    let with_hidden = with_links(
+        &[1, 2, 3],
+        vec![
+            link("l1", 1, 3, vec![Fork, MultipleRepositories]),
+            link("l2", 2, 3, vec![MultipleRepositories]),
+        ],
+    );
+    let without = with_links(&[1, 3], vec![link("l1", 1, 3, vec![Fork])]);
+    let hidden = Grant(vec!["2", "docs/r2.md"]);
+    let a = activity(
+        &registry(&[1, 2, 3], &[], T1),
+        &hidden,
+        Some(&with_hidden),
+        None,
+    );
+    let b = activity(&registry(&[1, 3], &[], T1), &open(), Some(&without), None);
+    assert!(a.items.iter().any(|i| i["kind"] == "link_candidate"));
+    assert_eq!(text(&a), text(&b));
+    // Hidden project 4 also matches visible repository 1: `shared_repository` is dropped too.
+    let with_hidden = with_links(
+        &[1, 3, 4],
+        vec![
+            link("l1", 1, 3, vec![SharedRepository]),
+            link("l2", 1, 4, vec![SharedRepository]),
+        ],
+    );
+    let without = with_links(&[1, 3], vec![link("l1", 1, 3, vec![])]);
+    let hide4 = Grant(vec!["4", "docs/r4.md"]);
+    let a = activity(
+        &registry(&[1, 3, 4], &[], T1),
+        &hide4,
+        Some(&with_hidden),
+        None,
+    );
+    let b = activity(&registry(&[1, 3], &[], T1), &open(), Some(&without), None);
+    assert_eq!(text(&a), text(&b));
+    // When both sides are visible the aggregate flags are real, whatever the file said.
+    let both = with_links(
+        &[1, 2, 3],
+        vec![link("l1", 1, 3, vec![]), link("l2", 2, 3, vec![])],
+    );
+    let r = activity(&registry(&[1, 2, 3], &[], T1), &open(), Some(&both), None);
+    let flags: Vec<_> = r
+        .items
+        .iter()
+        .filter(|i| i["kind"] == "link_candidate")
+        .map(|i| i["detail"]["flags"].clone())
+        .collect();
+    assert_eq!(flags, vec![serde_json::json!(["multiple_repositories"]); 2]);
+}

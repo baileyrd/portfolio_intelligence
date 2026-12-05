@@ -7,7 +7,7 @@
 //! or assigns work. Similarity and duplicate rows are labelled candidates; next actions are the
 //! gaps the evidence itself declares. A hidden project, a denied one and a missing one all give
 //! the same empty answer.
-use crate::activity_derive::{DerivedDocument, DERIVED_CONTRACT};
+use crate::activity_derive::{DerivedDocument, Flag, LinkCandidate, DERIVED_CONTRACT};
 use crate::publication::repository_entity_id;
 use crate::registry::{
     ClaimView, ConflictState, DecisionAuthority, RegistryAccess, RegistryModel, RegistryView,
@@ -305,19 +305,43 @@ fn activity_rows(c: &Ctx, project: &Option<String>) -> Result<(Rows, &'static st
             );
         }
     }
-    for l in &doc.derived.links {
+    // Ambiguity flags count matches across the whole source, so a hidden repository or project
+    // could change them. Only per-repository flags are kept; the aggregate ones are recomputed
+    // from the links the caller is authorized to see, before any project scoping.
+    let authorized: Vec<&LinkCandidate> = doc
+        .derived
+        .links
+        .iter()
+        .filter(|l| visible(&repository_entity_id(l.repo_id)) && c.kind(&l.project_id).is_some())
+        .collect();
+    for l in &authorized {
         let repo = repository_entity_id(l.repo_id);
-        if wanted(&repo, Some(&l.project_id)) && c.kind(&l.project_id).is_some() {
-            push(
-                "link_candidate",
-                l.id.clone(),
-                "inferred",
-                json!({"repository": repo, "project": l.project_id,
-                "label": l.label, "flags": l.flags, "verified": false,
-                "note": "A name match only; nothing is linked or written to the registry.",
-                "evidence": evidence(&repo, Some(&l.project_id))}),
-            );
+        if !wanted(&repo, Some(&l.project_id)) {
+            continue;
         }
+        let projects = authorized.iter().filter(|o| o.repo_id == l.repo_id).count();
+        let repos = authorized
+            .iter()
+            .filter(|o| o.project_id == l.project_id)
+            .count();
+        let mut flags: Vec<Flag> = l
+            .flags
+            .iter()
+            .copied()
+            .filter(|f| matches!(f, Flag::Archived | Flag::Fork))
+            .collect();
+        flags.extend((projects > 1).then_some(Flag::SharedRepository));
+        flags.extend((repos > 1).then_some(Flag::MultipleRepositories));
+        flags.sort();
+        push(
+            "link_candidate",
+            l.id.clone(),
+            "inferred",
+            json!({"repository": repo, "project": l.project_id,
+            "label": l.label, "flags": flags, "verified": false,
+            "note": "A name match only; nothing is linked or written to the registry.",
+            "evidence": evidence(&repo, Some(&l.project_id))}),
+        );
     }
     for d in &doc.derived.dormancy {
         let repo = repository_entity_id(d.repo_id);
