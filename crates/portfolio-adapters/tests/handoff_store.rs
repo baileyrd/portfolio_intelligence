@@ -63,3 +63,22 @@ fn foreign_files_and_tampered_rows_are_refused() {
     // A hidden row is never read, so a bad one there cannot leak through an error.
     assert_eq!(s.list(&|r| r == "hidden").unwrap(), [refusal("y")]);
 }
+
+#[test]
+fn scope_is_bound_to_the_record_and_never_empty() {
+    let path = dir("scope").join("h.sqlite");
+    let mut s = HandoffSqliteStore::open(&path).unwrap();
+    assert!(s.append(&refusal("x"), &[]).is_err(), "empty scope refused");
+    s.append(&refusal("x"), &repos(&["r1"])).unwrap();
+    drop(s);
+    for edited in ["[]", "[\"r1\",\"r2\"]"] {
+        let c = Connection::open(&path).unwrap();
+        c.execute("UPDATE records SET repositories = ?1", [edited])
+            .unwrap();
+        let s = HandoffSqliteStore::open(&path).unwrap();
+        // An edited scope never discloses the record: a closed grant gets nothing (an error, or
+        // a hidden row when the wider scope is unreadable) and an open grant gets an error.
+        assert!(s.list(&|_| false).map_or(true, |v| v.is_empty()));
+        assert!(s.list(&|_| true).is_err(), "{edited}");
+    }
+}

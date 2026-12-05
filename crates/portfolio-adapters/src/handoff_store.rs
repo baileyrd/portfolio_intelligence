@@ -19,8 +19,15 @@ pub const LIST_LIMIT: usize = 100;
 
 type Result<T> = std::result::Result<T, SourceReadError>;
 
-fn sha(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+/// Digest over kind, repository scope and payload, so editing the scope is detected like editing
+/// the record. Length-prefixed fields keep the encoding unambiguous.
+fn sha(kind: &str, repositories: &str, payload: &str) -> String {
+    let mut h = Sha256::new();
+    for part in [kind, repositories, payload] {
+        h.update((part.len() as u64).to_be_bytes());
+        h.update(part.as_bytes());
+    }
+    format!("{:x}", h.finalize())
 }
 
 pub struct HandoffSqliteStore {
@@ -39,6 +46,9 @@ impl HandoffSqliteStore {
     /// Append `record`, remembering the repositories it rests on so reads can re-check the current
     /// grant. `Ok(false)` means the identical record was already stored.
     pub fn append(&mut self, record: &Record, repositories: &[String]) -> Result<bool> {
+        if !scope_covers(record, repositories) {
+            return Err(SourceReadError::Unavailable);
+        }
         let (kind, payload) = match record {
             Record::Proposal(p) => ("proposal", serde_json::to_string(p)),
             Record::Refusal(r) => ("refusal", serde_json::to_string(r)),
@@ -52,7 +62,7 @@ impl HandoffSqliteStore {
         let inserted = tx
             .execute(
                 "INSERT OR IGNORE INTO records(kind,repositories,sha256,payload) VALUES(?1,?2,?3,?4)",
-                params![kind, repositories, sha(payload.as_bytes()), payload],
+                params![kind, repositories, sha(kind, &repositories, &payload), payload],
             )
             .map_err(unavailable)?;
         tx.commit().map_err(unavailable)?;
@@ -73,29 +83,49 @@ impl HandoffSqliteStore {
             let repositories: Vec<String> =
                 serde_json::from_str(&row.get::<_, String>(1).map_err(unavailable)?)
                     .map_err(unavailable)?;
-            if !repositories.iter().all(|r| readable(r)) {
+            // An empty scope would pass `all` vacuously: it is never valid.
+            if !repositories.is_empty() && !repositories.iter().all(|r| readable(r)) {
                 continue;
             }
-            let (kind, digest, payload): (String, String, String) = (
+            let (kind, raw, digest, payload): (String, String, String, String) = (
                 row.get(0).map_err(unavailable)?,
+                row.get(1).map_err(unavailable)?,
                 row.get(2).map_err(unavailable)?,
                 row.get(3).map_err(unavailable)?,
             );
-            if sha(payload.as_bytes()) != digest {
+            if sha(&kind, &raw, &payload) != digest {
                 return Err(SourceReadError::Unavailable);
             }
-            found.push(match kind.as_str() {
+            let record = match kind.as_str() {
                 "proposal" => Record::Proposal(
                     serde_json::from_str::<Proposal>(&payload).map_err(unavailable)?,
                 ),
                 _ => Record::Refusal(
                     serde_json::from_str::<RefusalRecord>(&payload).map_err(unavailable)?,
                 ),
-            });
+            };
+            if !scope_covers(&record, &repositories) {
+                return Err(SourceReadError::Unavailable);
+            }
+            found.push(record);
             if found.len() == LIST_LIMIT {
                 break;
             }
         }
         Ok(found)
+    }
+}
+
+/// A scope is valid only if it is non-empty and names every repository a proposal cites.
+fn scope_covers(record: &Record, repositories: &[String]) -> bool {
+    if repositories.is_empty() {
+        return false;
+    }
+    match record {
+        Record::Proposal(p) => p
+            .evidence
+            .iter()
+            .all(|c| repositories.contains(&c.repository_id)),
+        Record::Refusal(_) => true,
     }
 }
