@@ -129,9 +129,20 @@ fn tampered_rows_and_changed_schema_are_detected() {
     let store = DevelopmentSqliteStore::open(&path).unwrap();
     assert_eq!(store.history("b1"), Err(SourceReadError::Unavailable));
     drop(store);
+    // The table recreated without its unique constraint: refused, so dedupe cannot silently stop.
     Connection::open(&path)
         .unwrap()
-        .execute("UPDATE development_schema SET digest='x'", [])
+        .execute_batch(
+            "DROP TABLE snapshots; CREATE TABLE snapshots(id INTEGER PRIMARY KEY AUTOINCREMENT, binding TEXT NOT NULL, sha256 TEXT NOT NULL, payload TEXT NOT NULL);",
+        )
         .unwrap();
     assert!(DevelopmentSqliteStore::open(&path).is_err());
+    // An extra object is refused too.
+    let other = dir("extra").join("dev.sqlite");
+    drop(DevelopmentSqliteStore::open(&other).unwrap());
+    Connection::open(&other)
+        .unwrap()
+        .execute("CREATE INDEX extra ON snapshots(payload)", [])
+        .unwrap();
+    assert!(DevelopmentSqliteStore::open(&other).is_err());
 }

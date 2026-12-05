@@ -350,6 +350,11 @@ pub fn development(
     let report = source.development(&targets).map_err(failed)?;
     let binding = source.binding().map_err(failed)?;
     let snapshot = DevelopmentSnapshot::new(binding, SystemClock.now(), report);
+    if let Some(path) = store_path {
+        if same_file(path, output) {
+            return Err("OUTPUT_JSON and HISTORY_DATABASE are the same file".into());
+        }
+    }
     let stored = store_path
         .map(|path| {
             DevelopmentSqliteStore::open(path)
@@ -369,6 +374,20 @@ pub fn development(
         summary["history_appended"] = stored.into();
     }
     Ok((summary, snapshot.complete))
+}
+
+/// Whether two paths name the same file, even if one does not exist yet or is spelled differently
+/// (`./x` and `x`). The parent directory must exist, as for any write.
+fn same_file(a: &Path, b: &Path) -> bool {
+    let resolve = |p: &Path| {
+        let parent = p.parent().filter(|d| !d.as_os_str().is_empty());
+        let dir = parent.unwrap_or(Path::new(".")).canonicalize().ok()?;
+        Some(dir.join(p.file_name()?))
+    };
+    match (resolve(a), resolve(b)) {
+        (Some(a), Some(b)) => a == b,
+        _ => false,
+    }
 }
 
 /// The sync binding (scope, policy, grant revision) the current config would stamp on a snapshot.

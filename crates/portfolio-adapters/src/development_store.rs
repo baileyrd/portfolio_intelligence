@@ -11,7 +11,6 @@ const APPLICATION_ID: i64 = 0x5049_4453;
 const VERSION: i64 = 1;
 const SCHEMA: &str = "
 CREATE TABLE snapshots(id INTEGER PRIMARY KEY AUTOINCREMENT, binding TEXT NOT NULL, sha256 TEXT NOT NULL, payload TEXT NOT NULL, UNIQUE(binding, sha256));
-CREATE TABLE development_schema(digest TEXT NOT NULL);
 ";
 /// Snapshots `history` returns per binding. The tool never deletes: older rows stay until the
 /// operator prunes them.
@@ -24,6 +23,24 @@ fn unavailable<E>(_: E) -> SourceReadError {
 }
 fn sha(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
+}
+
+/// Every schema object as `(type, name, sql)`, so a missing constraint, index, trigger or table is
+/// seen, not only a changed version number.
+fn objects(c: &Connection) -> Result<Vec<(String, String, Option<String>)>> {
+    let mut statement = c
+        .prepare("SELECT type,name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name")
+        .map_err(unavailable)?;
+    let rows = statement
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .map_err(unavailable)?;
+    rows.collect::<std::result::Result<_, _>>()
+        .map_err(unavailable)
+}
+fn expected_objects() -> Result<Vec<(String, String, Option<String>)>> {
+    let c = Connection::open_in_memory().map_err(unavailable)?;
+    c.execute_batch(SCHEMA).map_err(unavailable)?;
+    objects(&c)
 }
 
 pub struct DevelopmentSqliteStore {
@@ -59,21 +76,13 @@ impl DevelopmentSqliteStore {
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .map_err(unavailable)?;
             tx.execute_batch(SCHEMA).map_err(unavailable)?;
-            tx.execute(
-                "INSERT INTO development_schema VALUES(?1)",
-                [sha(SCHEMA.as_bytes())],
-            )
-            .map_err(unavailable)?;
             tx.pragma_update(None, "application_id", APPLICATION_ID)
                 .map_err(unavailable)?;
             tx.pragma_update(None, "user_version", VERSION)
                 .map_err(unavailable)?;
             tx.commit().map_err(unavailable)?;
         }
-        let recorded: String = c
-            .query_row("SELECT digest FROM development_schema", [], |r| r.get(0))
-            .map_err(unavailable)?;
-        if recorded != sha(SCHEMA.as_bytes()) {
+        if objects(&c)? != expected_objects()? {
             return Err(SourceReadError::Unavailable);
         }
         Ok(Self { connection: c })

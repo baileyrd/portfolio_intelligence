@@ -329,6 +329,13 @@ fn development_appends_to_a_separate_history_and_refuses_the_sync_database() {
     )
     .unwrap();
     assert_eq!(store.count().unwrap(), 2);
+    // The same file for output and history would overwrite the history: refused up front.
+    let before = std::fs::read(env.0.join("history.sqlite")).unwrap();
+    for spelling in ["history.sqlite", "./history.sqlite"] {
+        let (code, _, stderr) = env.run_with("development", &["history.sqlite", spelling], true);
+        assert_eq!(code, 1, "{stderr}");
+    }
+    assert_eq!(before, std::fs::read(env.0.join("history.sqlite")).unwrap());
     // The sync database is not a history file: refused, no output written.
     let (code, _, _) = env.run_with("development", &["refused.json", "db.sqlite"], true);
     assert_eq!(code, 1);
