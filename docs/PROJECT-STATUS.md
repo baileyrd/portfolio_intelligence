@@ -203,7 +203,7 @@ Base: main `a27776e`. Child card #1483 under #1031, scope default [D71](handoff/
 
 Library increments, each its own PR, none a CLI. `overlap/3` adds caller-supplied dependency/structure facts and a `complementary` kind ([contract](../contracts/v1/OVERLAP.md)). Dossiers (#1039), advisory recommendations (#1040), the labelled duplication evaluation and `portfolio-handoff-v1` ([contract](../contracts/v2/HANDOFF.md), #1041) follow in stacked PRs. These PRs record **no decision and claim no dependency waiver or MVP-gate acceptance**: whether #1032/#1037 are waived for these cards, and decision numbering, are reconciled separately. No source is executed, nothing is applied, and a manifest extractor for the facts is still missing. Pending independent exact-head review and CI; no self-approval, merge or Done.
 
-## M7.1 / #1046 remainder — `portfolio-agent-query-v1` — November 30, 2026
+## M7.1 / #1046 remainder — `portfolio-agent-query-v1` (renamed v2 by M2.4f) — November 30, 2026
 
 Owner lifted the M7 deferrals (owner direction 2026-11-30; decision-log entry pending, see PR #58 review). Adds `portfolio_app::agent_query` and `portfolio-cli agent-query` ([contract](../contracts/v2/AGENT-QUERY.md)): find_existing_capability, find_similar_projects, get_project_context, identify_duplicates, recommend_consolidation, get_portfolio_priorities, explain_project_relationships, recommend_next_action, plus `describe`. Additive; v1, registry-query-v1 and capability-query-v1 unchanged. No new crate or dependency. Prioritization and next-action are evidence-only (claimed objectives; declared gaps); there is no invented score or ranking. Pending independent exact-head review and CI; no self-approval, merge or Done.
 

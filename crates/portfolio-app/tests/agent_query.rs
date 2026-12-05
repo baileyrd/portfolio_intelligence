@@ -117,9 +117,9 @@ fn repo(n: u64) -> Query {
 }
 
 #[test]
-fn describe_lists_all_eight_queries_as_available_with_limits() {
+fn describe_lists_all_nine_queries_as_available_with_limits() {
     let r = ask(&registry(&[1], &[], T1), &open(), Query::Describe);
-    assert_eq!(r.items.len(), 8);
+    assert_eq!(r.items.len(), 9);
     assert!(r
         .items
         .iter()
@@ -318,7 +318,7 @@ fn tool_calls_map_to_requests_and_refuse_unknown_tools_arguments_and_types() {
         effective: NOW.into(),
         stale_before: T1.into(),
     };
-    assert_eq!(tool_specs().len(), 8);
+    assert_eq!(tool_specs().len(), 9);
     let ok = tool_request(
         "get_project_context",
         &json!({"project": "p", "limit": 5}),
@@ -393,7 +393,7 @@ fn context_keeps_project_state_claims_and_relationship_selection() {
     assert!(!text(&next).contains("undeclared:lifecycle"));
 }
 
-/// All eight queries (plus describe), scoped to repository `n` where they take a project.
+/// Every query (plus describe), scoped to repository `n` where they take a project.
 fn every_query(n: u64) -> Vec<Query> {
     let project = repository_entity_id(n);
     vec![
@@ -410,6 +410,7 @@ fn every_query(n: u64) -> Vec<Query> {
             project: project.clone(),
         },
         Query::RecommendNextAction { project },
+        Query::GetActivityCandidates { project: None },
     ]
 }
 
@@ -521,4 +522,183 @@ fn empty_registry_answers_every_query_without_error() {
         let r = ask(&m, &open(), q.clone());
         assert!(r.items.is_empty() && r.next_cursor.is_none(), "{q:?}");
     }
+}
+
+// ---- get_activity_candidates (D89) ----
+
+use portfolio_app::activity_derive::{
+    derive_snapshot, Config, DerivedDocument, DevelopmentReport, DevelopmentSnapshot, Flag, Label,
+    LinkCandidate, RepoInput,
+};
+
+fn derived(window_days: u32) -> DerivedDocument {
+    let repos: Vec<RepoInput> =
+        serde_json::from_str(include_str!("../../../fixtures/activity/repos.json")).unwrap();
+    let snapshot = DevelopmentSnapshot::new(
+        "binding".into(),
+        NOW.into(),
+        DevelopmentReport {
+            observed: repos,
+            unavailable: vec![],
+            complete: true,
+        },
+    );
+    let mut doc = derive_snapshot(&snapshot, &[], Config { window_days }, NOW).unwrap();
+    doc.derived.links.push(LinkCandidate {
+        id: "link-1".into(),
+        repo_id: 1,
+        project_id: repository_entity_id(2),
+        label: Label::UnverifiedNameMatch,
+        flags: vec![Flag::Fork],
+        evidence: vec![],
+    });
+    doc
+}
+fn activity(
+    m: &RegistryModel,
+    a: &Grant,
+    doc: Option<&DerivedDocument>,
+    project: Option<u64>,
+) -> Response {
+    let q = Query::GetActivityCandidates {
+        project: project.map(repository_entity_id),
+    };
+    query_with(m, &wire(q, 100, None), a, &NoAuthority, doc).unwrap()
+}
+fn kinds(r: &Response) -> Vec<(String, String)> {
+    r.items
+        .iter()
+        .map(|i| {
+            (
+                i["kind"].as_str().unwrap().into(),
+                i["detail"]["repository"].as_str().unwrap().into(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn activity_candidates_are_empty_without_a_derived_document() {
+    let r = activity(&registry(&[1], &[], T1), &open(), None, None);
+    assert_eq!(
+        (r.items.len(), r.availability),
+        (0, "missing_or_unavailable")
+    );
+}
+
+#[test]
+fn activity_candidates_are_advisory_labelled_and_never_dormant_for_unknown() {
+    let doc = derived(1);
+    let r = activity(
+        &registry(&[1, 2, 3, 4, 5, 6], &[], T1),
+        &open(),
+        Some(&doc),
+        None,
+    );
+    assert_eq!(r.availability, "available_or_unknown");
+    for i in &r.items {
+        assert_eq!(
+            (i["advisory"].clone(), i["decision_required"].clone()),
+            (true.into(), true.into())
+        );
+        assert!(matches!(i["basis"].as_str(), Some("observed" | "inferred")));
+        assert!(i["detail"]["evidence"]
+            .as_array()
+            .is_some_and(|e| !e.is_empty()));
+    }
+    let link = r
+        .items
+        .iter()
+        .find(|i| i["kind"] == "link_candidate")
+        .unwrap();
+    assert_eq!(
+        (
+            link["basis"].as_str(),
+            link["detail"]["label"].as_str(),
+            link["detail"]["verified"].clone()
+        ),
+        (
+            Some("inferred"),
+            Some("unverified_name_match"),
+            false.into()
+        )
+    );
+    let dormant = r
+        .items
+        .iter()
+        .find(|i| i["kind"] == "dormancy_candidate")
+        .unwrap();
+    assert!(dormant["detail"]["note"]
+        .as_str()
+        .unwrap()
+        .contains("not abandonment"));
+    // A forged dormancy row for a repository whose observation is not complete real work is dropped.
+    let mut forged = doc.clone();
+    let unknown = forged
+        .derived
+        .observations
+        .iter()
+        .find(|o| format!("{:?}", o.kind) == "Unknown")
+        .unwrap()
+        .repo_id;
+    let template = forged.derived.dormancy[0].clone();
+    forged
+        .derived
+        .dormancy
+        .push(portfolio_app::activity_derive::DormancyCandidate {
+            repo_id: unknown,
+            ..template
+        });
+    let m = registry(&(1..=11).collect::<Vec<_>>(), &[], T1);
+    let with = activity(&m, &open(), Some(&forged), None);
+    let before = activity(&m, &open(), Some(&doc), None);
+    assert_eq!(with.snapshot, before.snapshot);
+}
+
+#[test]
+fn hidden_entities_vanish_from_activity_candidates_like_a_dataset_without_them() {
+    let doc = derived(1);
+    let hide2 = Grant(vec!["2", "docs/r2.md"]);
+    let with_hidden = activity(&registry(&[1, 2, 3], &[], T1), &hide2, Some(&doc), None);
+    assert!(kinds(&with_hidden)
+        .iter()
+        .all(|(_, repo)| repo != &repository_entity_id(2)));
+    // The link names repo 2 as its project, so it goes too.
+    assert!(!text(&with_hidden).contains(&repository_entity_id(2)));
+    assert!(with_hidden
+        .items
+        .iter()
+        .all(|i| i["kind"] != "link_candidate"));
+    let never_existed = activity(&registry(&[1, 3], &[], T1), &open(), Some(&doc), None);
+    assert_eq!(with_hidden.snapshot, never_existed.snapshot);
+}
+
+#[test]
+fn activity_candidates_can_be_scoped_to_a_project_and_unknown_projects_answer_as_hidden() {
+    let doc = derived(1);
+    let m = registry(&[1, 2, 3], &[], T1);
+    let one = activity(&m, &open(), Some(&doc), Some(1));
+    assert!(!one.items.is_empty());
+    assert!(kinds(&one)
+        .iter()
+        .all(|(_, r)| r == &repository_entity_id(1)));
+    let hidden = activity(&m, &Grant(vec!["2", "docs/r2.md"]), Some(&doc), Some(2));
+    let unknown = activity(&m, &open(), Some(&doc), Some(99));
+    assert_eq!(
+        (hidden.items.len(), hidden.availability),
+        (0, "missing_or_unavailable")
+    );
+    assert_eq!(text(&hidden), text(&unknown));
+}
+
+#[test]
+fn v1_requests_and_foreign_derived_documents_are_refused() {
+    let m = registry(&[1], &[], T1);
+    let mut old = wire(Query::Describe, 10, None);
+    old.contract = "portfolio-agent-query-v1".into();
+    assert!(query(&m, &old, &open(), &NoAuthority).is_err());
+    let mut doc = derived(1);
+    doc.contract = "portfolio-development-derived-v2".into();
+    let q = wire(Query::GetActivityCandidates { project: None }, 10, None);
+    assert!(query_with(&m, &q, &open(), &NoAuthority, Some(&doc)).is_err());
 }
