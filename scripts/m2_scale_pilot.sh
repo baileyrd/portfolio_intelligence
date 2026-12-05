@@ -23,10 +23,11 @@ text = sys.stdin.read().strip()
 while text:  # gh --paginate prints one JSON array per page
     page, end = dec.raw_decode(text); rows += page; text = text[end:].lstrip()
 rows = sorted(rows, key=lambda r: r["id"])[:n]
-owners = sorted({r["owner"]["login"] for r in rows})
+low = lambda full: full.split("/")[0].lower() + "/" + full.split("/", 1)[1]  # adapter needs lowercase owners
+owners = sorted({r["owner"]["login"].lower() for r in rows})
 json.dump({"scope_id": "nano-github-pilot", "grant_revision": "1", "token_env": "PI_GH_TOKEN",
            "allowed_owners": owners, "repository_ids": [r["id"] for r in rows],
-           "repositories": {r["full_name"]: r["id"] for r in rows}},
+           "repositories": {low(r["full_name"]): r["id"] for r in rows}},
           open(path, "w"), indent=1)
 print(f"{len(rows)} repositories from owners {owners}", file=sys.stderr)
 ' "$n" "$out/config.json"
