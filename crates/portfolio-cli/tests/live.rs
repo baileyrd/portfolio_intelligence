@@ -349,6 +349,24 @@ fn development_appends_to_a_separate_history_and_refuses_the_sync_database() {
     }
     assert_eq!(std::fs::read(env.0.join("linked.json")).unwrap(), b"{}");
     assert!(!env.0.join("later.json").exists());
+    // Output may not be the input sync database or the config either, however reached; both inputs
+    // stay byte-identical and nothing is replaced.
+    let inputs = ["db.sqlite", "config.json"];
+    let before: Vec<_> = inputs
+        .iter()
+        .map(|n| std::fs::read(env.0.join(n)).unwrap())
+        .collect();
+    std::os::unix::fs::symlink(env.0.join("db.sqlite"), env.0.join("db.link")).unwrap();
+    for target in ["db.sqlite", "./db.sqlite", "db.link", "config.json"] {
+        let (code, _, stderr) = env.run_with("development", &[target], true);
+        assert_eq!(code, 1, "{target}: {stderr}");
+        assert!(stderr.contains("same file"), "{target}: {stderr}");
+    }
+    let after: Vec<_> = inputs
+        .iter()
+        .map(|n| std::fs::read(env.0.join(n)).unwrap())
+        .collect();
+    assert_eq!(before, after);
     // The sync database is not a history file: refused, no output written.
     let (code, _, _) = env.run_with("development", &["refused.json", "db.sqlite"], true);
     assert_eq!(code, 1);

@@ -283,3 +283,4 @@ Base: main `da9b3d2` (PR #89). [D90](handoff/DECISIONS.md): `portfolio-cli devel
 
 Review fixes (Codex P2, PR #90): the store compares its actual schema objects with the expected ones on open instead of a stored checksum; `development` refuses an output path equal to the history path.
 Second round: the overlap check follows symlinks in the final name (dangling too), and the schema comparison matches the reserved `sqlite_` prefix literally, so a user object such as `sqliteXdrop` cannot hide.
+Third round (owner request): `development` refuses any two of config, sync database, output and history that are the same file, before opening anything; tests assert the inputs stay byte-identical. `activity` and `derive` outputs are not yet guarded the same way.

@@ -345,16 +345,18 @@ pub fn development(
     output: &Path,
     store_path: Option<&Path>,
 ) -> Result<(Value, bool)> {
+    let mut files = vec![
+        ("CONFIG", config),
+        ("DATABASE", database),
+        ("OUTPUT_JSON", output),
+    ];
+    files.extend(store_path.map(|p| ("HISTORY_DATABASE", p)));
+    distinct(&files)?;
     let (source, records) = history(config, database)?;
     let targets = activity::targets(&records).map_err(failed)?;
     let report = source.development(&targets).map_err(failed)?;
     let binding = source.binding().map_err(failed)?;
     let snapshot = DevelopmentSnapshot::new(binding, SystemClock.now(), report);
-    if let Some(path) = store_path {
-        if same_file(path, output) {
-            return Err("OUTPUT_JSON and HISTORY_DATABASE are the same file".into());
-        }
-    }
     let stored = store_path
         .map(|path| {
             DevelopmentSqliteStore::open(path)
@@ -374,6 +376,19 @@ pub fn development(
         summary["history_appended"] = stored.into();
     }
     Ok((summary, snapshot.complete))
+}
+
+/// Refuse two named files that are the same destination, before anything is opened or written:
+/// the output replace would destroy an input or the history.
+fn distinct(files: &[(&str, &Path)]) -> Result<()> {
+    for (i, (a, pa)) in files.iter().enumerate() {
+        for (b, pb) in &files[i + 1..] {
+            if same_file(pa, pb) {
+                return Err(format!("{a} and {b} are the same file").into());
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Whether two paths name the same file: spelled differently (`./x`), not created yet, or reached
