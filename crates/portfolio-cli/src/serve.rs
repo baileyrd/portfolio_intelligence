@@ -60,11 +60,16 @@ pub fn respond(head: &str, port: u16, build: &dyn Fn() -> Result<String, String>
         let first = found.next();
         (first, found.next().is_some())
     };
-    let allowed = [
+    let mut allowed = vec![
         format!("127.0.0.1:{port}"),
         format!("localhost:{port}"),
         format!("[::1]:{port}"),
     ];
+    // Browsers drop the default port from the authority they send, so on port 80 the bare loopback
+    // names are this server too. On every other port an omitted port names a different server.
+    if port == 80 {
+        allowed.extend(["127.0.0.1", "localhost", "[::1]"].map(String::from));
+    }
     // A missing, repeated or foreign Host is refused: a rebound DNS name must not reach the page.
     match header("host") {
         (Some(h), false) if allowed.iter().any(|a| a.eq_ignore_ascii_case(h)) => {}
@@ -188,5 +193,77 @@ mod tests {
             let _ = client.write_all(&big);
         });
         assert_eq!(read_head(&mut server, Duration::from_secs(2)), None);
+    }
+
+    fn page() -> Result<String, String> {
+        Ok("PAGE".into())
+    }
+    fn status(head: &str, port: u16) -> String {
+        let out = respond(head, port, &page);
+        String::from_utf8_lossy(&out)
+            .lines()
+            .next()
+            .unwrap_or("")
+            .to_string()
+    }
+    const OK: &str = "HTTP/1.1 200 OK";
+    const FORBIDDEN: &str = "HTTP/1.1 403 Forbidden";
+
+    #[test]
+    fn port_80_accepts_the_browser_normalized_bare_loopback_authority() {
+        for host in ["127.0.0.1", "localhost", "[::1]", "LOCALHOST"] {
+            let head = format!("GET / HTTP/1.1\r\nHost: {host}");
+            assert_eq!(status(&head, 80), OK, "{host}");
+            let with_origin = format!("{head}\r\nOrigin: http://{host}");
+            assert_eq!(status(&with_origin, 80), OK, "origin {host}");
+        }
+        // The explicit form still works too.
+        assert_eq!(status("GET / HTTP/1.1\r\nHost: 127.0.0.1:80", 80), OK);
+        assert_eq!(
+            status(
+                "GET / HTTP/1.1\r\nHost: localhost\r\nOrigin: http://localhost:80",
+                80
+            ),
+            OK
+        );
+    }
+
+    #[test]
+    fn port_80_still_refuses_wrong_hosts_foreign_origins_and_repeats() {
+        for head in [
+            "GET / HTTP/1.1\r\nHost: evil.example",
+            "GET / HTTP/1.1\r\nHost: 127.0.0.1.evil.example",
+            "GET / HTTP/1.1\r\nHost: 127.0.0.1:8080",
+            "GET / HTTP/1.1\r\nHost: 0.0.0.0",
+            "GET / HTTP/1.1\r\nHost: 192.168.1.5",
+            "GET / HTTP/1.1\r\nHost: localhost\r\nOrigin: http://evil.example",
+            "GET / HTTP/1.1\r\nHost: localhost\r\nOrigin: https://localhost",
+            "GET / HTTP/1.1\r\nHost: localhost\r\nOrigin: null",
+            "GET / HTTP/1.1\r\nHost: localhost\r\nHost: 127.0.0.1",
+            "GET / HTTP/1.1",
+        ] {
+            assert_eq!(status(head, 80), FORBIDDEN, "{head}");
+        }
+    }
+
+    #[test]
+    fn other_ports_still_require_the_explicit_port() {
+        for port in [8080u16, 443, 81, 0] {
+            for host in ["127.0.0.1", "localhost", "[::1]"] {
+                let bare = format!("GET / HTTP/1.1\r\nHost: {host}");
+                assert_eq!(status(&bare, port), FORBIDDEN, "bare {host} on {port}");
+                let origin =
+                    format!("GET / HTTP/1.1\r\nHost: {host}:{port}\r\nOrigin: http://{host}");
+                assert_eq!(
+                    status(&origin, port),
+                    FORBIDDEN,
+                    "bare origin {host} on {port}"
+                );
+                let ok = format!(
+                    "GET / HTTP/1.1\r\nHost: {host}:{port}\r\nOrigin: http://{host}:{port}"
+                );
+                assert_eq!(status(&ok, port), OK, "explicit {host}:{port}");
+            }
+        }
     }
 }
