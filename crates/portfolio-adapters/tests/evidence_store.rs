@@ -131,3 +131,29 @@ fn refuses_foreign_future_occupied_and_altered_files() {
         .unwrap();
     assert!(EvidenceSqliteStore::open(&altered).is_err());
 }
+
+#[test]
+fn published_schema_and_example_agree_with_the_parser() {
+    let example = include_bytes!("../../../contracts/v1/examples/ledger-evidence-export.json");
+    assert_eq!(parse_export(example, &scope()).unwrap(), exported());
+    let schema: serde_json::Value = serde_json::from_slice(include_bytes!(
+        "../../../contracts/v1/ledger-evidence-export.schema.json"
+    ))
+    .unwrap();
+    let keys = |v: &serde_json::Value| -> Vec<String> {
+        let mut k: Vec<String> = v["properties"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect();
+        k.sort();
+        k
+    };
+    let item = &schema["properties"]["evidence"]["items"];
+    let sample = serde_json::to_value(&exported().evidence[0]).unwrap();
+    let mut fields: Vec<String> = sample.as_object().unwrap().keys().cloned().collect();
+    fields.sort();
+    assert_eq!(keys(item), fields);
+    assert_eq!(item["required"].as_array().unwrap().len(), fields.len());
+}

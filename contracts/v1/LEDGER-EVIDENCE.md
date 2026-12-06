@@ -2,7 +2,7 @@
 
 Portfolio Intelligence's own file contract for Ledger-style evidence refs (D100, D101, Mill Board #1697). It is **not** a Ledger contract and implies no live Ledger access: Ledger stays the external authority, and no live transport exists (D99). An operator supplies the file.
 
-The executable types are `portfolio_domain::ledger::{EvidenceSet, EvidenceRef}`; the example is [fixtures/ledger/export.json](../../fixtures/ledger/export.json).
+The executable types are `portfolio_domain::ledger::{EvidenceSet, EvidenceRef}`; the [schema](ledger-evidence-export.schema.json) and [example](examples/ledger-evidence-export.json) are the producer-side shape, kept in step with `parse_export` by tests. Parsing adds scope equality, unique ids and digest checks the schema cannot express.
 
 ## Shape
 
