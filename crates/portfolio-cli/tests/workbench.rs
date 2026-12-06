@@ -717,6 +717,43 @@ fn handoff_history_reaches_the_page_only_for_repositories_the_policy_lists_now()
         assert!(b["proposals"]["history"].is_null(), "{name}");
         assert_eq!(b["sources"].as_array().unwrap().len(), 1, "{name}");
     }
+    // The handoff database must never be the output, even where the grant would not read it: the page
+    // would overwrite the history. Refused before anything is written, database bytes unchanged.
+    let before = std::fs::read(&hdb).unwrap();
+    let policy_files: Vec<(&str, &str)> = vec![
+        ("granted", both),
+        (
+            "nolist",
+            r#"{"contract":"portfolio-read-policy-v2","sources":[]}"#,
+        ),
+        ("v1", "[]"),
+    ];
+    for (name, text) in policy_files {
+        let pol = dir.join(format!("alias-{name}.policy.json"));
+        std::fs::write(&pol, text).unwrap();
+        let o = cli(&[
+            "workbench".as_ref(),
+            db.as_os_str(),
+            "reg".as_ref(),
+            pol.as_os_str(),
+            hdb.as_os_str(),
+            "2026-11-12T00:00:00Z".as_ref(),
+            "2026-11-12T00:00:00Z".as_ref(),
+            "2026-11-01T00:00:00Z".as_ref(),
+            m.as_os_str(),
+        ]);
+        assert_eq!(
+            o.status.code(),
+            Some(1),
+            "{name}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+        assert_eq!(
+            std::fs::read(&hdb).unwrap(),
+            before,
+            "{name}: the handoff database was overwritten"
+        );
+    }
     // A missing or foreign database, or a second handoff source, is refused with no page.
     std::fs::write(dir.join("junk.sqlite"), b"not a handoff history").unwrap();
     for (name, entries) in [
@@ -1206,6 +1243,40 @@ fn the_priority_report_ranks_only_subjects_the_registry_grant_can_see() {
         &sources,
     );
     assert_eq!(bundle(&page2)["whatif"], *w);
+    // A hidden prerequisite cannot change a visible recommendation. Here repo-gh-1 is a scenario subject:
+    // with only a hidden prerequisite declared, it must read exactly as if nothing was declared for it.
+    let resume1 = json!([{"id": "r1", "subject": "repo-gh-1", "action": {"kind": "resume"}, "overrides": []}]);
+    let with_edge = |name: &str, graph: Value| {
+        let mut i = priorities_input(&["repo-gh-1", "repo-gh-2"], resume1.clone());
+        i["graph"] = graph;
+        bundle(&page_for(name, i, &sources))["whatif"].clone()
+    };
+    let hidden_edge = with_edge(
+        "g1",
+        json!({"prerequisites": {"repo-gh-1": ["zz-hidden"]}, "resolved": []}),
+    );
+    let hidden_chain = with_edge(
+        "g2",
+        json!({"prerequisites": {"repo-gh-1": ["zz-hidden"], "zz-hidden": ["repo-gh-2"]}, "resolved": ["zz-hidden"]}),
+    );
+    let nothing = with_edge("g3", json!({"prerequisites": {}, "resolved": []}));
+    assert_eq!(
+        hidden_edge, nothing,
+        "a hidden-only prerequisite changed what is shown"
+    );
+    assert_eq!(
+        hidden_chain, nothing,
+        "a hidden chain changed what is shown"
+    );
+    // The operator's own empty entry for a visible subject is still honoured.
+    let declared = with_edge(
+        "g4",
+        json!({"prerequisites": {"repo-gh-1": []}, "resolved": []}),
+    );
+    assert_ne!(
+        declared, nothing,
+        "an explicit empty entry is the operator's own statement"
+    );
     // A narrower registry grant narrows the ranking too.
     let narrow = without_repo_two(&sources);
     let page3 = page_for(
