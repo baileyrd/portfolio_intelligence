@@ -195,6 +195,10 @@ fn run() -> Result<i32> {
                         &std::fs::read(manifest)?,
                         &|p| Ok(std::fs::read(base.join(p))?),
                         &|p| live::binding(&base.join(p)),
+                        &workbench::ScopeGrants {
+                            knowledge: &policy.knowledge_scopes,
+                            memory: &policy.memory_scopes,
+                        },
                     )?
                 }
                 None => Vec::new(),
@@ -303,10 +307,14 @@ fn run() -> Result<i32> {
             &args[1],
             &read_policy(&args[2])?.knowledge_scopes,
             args.get(3),
+            &utc_now(),
         )?,
-        "memory-read" if args.len() == 4 => {
-            knowledge::read_memory(&args[2], &args[3], &read_policy(&args[1])?.memory_scopes)?
-        }
+        "memory-read" if args.len() == 4 => knowledge::read_memory(
+            &args[2],
+            &args[3],
+            &read_policy(&args[1])?.memory_scopes,
+            &utc_now(),
+        )?,
         "resume" if args.len() == 2 => {
             let input: portfolio_domain::continuity::ResumeInput =
                 serde_json::from_slice(&std::fs::read(&args[1])?)?;

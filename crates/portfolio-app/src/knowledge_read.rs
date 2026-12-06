@@ -3,19 +3,22 @@
 //! decided which scopes the grant allows; this module never widens that.
 use crate::knowledge_import::KnowledgeStore;
 use portfolio_domain::knowledge::ImportError;
+use portfolio_domain::memory::MemoryRecord;
 use portfolio_domain::source::{SourceKind, SourceScope};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Contract of the listing returned to callers.
 pub const CONTRACT: &str = "portfolio-knowledge-read-v1";
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct RevisionRow {
     pub sha256: String,
     pub updated_at: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct DocumentRow {
     pub source_id: String,
     pub title: Option<String>,
@@ -27,12 +30,39 @@ pub struct DocumentRow {
     pub revisions: Vec<RevisionRow>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct ScopeListing {
     pub scope: String,
     /// Import coverage is not stored with the documents, so it is never claimed.
-    pub coverage: &'static str,
+    pub coverage: String,
     pub documents: Vec<DocumentRow>,
+}
+
+/// Contract of the memory listing.
+pub const MEMORY_CONTRACT: &str = "portfolio-memory-read-v1";
+
+/// What `knowledge-read` prints. `observed_at` is when the store was read, so a saved copy shows its age.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct KnowledgeListing {
+    pub contract: String,
+    pub observed_at: String,
+    pub scopes: Vec<ScopeListing>,
+}
+
+/// What `memory-read` prints for one operator-labelled search file.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct MemoryListing {
+    pub contract: String,
+    pub observed_at: String,
+    pub scope: String,
+    pub memories: Vec<MemoryRecord>,
+    #[serde(default)]
+    pub trimmed_ids: Vec<String>,
+    #[serde(default)]
+    pub next_offset: Option<u32>,
 }
 
 /// List one scope, tombstoned documents included and marked. A scope with no documents lists as
@@ -73,7 +103,7 @@ pub fn list_scope(
     }
     Ok(ScopeListing {
         scope: scope_id.to_string(),
-        coverage: "not recorded",
+        coverage: "not recorded".to_string(),
         documents,
     })
 }

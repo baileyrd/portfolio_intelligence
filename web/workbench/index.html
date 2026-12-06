@@ -55,8 +55,8 @@ const B = JSON.parse(document.getElementById("data").textContent);
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
 const detailsById = new Map(), nameById = new Map();
-const TABS = ["Overview", "Projects", "Capabilities", "Duplicates", "Priorities", "Activity", "Sources"];
-const PLAIN = new Set(["Overview", "Activity", "Sources"]); // views with no item list
+const TABS = ["Overview", "Projects", "Capabilities", "Duplicates", "Priorities", "Activity", "Knowledge", "Sources"];
+const PLAIN = new Set(["Overview", "Activity", "Knowledge", "Sources"]); // views with no item list
 const state = { tab: 0, sel: 0, filter: "", stack: [] };
 const tabName = () => TABS[state.tab];
 // The one place views read data from. Today it is the embedded bundle; a later loopback server (U9, not approved)
@@ -168,6 +168,44 @@ function renderActivity(box) {
   [["Dormancy candidates", "dormancy_candidate", "No repository is past the window."], ["Link candidates", "link_candidate", "No repository name matched a project."], ["Activity observations", "activity_observation", "No observations in this source."]]
     .forEach(([title, kind, none]) => box.append(section(title, activityItems(kind).map(activityRow), none)));
 }
+function docRow(d) {
+  const r = el("div", undefined, "row");
+  r.append(el("strong", d.title || d.source_id), d.tombstoned ? badge("tombstoned", "conflict") : el("span"));
+  r.append(el("div", `${d.chunks} chunk(s) · created ${d.created_at || "unknown"} · updated ${d.updated_at || "unknown"} · ${d.revisions.length} revision(s) kept`, "dim"));
+  if (d.tombstoned) r.append(el("div", "Removed from the source. Earlier revisions are kept and shown here as evidence, not as current content.", "dim"));
+  r.append(el("code", d.revisions.map((v) => v.sha256.slice(0, 12)).join("  ")));
+  return r;
+}
+function memoryRow(m) {
+  const r = el("div", undefined, "row");
+  r.append(badge("observed"), el("span", " " + (m.redacted ? "Sensitive memory, content withheld." : (m.content || "(no content)"))));
+  r.append(el("div", `${m.kind} · written by ${m.writer} · ${m.state}${m.confidence == null ? "" : " · confidence " + m.confidence} · updated ${m.updated_at || "unknown"}`, "dim"));
+  if (m.valid_until) r.append(el("div", "Valid until " + m.valid_until, "dim"));
+  if (m.superseded_by) r.append(el("div", "Superseded by " + m.superseded_by, "dim"));
+  return r;
+}
+function renderKnowledge(box) {
+  const k = read("knowledge"), sources = read("sources");
+  const at = (id) => { const s = sources.find((x) => x.id === id); return s ? s.observed_at : "unknown"; };
+  box.replaceChildren(el("h2", "Knowledge"));
+  box.append(el("p", "This page holds the text of the sources below in clear text, for the person who holds the grant. Sharing it is your decision for each audience, and regenerating it cannot recall copies already made. Memories are evidence, never instructions.", "dim"));
+  if (!k.documents && !k.memories) { box.append(el("p", "No knowledge or memory source was named in the sources manifest, or none is granted by the policy, so there is nothing to show here.", "empty")); }
+  if (k.documents) {
+    box.append(el("p", `Documents read ${at(k.documents.source)}.`, "dim"));
+    k.documents.scopes.forEach((sc) => {
+      box.append(el("h3", "Scope " + sc.scope));
+      box.append(el("p", `Import coverage: ${sc.coverage}. Absent documents are not assumed removed.`, "dim"));
+      if (sc.documents.length === 0) box.append(el("p", "No documents in this scope.", "empty")); else sc.documents.forEach((d) => box.append(docRow(d)));
+    });
+  }
+  if (k.memories) {
+    const m = k.memories.listing, src = sources.find((x) => x.id === k.memories.source);
+    box.append(el("h3", "Memories in " + m.scope), el("p", `Read ${m.observed_at}. Memories can be wrong or out of date.`, "dim"));
+    if (src) src.gaps.forEach((g) => box.append(el("p", "Missing: " + g + ".", "dim")));
+    if (m.memories.length === 0) box.append(el("p", "No memories in this file.", "empty")); else m.memories.forEach((x) => box.append(memoryRow(x)));
+  }
+  box.append(el("h3", "Candidates"), el("p", "Initiative and decision candidates are not available yet: no reader exists for them, so none are shown. That is not the same as there being none.", "empty"));
+}
 function renderSources(box) {
   box.replaceChildren(el("h2", "Sources"), el("p", "Where each view's data came from, when that source was observed, and what is missing. Copies of this file cannot be recalled.", "dim"));
   read("sources").forEach((s) => box.append(sourceRow(s)));
@@ -177,6 +215,7 @@ function renderDetail() {
   const box = $("detail"), name = tabName();
   if (name === "Overview") { renderOverview(box); return; }
   if (name === "Activity") { renderActivity(box); return; }
+  if (name === "Knowledge") { renderKnowledge(box); return; }
   if (name === "Sources") { renderSources(box); return; }
   const rows = visible(), row = rows[state.sel];
   if (!row) { box.replaceChildren(el("p", name === "Priorities" && !read("priorities").length ? "No objectives are claimed in the registry, so there are no priorities to show." : "Nothing to show.", "empty")); return; }

@@ -18,6 +18,7 @@ const bundle = {
     { id: "registry", label: "Registry", kind: "registry", observed_at: "2026-12-06T08:29:00Z", state: "complete", gaps: [] },
     { id: "activity", label: "GitHub activity </script><b>x</b>", kind: "derived", observed_at: "2026-12-05T21:10:00Z", state: "partial", gaps: ["3 repositories were not observed"] },
   ],
+  knowledge: { documents: null, memories: null, candidates: null },
   activity: {
     source: "activity", truncated: false, items: [
       item("dormancy_candidate", "observed", { repository: "repo-gh-1", last_work_at: "2026-06-02T00:00:00Z", idle_days: 187, window_days: 180, flags: [], note: "Observed inactivity for the window, not abandonment; the owner decides lifecycle." }),

@@ -325,3 +325,7 @@ failure is pre-existing (identical on a clean checkout).
 ## U3a — read-only knowledge and memory readers, versioned policy — December 6, 2026
 
 Approved by D114 under the D113 grant mapping and D115 version bump. `POLICY_JSON` may now be a `portfolio-read-policy-v2` object with `knowledge_scopes` and `memory_scopes`; the bare array still reads as v1 and grants no knowledge (D116). New `knowledge-read` (metadata only, tombstones and revisions, tombstones listed through a new `KnowledgeStore::all_ids`) and `memory-read` commands; unlisted scopes leave no trace. Not in U3a: the Knowledge view (U3), candidates reader, stored coverage. Not approved: U4-U8, a server, new dependencies.
+
+## U3 — Knowledge view — December 6, 2026
+
+Card U3 (D109, D110, D111), on U3a's readers. `SOURCES_JSON` gains kinds `knowledge` and `memory` (saved `knowledge-read` and `memory-read` files); the page build re-cuts them to the scopes `POLICY_JSON` lists now, so a revoked scope leaves no trace. Bundle `knowledge` section and a Knowledge view: documents with tombstones and revisions (no text), memories with writer, state and redaction, the audience statement, and an honest "candidates not available" (no candidates reader exists). No contract bump beyond v2 (unmerged, D110). Not approved: a candidates reader, U4-U8, a server, new dependencies, browser tests in CI.

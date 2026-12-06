@@ -26,8 +26,11 @@ command ("run development and derive again"), never an empty or partial Activity
 repositories leave no trace; every item is advisory with `decision_required`. A source the manifest omits has no row and nothing is
 implied about it. The page embeds all authorized data in clear text and a copy cannot be recalled.
 
+Knowledge (D109, D110, U3): two more `SOURCES_JSON` kinds, `knowledge` (a saved `knowledge-read` file, `portfolio-knowledge-read-v1`) and `memory` (a saved `memory-read` file, `portfolio-memory-read-v1`), at most one of each. The page build cuts each to the scopes the POLICY_JSON lists now (`knowledge_scopes`, `memory_scopes`, [QUERIES](QUERIES.md)); a source with nothing granted is dropped with no row and no error, so a revoked scope leaves no trace even if its file was saved earlier (D43). A wrong contract or unknown field refuses the command. `knowledge` in the bundle is `{documents: {source, scopes}|null, memories: {source, listing}|null, candidates: null}`. Document text is never embedded, only titles, times, chunk counts, tombstone flags and revision digests; memories carry writer, state and redaction. `candidates` is always `null`: no reader exists, and the page says so rather than showing none. Each listing's own `observed_at` is its freshness row. The page states that this is clear text for the grant holder, that sharing is the owner's decision per audience, and that regenerating cannot recall copies (D111).
+
 Views: Overview (counts, "needs a person" grouped by kind in a fixed order and never ranked, freshness table),
 Projects (context, relationships, similar, advisory next steps; relationship links navigate),
+Knowledge (documents with tombstones and revisions, memories as evidence, audience statement),
 Activity (dormancy candidates, link candidates as name matches only, observations; no action buttons),
 Capabilities, Duplicates (candidates, with consolidation tradeoffs and the owner-decision note),
 Priorities (claimed objectives only), Sources (freshness, completeness, gaps). Overview and Sources have no item

@@ -3,6 +3,7 @@
 //! `registry_query` answer, so the workbench is a view over the query layer, not a second registry.
 use crate::activity_derive::DerivedDocument;
 use crate::agent_query::{self as aq, Defaults, Query, WireRequest};
+use crate::knowledge_read::{KnowledgeListing, MemoryListing, ScopeListing};
 use crate::registry::{DecisionAuthority, RegistryAccess, RegistryModel};
 use crate::registry_query as rq;
 use portfolio_domain::registry::EntityKind;
@@ -55,6 +56,16 @@ struct Entry {
 pub struct LoadedSource {
     pub status: SourceStatus,
     derived: Option<DerivedDocument>,
+    knowledge: Option<Vec<ScopeListing>>,
+    memories: Option<MemoryListing>,
+}
+
+/// The reviewed scope lists of the read policy (D113). Knowledge and memory sources are cut to
+/// them when the page is built, so a scope that was granted when its file was saved but is not
+/// granted now leaves no trace (D43).
+pub struct ScopeGrants<'a> {
+    pub knowledge: &'a [String],
+    pub memory: &'a [String],
 }
 
 /// Read the operator manifest. `read` loads a source file by its manifest path and `binding` gives the
@@ -65,6 +76,7 @@ pub fn sources_from_manifest(
     manifest: &[u8],
     read: &dyn Fn(&str) -> Result<Vec<u8>>,
     binding: &dyn Fn(&str) -> Result<String>,
+    grants: &ScopeGrants,
 ) -> Result<Vec<LoadedSource>> {
     let m: Manifest = serde_json::from_slice(manifest)?;
     if m.contract != SOURCES_CONTRACT {
@@ -79,6 +91,25 @@ pub fn sources_from_manifest(
             return Err(format!("sources manifest repeats the id {:?}", e.id).into());
         }
         let loaded = match e.kind.as_str() {
+            "knowledge" | "memory" => {
+                let one = |s: &LoadedSource| {
+                    if e.kind == "knowledge" {
+                        s.knowledge.is_some()
+                    } else {
+                        s.memories.is_some()
+                    }
+                };
+                if out.iter().any(one) {
+                    return Err(
+                        format!("sources manifest names more than one {} source", e.kind).into(),
+                    );
+                }
+                match granted_source(&e, &read(&e.path)?, grants)? {
+                    Some(l) => l,
+                    // Nothing in the file is granted now: no row, no section, no error (D43).
+                    None => continue,
+                }
+            }
             "derived" => {
                 if out.iter().any(|s| s.derived.is_some()) {
                     return Err("sources manifest names more than one derived source".into());
@@ -90,6 +121,76 @@ pub fn sources_from_manifest(
         out.push(loaded);
     }
     Ok(out)
+}
+
+/// A saved `knowledge-read` or `memory-read` file, cut to the scopes the policy lists now. `None`
+/// when nothing is left, so an ungranted source is indistinguishable from one never named.
+fn granted_source(e: &Entry, bytes: &[u8], grants: &ScopeGrants) -> Result<Option<LoadedSource>> {
+    let (observed_at, knowledge, memories) = if e.kind == "knowledge" {
+        let l: KnowledgeListing = serde_json::from_slice(bytes)
+            .map_err(|err| format!("source {:?} is not a knowledge listing: {err}", e.id))?;
+        if l.contract != crate::knowledge_read::CONTRACT {
+            return Err(format!(
+                "source {:?} is not a {} file",
+                e.id,
+                crate::knowledge_read::CONTRACT
+            )
+            .into());
+        }
+        let scopes: Vec<ScopeListing> = l
+            .scopes
+            .into_iter()
+            .filter(|s| grants.knowledge.contains(&s.scope))
+            .collect();
+        if scopes.is_empty() {
+            return Ok(None);
+        }
+        (l.observed_at, Some(scopes), None)
+    } else {
+        let l: MemoryListing = serde_json::from_slice(bytes)
+            .map_err(|err| format!("source {:?} is not a memory listing: {err}", e.id))?;
+        if l.contract != crate::knowledge_read::MEMORY_CONTRACT {
+            return Err(format!(
+                "source {:?} is not a {} file",
+                e.id,
+                crate::knowledge_read::MEMORY_CONTRACT
+            )
+            .into());
+        }
+        if !grants.memory.contains(&l.scope) {
+            return Ok(None);
+        }
+        (l.observed_at.clone(), None, Some(l))
+    };
+    let mut gaps = Vec::new();
+    if let Some(m) = &memories {
+        if !m.trimmed_ids.is_empty() {
+            gaps.push(format!(
+                "{} memories did not fit the search budget",
+                m.trimmed_ids.len()
+            ));
+        }
+        if m.next_offset.is_some() {
+            gaps.push("the search has more pages than this file holds".to_string());
+        }
+    }
+    Ok(Some(LoadedSource {
+        status: SourceStatus {
+            id: e.id.clone(),
+            label: e.label.clone(),
+            kind: e.kind.clone(),
+            observed_at,
+            state: if gaps.is_empty() {
+                SourceState::Complete
+            } else {
+                SourceState::Partial
+            },
+            gaps,
+        },
+        derived: None,
+        knowledge,
+        memories,
+    }))
 }
 
 fn derived_source(
@@ -146,6 +247,8 @@ fn derived_source(
             gaps,
         },
         derived: Some(d),
+        knowledge: None,
+        memories: None,
     })
 }
 
@@ -264,6 +367,7 @@ pub fn bundle(
     out["truncated"] = json!(truncated);
     out["sources"] = json!(sources(d, partial, truncated, extra_sources));
     out["activity"] = activity(model, d, extra_sources, access, auth)?;
+    out["knowledge"] = knowledge(extra_sources);
     Ok(out)
 }
 
@@ -289,6 +393,18 @@ fn activity(
         auth,
     )?;
     Ok(json!({"source": source.status.id, "items": items, "truncated": truncated}))
+}
+
+/// Imported knowledge and memories from the granted, named sources. Document text is never here.
+/// Candidates have no reader yet, and the section says so rather than showing none.
+fn knowledge(extra: &[LoadedSource]) -> Json {
+    let documents = extra.iter().find(|s| s.knowledge.is_some());
+    let memories = extra.iter().find(|s| s.memories.is_some());
+    json!({
+        "documents": documents.map(|s| json!({"source": s.status.id, "scopes": s.knowledge})),
+        "memories": memories.map(|s| json!({"source": s.status.id, "listing": s.memories})),
+        "candidates": null,
+    })
 }
 
 /// The freshness table: the registry first, then the operator's sources in manifest order.

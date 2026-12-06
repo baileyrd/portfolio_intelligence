@@ -101,7 +101,12 @@ pub fn run(args: &[String]) -> Result<Value> {
 /// `knowledge-read DATABASE POLICY_JSON [SCOPE_ID]` (U3a): list granted scopes, metadata only.
 /// `granted` is the policy's `knowledge_scopes`. A named scope the grant does not list answers
 /// exactly like an empty one, so the grant is not revealed by the error (D43). Never creates the store.
-pub fn read(database: &str, granted: &[String], scope: Option<&String>) -> Result<Value> {
+pub fn read(
+    database: &str,
+    granted: &[String],
+    scope: Option<&String>,
+    now: &str,
+) -> Result<Value> {
     let wanted: Vec<&String> = match scope {
         Some(s) => granted.iter().filter(|g| *g == s).collect(),
         None => granted.iter().collect(),
@@ -117,21 +122,25 @@ pub fn read(database: &str, granted: &[String], scope: Option<&String>) -> Resul
                 .map_err(|e| format!("knowledge store: {e:?}"))?,
         );
     }
-    Ok(json!({"contract": portfolio_app::knowledge_read::CONTRACT, "scopes": scopes}))
+    Ok(
+        json!({"contract": portfolio_app::knowledge_read::CONTRACT, "observed_at": now, "scopes": scopes}),
+    )
 }
 
 /// `memory-read POLICY_JSON SEARCH_JSON MEMORY_SCOPE_ID` (U3a): one saved `remind_me_search`
 /// envelope, labelled by the operator with a memory scope. Memories carry no scope of their own,
 /// so the label is what the grant lists. An unlisted label answers as an empty scope.
-pub fn read_memory(search: &str, scope: &str, granted: &[String]) -> Result<Value> {
+pub fn read_memory(search: &str, scope: &str, granted: &[String], now: &str) -> Result<Value> {
     let contract = "portfolio-memory-read-v1";
     if !granted.iter().any(|g| g == scope) {
-        return Ok(json!({"contract": contract, "scope": scope, "memories": []}));
+        return Ok(
+            json!({"contract": contract, "observed_at": now, "scope": scope, "memories": []}),
+        );
     }
     let page = portfolio_adapters::remind_me::parse_search(&std::fs::read(search)?, 0)
         .map_err(|e| format!("memory search file: {e:?}"))?;
     Ok(
-        json!({"contract": contract, "scope": scope, "memories": page.records,
+        json!({"contract": contract, "observed_at": now, "scope": scope, "memories": page.records,
         "trimmed_ids": page.trimmed_ids, "next_offset": page.next_offset}),
     )
 }

@@ -87,8 +87,24 @@ fn build_with(
     name: &str,
     manifest: Option<&std::path::Path>,
 ) -> (std::process::Output, String) {
+    build_policy(
+        dir,
+        db,
+        &serde_json::to_string(sources).unwrap(),
+        name,
+        manifest,
+    )
+}
+/// Like `build_with` but the POLICY_JSON text is given, so a v2 policy can carry scope lists.
+fn build_policy(
+    dir: &std::path::Path,
+    db: &std::path::Path,
+    policy_text: &str,
+    name: &str,
+    manifest: Option<&std::path::Path>,
+) -> (std::process::Output, String) {
     let policy = dir.join(format!("{name}.policy.json"));
-    std::fs::write(&policy, serde_json::to_vec(sources).unwrap()).unwrap();
+    std::fs::write(&policy, policy_text).unwrap();
     let out = dir.join(format!("{name}.html"));
     let mut args: Vec<&std::ffi::OsStr> = vec![
         "workbench".as_ref(),
@@ -418,4 +434,144 @@ fn the_page_shows_applicability_and_selection_qualifiers() {
     ] {
         assert!(page.contains(needle), "template renders {needle}");
     }
+}
+
+const EXPORT: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../fixtures/knowledge/conversations.json"
+);
+const SEARCH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../fixtures/remind_me/search-page-1.json"
+);
+
+fn cli(args: &[&std::ffi::OsStr]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_portfolio-cli"))
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn knowledge_and_memories_reach_the_page_only_for_scopes_the_policy_lists_now() {
+    let dir = std::env::temp_dir().join(format!("wb-k-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (db, _) = publish(&dir, true);
+    let kdb = dir.join("k.db");
+    for scope in ["open", "zz-secret-scope"] {
+        let o = cli(&[
+            "knowledge-import".as_ref(),
+            kdb.as_os_str(),
+            scope.as_ref(),
+            "chatgpt".as_ref(),
+            EXPORT.as_ref(),
+        ]);
+        assert!(o.status.success());
+    }
+    // Save both listings while everything is granted, as an operator might.
+    let wide = dir.join("wide.policy.json");
+    std::fs::write(&wide, r#"{"contract":"portfolio-read-policy-v2","sources":[],"knowledge_scopes":["open","zz-secret-scope"],"memory_scopes":["notes"]}"#).unwrap();
+    let kl = cli(&["knowledge-read".as_ref(), kdb.as_os_str(), wide.as_os_str()]);
+    assert!(kl.status.success());
+    std::fs::write(dir.join("k.json"), &kl.stdout).unwrap();
+    let ml = cli(&[
+        "memory-read".as_ref(),
+        wide.as_os_str(),
+        SEARCH.as_ref(),
+        "notes".as_ref(),
+    ]);
+    assert!(ml.status.success());
+    std::fs::write(dir.join("m.json"), &ml.stdout).unwrap();
+    let m = manifest(
+        &dir,
+        "k",
+        json!([
+            {"id": "docs", "label": "Imported chats </script><b>", "kind": "knowledge", "path": "k.json"},
+            {"id": "mem", "label": "Memories", "kind": "memory", "path": "m.json"}
+        ]),
+    );
+    // Narrower policy now: only "open" and no memory scope. "zz-secret-scope" and the memories must vanish.
+    let narrow =
+        r#"{"contract":"portfolio-read-policy-v2","sources":[],"knowledge_scopes":["open"]}"#;
+    let (o, page) = build_policy(&dir, &db, narrow, "narrow", Some(&m));
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(
+        !page.contains("zz-secret-scope"),
+        "an ungranted scope leaves no trace"
+    );
+    assert!(!page.contains("</script><b>"));
+    let b = bundle(&page);
+    let scopes = b["knowledge"]["documents"]["scopes"].as_array().unwrap();
+    assert_eq!(scopes.len(), 1);
+    assert_eq!(scopes[0]["scope"], "open");
+    assert!(
+        b["knowledge"]["memories"].is_null(),
+        "no memory scope is granted"
+    );
+    assert!(b["knowledge"]["candidates"].is_null());
+    assert_eq!(
+        b["sources"].as_array().unwrap().len(),
+        2,
+        "registry and the one granted source"
+    );
+    assert!(b["sources"][1]["observed_at"]
+        .as_str()
+        .unwrap()
+        .ends_with('Z'));
+    // The page carries no document text, only metadata.
+    assert!(!page.contains("\"chunks\":[") && !page.contains("\"text\""));
+    // Granting memories brings them in with writer and state.
+    let wide_ok = r#"{"contract":"portfolio-read-policy-v2","sources":[],"knowledge_scopes":["open"],"memory_scopes":["notes"]}"#;
+    let (_, page) = build_policy(&dir, &db, wide_ok, "wide", Some(&m));
+    let b = bundle(&page);
+    assert!(!b["knowledge"]["memories"]["listing"]["memories"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    assert_eq!(b["sources"].as_array().unwrap().len(), 3);
+    // A v1 policy grants nothing: neither source appears, and the build still succeeds.
+    let (o, page) = build_policy(&dir, &db, "[]", "v1", Some(&m));
+    assert_eq!(o.status.code(), Some(0));
+    let b = bundle(&page);
+    assert!(b["knowledge"]["documents"].is_null() && b["knowledge"]["memories"].is_null());
+    assert_eq!(b["sources"].as_array().unwrap().len(), 1);
+    // A wrong contract, an extra field, or a second knowledge source is refused with no page.
+    for (name, body) in [
+        (
+            "foreign",
+            r#"{"contract":"portfolio-knowledge-read-v9","observed_at":"t","scopes":[]}"#
+                .to_string(),
+        ),
+        (
+            "extra",
+            r#"{"contract":"portfolio-knowledge-read-v1","observed_at":"t","scopes":[],"x":1}"#
+                .to_string(),
+        ),
+    ] {
+        std::fs::write(dir.join(format!("{name}.json")), body).unwrap();
+        let bad = manifest(
+            &dir,
+            name,
+            json!([{"id": "d", "label": "D", "kind": "knowledge", "path": format!("{name}.json")}]),
+        );
+        let (o, page) = build_policy(&dir, &db, wide_ok, name, Some(&bad));
+        assert_eq!(o.status.code(), Some(1), "{name}");
+        assert!(page.is_empty(), "{name}");
+    }
+    let two = manifest(
+        &dir,
+        "two",
+        json!([
+        {"id": "a", "label": "A", "kind": "knowledge", "path": "k.json"},
+        {"id": "b", "label": "B", "kind": "knowledge", "path": "k.json"}]),
+    );
+    let (o, page) = build_policy(&dir, &db, wide_ok, "two", Some(&two));
+    assert_eq!(o.status.code(), Some(1));
+    assert!(page.is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
 }
