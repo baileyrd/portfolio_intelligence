@@ -13,11 +13,52 @@ use portfolio_app::{
 use portfolio_app::{identify_overlaps, project_context, PortfolioStore};
 use portfolio_domain::{registry::SourceRef, Result};
 // Explicit operator-supplied local read policy, separate from discovery/request data.
-struct LocalReadPolicy(Vec<SourceRef>);
+/// Contract of the versioned read policy (D115). The legacy bare array is still read as v1.
+const POLICY_V2: &str = "portfolio-read-policy-v2";
+
+/// The operator's reviewed read grant. `sources` gates the registry; the two scope lists gate the
+/// knowledge and memory readers. A scope that is not listed is dropped before any count or row, so
+/// it leaves no trace (D43, D113). Both lists are empty for a v1 policy: nothing is readable (D116).
+struct LocalReadPolicy {
+    sources: Vec<SourceRef>,
+    knowledge_scopes: Vec<String>,
+    memory_scopes: Vec<String>,
+}
 impl RegistryAccess for LocalReadPolicy {
     fn can_read(&self, source: &SourceRef) -> bool {
-        self.0.contains(source)
+        self.sources.contains(source)
     }
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PolicyV2 {
+    contract: String,
+    sources: Vec<SourceRef>,
+    #[serde(default)]
+    knowledge_scopes: Vec<String>,
+    #[serde(default)]
+    memory_scopes: Vec<String>,
+}
+/// Parse a policy: a bare array (v1) or a `portfolio-read-policy-v2` object. Any other contract
+/// version, unknown field or shape is refused (D21).
+fn parse_policy(bytes: &[u8]) -> Result<LocalReadPolicy> {
+    let value: serde_json::Value = serde_json::from_slice(bytes)?;
+    if value.is_array() {
+        return Ok(LocalReadPolicy {
+            sources: serde_json::from_value(value)?,
+            knowledge_scopes: Vec::new(),
+            memory_scopes: Vec::new(),
+        });
+    }
+    let v2: PolicyV2 = serde_json::from_value(value)?;
+    if v2.contract != POLICY_V2 {
+        return Err(format!("read policy must declare contract {POLICY_V2}").into());
+    }
+    Ok(LocalReadPolicy {
+        sources: v2.sources,
+        knowledge_scopes: v2.knowledge_scopes,
+        memory_scopes: v2.memory_scopes,
+    })
 }
 /// Read an approved POLICY_JSON. A `*.draft.json` file from `policy` is refused: saving the
 /// reviewed draft under another name is the operator's approval (D77).
@@ -25,9 +66,7 @@ fn read_policy(path: &str) -> Result<LocalReadPolicy> {
     if path.ends_with(live::DRAFT_SUFFIX) {
         return Err(format!("{path} is an unreviewed draft; review it and save the approved list under another name").into());
     }
-    Ok(LocalReadPolicy(serde_json::from_slice(&std::fs::read(
-        path,
-    )?)?))
+    parse_policy(&std::fs::read(path)?)
 }
 use serde_json::json;
 mod handoff;
@@ -60,7 +99,7 @@ fn run() -> Result<i32> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.is_empty() || args == ["--help"] {
         println!(
-            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | agent-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON [CONFIG_JSON DERIVED_JSON] | mcp-serve DATABASE REGISTRY_ID POLICY_JSON [KNOWLEDGE EFFECTIVE STALE_BEFORE] | workbench DATABASE REGISTRY_ID POLICY_JSON OUTPUT_HTML [KNOWLEDGE EFFECTIVE STALE_BEFORE] | plan-preview DATABASE REGISTRY_ID POLICY_JSON SELECTION_JSON BOARD_JSON | extract CONFIG_JSON OUTPUT_JSON | policy CONFIG_JSON SYNC_DATABASE EXTRACTION_JSON DRAFT_JSON | publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE | activity CONFIG_JSON DATABASE OUTPUT_JSON | development CONFIG_JSON DATABASE OUTPUT_JSON [HISTORY_DATABASE] | derive CONFIG_JSON DEVELOPMENT_JSON REGISTRY_DATABASE REGISTRY_ID POLICY_JSON OUTPUT_JSON [--window-days N] [--now RFC3339] | city CONFIG_JSON DATABASE [ACTIVITY_JSON] | recommend CANDIDATES_JSON FACTS_JSON DECISIONS_JSON POLICY_JSON CONTRACT_A CONTRACT_B | propose CANDIDATES_JSON FACTS_JSON DECISIONS_JSON POLICY_JSON CONTRACT_A CONTRACT_B OWNER_SYSTEM HANDOFF_DATABASE | proposals HANDOFF_DATABASE POLICY_JSON | resume INPUT_JSON | knowledge-import DATABASE SCOPE_ID FORMAT INPUT [--source-id ID] [--coverage unknown|complete] [--tombstone ID]... [--retain-original]"
+            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | agent-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON [CONFIG_JSON DERIVED_JSON] | mcp-serve DATABASE REGISTRY_ID POLICY_JSON [KNOWLEDGE EFFECTIVE STALE_BEFORE] | workbench DATABASE REGISTRY_ID POLICY_JSON OUTPUT_HTML [KNOWLEDGE EFFECTIVE STALE_BEFORE] | plan-preview DATABASE REGISTRY_ID POLICY_JSON SELECTION_JSON BOARD_JSON | extract CONFIG_JSON OUTPUT_JSON | policy CONFIG_JSON SYNC_DATABASE EXTRACTION_JSON DRAFT_JSON | publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE | activity CONFIG_JSON DATABASE OUTPUT_JSON | development CONFIG_JSON DATABASE OUTPUT_JSON [HISTORY_DATABASE] | derive CONFIG_JSON DEVELOPMENT_JSON REGISTRY_DATABASE REGISTRY_ID POLICY_JSON OUTPUT_JSON [--window-days N] [--now RFC3339] | city CONFIG_JSON DATABASE [ACTIVITY_JSON] | recommend CANDIDATES_JSON FACTS_JSON DECISIONS_JSON POLICY_JSON CONTRACT_A CONTRACT_B | propose CANDIDATES_JSON FACTS_JSON DECISIONS_JSON POLICY_JSON CONTRACT_A CONTRACT_B OWNER_SYSTEM HANDOFF_DATABASE | proposals HANDOFF_DATABASE POLICY_JSON | resume INPUT_JSON | knowledge-read DATABASE POLICY_JSON [SCOPE_ID] | memory-read POLICY_JSON SEARCH_JSON MEMORY_SCOPE_ID | knowledge-import DATABASE SCOPE_ID FORMAT INPUT [--source-id ID] [--coverage unknown|complete] [--tombstone ID]... [--retain-original]"
         );
         return Ok(0);
     }
@@ -160,8 +199,14 @@ fn run() -> Result<i32> {
                 }
                 None => Vec::new(),
             };
-            let bundle =
-                workbench::bundle(&model, &d, policy.0.len(), &extra, &policy, &NoAuthority)?;
+            let bundle = workbench::bundle(
+                &model,
+                &d,
+                policy.sources.len(),
+                &extra,
+                &policy,
+                &NoAuthority,
+            )?;
             let page =
                 workbench::render(include_str!("../../../web/workbench/index.html"), &bundle)?;
             std::fs::write(&args[4], page)?;
@@ -254,6 +299,14 @@ fn run() -> Result<i32> {
         }
         "proposals" if args.len() == 3 => handoff::proposals(&args[1..])?,
         "knowledge-import" if args.len() >= 5 => knowledge::run(&args[1..])?,
+        "knowledge-read" if matches!(args.len(), 3 | 4) => knowledge::read(
+            &args[1],
+            &read_policy(&args[2])?.knowledge_scopes,
+            args.get(3),
+        )?,
+        "memory-read" if args.len() == 4 => {
+            knowledge::read_memory(&args[2], &args[3], &read_policy(&args[1])?.memory_scopes)?
+        }
         "resume" if args.len() == 2 => {
             let input: portfolio_domain::continuity::ResumeInput =
                 serde_json::from_slice(&std::fs::read(&args[1])?)?;

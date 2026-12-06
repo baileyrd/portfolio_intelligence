@@ -45,6 +45,14 @@ pub struct KnowledgeSqliteStore {
 }
 
 impl KnowledgeSqliteStore {
+    /// Open an existing store for reading only: a missing file is an error, never created.
+    pub fn open_existing(path: &Path) -> Result<Self> {
+        if !path.is_file() {
+            return Err(ImportError::Store);
+        }
+        Self::open(path)
+    }
+
     /// Create or open the store. Future versions, other application IDs, occupied unversioned
     /// files and a changed schema are refused before anything is written.
     pub fn open(path: &Path) -> Result<Self> {
@@ -179,6 +187,18 @@ impl KnowledgeStore for KnowledgeSqliteStore {
             .execute(sql, params![scope.id, source_id])
             .map_err(store_error)?;
         Ok(())
+    }
+
+    fn all_ids(&self, scope: &SourceScope) -> Result<Vec<String>> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT DISTINCT source_id FROM revisions WHERE scope=?1 ORDER BY source_id")
+            .map_err(store_error)?;
+        let rows = statement
+            .query_map(params![scope.id], |r| r.get(0))
+            .map_err(store_error)?;
+        rows.collect::<std::result::Result<_, _>>()
+            .map_err(store_error)
     }
 
     fn active_ids(&self, scope: &SourceScope) -> Result<Vec<String>> {

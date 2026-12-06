@@ -44,6 +44,8 @@ pub trait KnowledgeStore {
         tombstoned: bool,
     ) -> Result<(), ImportError>;
     fn active_ids(&self, scope: &SourceScope) -> Result<Vec<String>, ImportError>;
+    /// Every document id in the scope, tombstoned ones included, in id order (read-only listing).
+    fn all_ids(&self, scope: &SourceScope) -> Result<Vec<String>, ImportError>;
 }
 
 #[derive(Default)]
@@ -74,6 +76,14 @@ impl KnowledgeStore for MemoryKnowledgeStore {
             r.tombstoned = tombstoned;
         }
         Ok(())
+    }
+    fn all_ids(&self, scope: &SourceScope) -> Result<Vec<String>, ImportError> {
+        Ok(self
+            .0
+            .keys()
+            .filter(|(s, _)| *s == scope.id)
+            .map(|(_, id)| id.clone())
+            .collect())
     }
     fn active_ids(&self, scope: &SourceScope) -> Result<Vec<String>, ImportError> {
         Ok(self

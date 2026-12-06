@@ -15,6 +15,7 @@ pub mod github;
 pub mod handoff;
 pub mod knowledge_candidates;
 pub mod knowledge_import;
+pub mod knowledge_read;
 pub mod ledger;
 pub mod memory_retrieval;
 pub mod overlap;
