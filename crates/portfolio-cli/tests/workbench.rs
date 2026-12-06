@@ -575,3 +575,123 @@ fn knowledge_and_memories_reach_the_page_only_for_scopes_the_policy_lists_now() 
     assert!(page.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn handoff_history_reaches_the_page_only_for_repositories_the_policy_lists_now() {
+    use portfolio_domain::content::{extract, ContentFile};
+    let dir = std::env::temp_dir().join(format!("wb-h-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (db, _) = publish(&dir, true);
+    let caps = |repo: &str, id: &str| {
+        extract(&ContentFile {
+            repository_id: repo.into(),
+            path: "README.md".into(),
+            commit: "c1".into(),
+            blob_id: "b".into(),
+            text: format!("## Capabilities\n- `{id}`: Routes incoming HTTP requests to services\n"),
+        })
+        .0
+    };
+    let mut all = caps("repo-a", "gw");
+    all.extend(caps("repo-b", "rt"));
+    let w = |name: &str, v: Value| {
+        let p = dir.join(name);
+        std::fs::write(&p, serde_json::to_vec(&v).unwrap()).unwrap();
+        p
+    };
+    let (c, f, d) = (
+        w("c.json", serde_json::to_value(all).unwrap()),
+        w("f.json", json!([])),
+        w("d.json", json!([])),
+    );
+    let hp = w("hp.json", json!({"repositories": ["repo-a", "repo-b"]}));
+    let hdb = dir.join("handoff.sqlite");
+    let o = cli(&[
+        "propose".as_ref(),
+        c.as_os_str(),
+        f.as_os_str(),
+        d.as_os_str(),
+        hp.as_os_str(),
+        "docs-capabilities/1/repo-a/gw".as_ref(),
+        "docs-capabilities/1/repo-b/rt".as_ref(),
+        "mill-board".as_ref(),
+        hdb.as_os_str(),
+    ]);
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let m = manifest(
+        &dir,
+        "h",
+        json!([{"id": "hand", "label": "Handoff </script><b>", "kind": "handoff", "path": "handoff.sqlite"}]),
+    );
+    let both = r#"{"contract":"portfolio-read-policy-v2","sources":[],"handoff_repositories":["repo-a","repo-b"]}"#;
+    let (o, page) = build_policy(&dir, &db, both, "both", Some(&m));
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(!page.contains("</script><b>"));
+    let b = bundle(&page);
+    let recs = b["proposals"]["history"]["records"].as_array().unwrap();
+    assert_eq!(recs.len(), 1);
+    assert_eq!(recs[0]["kind"], "proposal");
+    assert!(recs[0]["record"]["authorization"]
+        .as_str()
+        .unwrap()
+        .starts_with("Not authorized"));
+    assert!(
+        b["proposals"]["recommendations"].is_null() && b["proposals"]["owner_decisions"].is_null()
+    );
+    assert_eq!(b["sources"][1]["kind"], "handoff");
+    // Narrowed to one repository, the record rests on two, so it is skipped and leaves no trace.
+    let one =
+        r#"{"contract":"portfolio-read-policy-v2","sources":[],"handoff_repositories":["repo-a"]}"#;
+    let (_, page) = build_policy(&dir, &db, one, "one", Some(&m));
+    assert!(bundle(&page)["proposals"]["history"]["records"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    assert!(!page.contains("repo-b"));
+    // No list, or a v1 policy: the database is not opened and there is no row.
+    for (name, policy) in [
+        (
+            "nolist",
+            r#"{"contract":"portfolio-read-policy-v2","sources":[]}"#,
+        ),
+        ("v1", "[]"),
+    ] {
+        let (o, page) = build_policy(&dir, &db, policy, name, Some(&m));
+        assert_eq!(o.status.code(), Some(0), "{name}");
+        let b = bundle(&page);
+        assert!(b["proposals"]["history"].is_null(), "{name}");
+        assert_eq!(b["sources"].as_array().unwrap().len(), 1, "{name}");
+    }
+    // A missing or foreign database, or a second handoff source, is refused with no page.
+    std::fs::write(dir.join("junk.sqlite"), b"not a handoff history").unwrap();
+    for (name, entries) in [
+        (
+            "missing",
+            json!([{"id": "h", "label": "H", "kind": "handoff", "path": "nope.sqlite"}]),
+        ),
+        (
+            "junk",
+            json!([{"id": "h", "label": "H", "kind": "handoff", "path": "junk.sqlite"}]),
+        ),
+        (
+            "two",
+            json!([{"id": "a", "label": "A", "kind": "handoff", "path": "handoff.sqlite"}, {"id": "b", "label": "B", "kind": "handoff", "path": "handoff.sqlite"}]),
+        ),
+    ] {
+        let bad = manifest(&dir, name, entries);
+        let (o, page) = build_policy(&dir, &db, both, name, Some(&bad));
+        assert_eq!(o.status.code(), Some(1), "{name}");
+        assert!(page.is_empty(), "{name}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

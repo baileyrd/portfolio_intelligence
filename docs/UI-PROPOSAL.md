@@ -1,6 +1,6 @@
 # UI proposal: one UI for all derived data and insights
 
-Status: **proposal; shape chosen (D105), theme B chosen (D106), `portfolio-workbench-v2` bundle and `SOURCES_JSON` approved so U1 may start (D107); theme B applied to the real page and U2 approved (D108); U3 approved (D109); nothing else approved.** The owner's choice of shape (option A/C below: extend the workbench snapshot, server later) is recorded as D105 (relayed Hearth card tap, 2026-12-06). Four things stay separate and are **not** decided by it: (1) shape (decided, D105); (2) approval of a `portfolio-workbench-v2` bundle version (D21); (3) implementation of any card; (4) deployment, sharing or hosting. No UI code is built from this document until the owner approves the cards.
+Status: **proposal; shape chosen (D105), theme B chosen (D106), `portfolio-workbench-v2` bundle and `SOURCES_JSON` approved so U1 may start (D107); theme B applied to the real page and U2 approved (D108); U3 approved (D109); U4 approved (D117); nothing else approved.** The owner's choice of shape (option A/C below: extend the workbench snapshot, server later) is recorded as D105 (relayed Hearth card tap, 2026-12-06). Four things stay separate and are **not** decided by it: (1) shape (decided, D105); (2) approval of a `portfolio-workbench-v2` bundle version (D21); (3) implementation of any card; (4) deployment, sharing or hosting. No UI code is built from this document until the owner approves the cards.
 
 Trigger: the owner paused the city view (D103) and asked for "a UI that provides all the data and insights derived."
 
@@ -86,7 +86,7 @@ Order by value; each card is read-only, additive and ends in one reviewable PR. 
 | U2 | Activity view (row 8): observations, dormancy and link candidates from the `derive` file, with the binding check (D93) | U1 |
 | U3a | Read-only knowledge reader (Approved, D114; grant mapping D113, versioned POLICY_JSON D115): read commands over `KnowledgeStore` (documents, revisions, tombstones, coverage), a memory-search file input, and the knowledge-scope and memory grant mapping | owner approved U3a and the versioned policy (D114, D115) |
 | U3 | Knowledge view (rows 12-14): documents, revisions, tombstones, candidates with stance and flags, memories as evidence | U1, U3a |
-| U4 | Proposals view (rows 16-17): `recommend` output, proposal and refusal history, owner-decision note | U1 |
+| U4 | Proposals view (rows 16-17): `recommend` output, proposal and refusal history, owner-decision note. Grant check settled (D119, D120): a new `SOURCES_JSON` source kind reads the handoff DATABASE at build time and a reviewed `handoff_repositories` list in `portfolio-read-policy-v2` re-checks the grant (D43). Row 16 (`recommend` output, not persisted) and the owner-decision note stay shown as unavailable | U1 |
 | U5 | Resume and link-inference view (rows 10-11) | U1, U2 |
 | U6 | Evidence view (row 18): needs a read-only store query first; may need its own small card | U1 |
 | U7 | Priorities what-if (row 15): needs the query-contract decision (D52, D77) and a version bump of `agent-query` | owner decision |
@@ -102,7 +102,7 @@ City view: paused (D103); nothing deleted, nothing extended. Any write path, app
 ## 7. Open points for the owner
 
 1. Shape: **decided**, D105 (extend the workbench, server later). Listed only so the four separate approvals stay visible.
-2. **Approved**, D107: `portfolio-workbench-v2` and a `SOURCES_JSON` manifest; card U1 may start. **Approved**, D108: theme B on the real page and card U2. **Approved**, D109: card U3 (Knowledge view, rows 12-14; rows with no read path wait on U3a, D112). U4-U8 remain unapproved.
+2. **Approved**, D107: `portfolio-workbench-v2` and a `SOURCES_JSON` manifest; card U1 may start. **Approved**, D108: theme B on the real page and card U2. **Approved**, D109: card U3 (Knowledge view, rows 12-14; rows with no read path wait on U3a, D112). **Approved**, D117: card U4 (Proposals view, rows 16-17; grant check settled, D119 and D120). U5-U8 remain unapproved.
 3. Whether row 15 (priority what-if) should get a query now (U7) or wait.
 4. Whether browser tests should run in CI (U8).
 5. Audience and sensitivity of each embedded source, and who may receive a snapshot (see Option A).

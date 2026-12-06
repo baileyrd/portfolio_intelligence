@@ -58,6 +58,7 @@ pub struct LoadedSource {
     derived: Option<DerivedDocument>,
     knowledge: Option<Vec<ScopeListing>>,
     memories: Option<MemoryListing>,
+    handoff: Option<Vec<Json>>,
 }
 
 /// The reviewed scope lists of the read policy (D113). Knowledge and memory sources are cut to
@@ -66,6 +67,10 @@ pub struct LoadedSource {
 pub struct ScopeGrants<'a> {
     pub knowledge: &'a [String],
     pub memory: &'a [String],
+    /// Repositories whose handoff records may be read (D43, U4).
+    pub handoff: &'a [String],
+    /// When the sources were read, for sources that carry no time of their own.
+    pub read_at: &'a str,
 }
 
 /// Read the operator manifest. `read` loads a source file by its manifest path and `binding` gives the
@@ -77,6 +82,7 @@ pub fn sources_from_manifest(
     read: &dyn Fn(&str) -> Result<Vec<u8>>,
     binding: &dyn Fn(&str) -> Result<String>,
     grants: &ScopeGrants,
+    handoff: &dyn Fn(&str) -> Result<Vec<Json>>,
 ) -> Result<Vec<LoadedSource>> {
     let m: Manifest = serde_json::from_slice(manifest)?;
     if m.contract != SOURCES_CONTRACT {
@@ -91,6 +97,16 @@ pub fn sources_from_manifest(
             return Err(format!("sources manifest repeats the id {:?}", e.id).into());
         }
         let loaded = match e.kind.as_str() {
+            "handoff" => {
+                if out.iter().any(|s| s.handoff.is_some()) {
+                    return Err("sources manifest names more than one handoff source".into());
+                }
+                // Nothing granted: the database is not even opened and no row is shown (D43).
+                if grants.handoff.is_empty() {
+                    continue;
+                }
+                handoff_source(&e, handoff(&e.path)?, grants.read_at)
+            }
             "knowledge" | "memory" => {
                 let one = |s: &LoadedSource| {
                     if e.kind == "knowledge" {
@@ -190,8 +206,42 @@ fn granted_source(e: &Entry, bytes: &[u8], grants: &ScopeGrants) -> Result<Optio
         derived: None,
         knowledge,
         memories,
+        handoff: None,
     }))
 }
+
+/// Handoff records already cut to the current grant. History is shown as read, with no time of its own.
+fn handoff_source(e: &Entry, records: Vec<Json>, read_at: &str) -> LoadedSource {
+    let capped = records.len() >= HANDOFF_LIST_LIMIT;
+    let gaps = if capped {
+        vec![format!(
+            "only the newest {HANDOFF_LIST_LIMIT} records are shown"
+        )]
+    } else {
+        Vec::new()
+    };
+    LoadedSource {
+        status: SourceStatus {
+            id: e.id.clone(),
+            label: e.label.clone(),
+            kind: e.kind.clone(),
+            observed_at: read_at.to_string(),
+            state: if capped {
+                SourceState::Partial
+            } else {
+                SourceState::Complete
+            },
+            gaps,
+        },
+        derived: None,
+        knowledge: None,
+        memories: None,
+        handoff: Some(records),
+    }
+}
+
+/// The history store lists at most this many records (D97).
+const HANDOFF_LIST_LIMIT: usize = 100;
 
 fn derived_source(
     e: &Entry,
@@ -249,6 +299,7 @@ fn derived_source(
         derived: Some(d),
         knowledge: None,
         memories: None,
+        handoff: None,
     })
 }
 
@@ -368,6 +419,7 @@ pub fn bundle(
     out["sources"] = json!(sources(d, partial, truncated, extra_sources));
     out["activity"] = activity(model, d, extra_sources, access, auth)?;
     out["knowledge"] = knowledge(extra_sources);
+    out["proposals"] = proposals(extra_sources);
     Ok(out)
 }
 
@@ -393,6 +445,17 @@ fn activity(
         auth,
     )?;
     Ok(json!({"source": source.status.id, "items": items, "truncated": truncated}))
+}
+
+/// Proposals and refusals from the granted handoff history. A recommendation is not stored anywhere,
+/// and a proposal carries no approved state, so those two are `null` (unavailable), never empty.
+fn proposals(extra: &[LoadedSource]) -> Json {
+    let history = extra.iter().find(|s| s.handoff.is_some());
+    json!({
+        "history": history.map(|s| json!({"source": s.status.id, "records": s.handoff})),
+        "recommendations": null,
+        "owner_decisions": null,
+    })
 }
 
 /// Imported knowledge and memories from the granted, named sources. Document text is never here.

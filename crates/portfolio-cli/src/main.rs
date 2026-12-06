@@ -23,6 +23,7 @@ struct LocalReadPolicy {
     sources: Vec<SourceRef>,
     knowledge_scopes: Vec<String>,
     memory_scopes: Vec<String>,
+    handoff_repositories: Vec<String>,
 }
 impl RegistryAccess for LocalReadPolicy {
     fn can_read(&self, source: &SourceRef) -> bool {
@@ -38,6 +39,8 @@ struct PolicyV2 {
     knowledge_scopes: Vec<String>,
     #[serde(default)]
     memory_scopes: Vec<String>,
+    #[serde(default)]
+    handoff_repositories: Vec<String>,
 }
 /// Parse a policy: a bare array (v1) or a `portfolio-read-policy-v2` object. Any other contract
 /// version, unknown field or shape is refused (D21).
@@ -48,6 +51,7 @@ fn parse_policy(bytes: &[u8]) -> Result<LocalReadPolicy> {
             sources: serde_json::from_value(value)?,
             knowledge_scopes: Vec::new(),
             memory_scopes: Vec::new(),
+            handoff_repositories: Vec::new(),
         });
     }
     let v2: PolicyV2 = serde_json::from_value(value)?;
@@ -58,6 +62,7 @@ fn parse_policy(bytes: &[u8]) -> Result<LocalReadPolicy> {
         sources: v2.sources,
         knowledge_scopes: v2.knowledge_scopes,
         memory_scopes: v2.memory_scopes,
+        handoff_repositories: v2.handoff_repositories,
     })
 }
 /// Read an approved POLICY_JSON. A `*.draft.json` file from `policy` is refused: saving the
@@ -178,7 +183,7 @@ fn run() -> Result<i32> {
             let now = utc_now();
             let d = agent_query::Defaults {
                 knowledge: args.get(5).cloned().unwrap_or_else(|| now.clone()),
-                effective: args.get(6).cloned().unwrap_or(now),
+                effective: args.get(6).cloned().unwrap_or(now.clone()),
                 stale_before: args
                     .get(7)
                     .cloned()
@@ -198,7 +203,10 @@ fn run() -> Result<i32> {
                         &workbench::ScopeGrants {
                             knowledge: &policy.knowledge_scopes,
                             memory: &policy.memory_scopes,
+                            handoff: &policy.handoff_repositories,
+                            read_at: &now,
                         },
+                        &|path| handoff::list(&base.join(path), &policy.handoff_repositories),
                     )?
                 }
                 None => Vec::new(),

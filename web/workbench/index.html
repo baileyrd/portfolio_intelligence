@@ -55,8 +55,8 @@ const B = JSON.parse(document.getElementById("data").textContent);
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
 const detailsById = new Map(), nameById = new Map();
-const TABS = ["Overview", "Projects", "Capabilities", "Duplicates", "Priorities", "Activity", "Knowledge", "Sources"];
-const PLAIN = new Set(["Overview", "Activity", "Knowledge", "Sources"]); // views with no item list
+const TABS = ["Overview", "Projects", "Capabilities", "Duplicates", "Priorities", "Activity", "Knowledge", "Proposals", "Sources"];
+const PLAIN = new Set(["Overview", "Activity", "Knowledge", "Proposals", "Sources"]); // views with no item list
 const state = { tab: 0, sel: 0, filter: "", stack: [] };
 const tabName = () => TABS[state.tab];
 // The one place views read data from. Today it is the embedded bundle; a later loopback server (U9, not approved)
@@ -206,6 +206,36 @@ function renderKnowledge(box) {
   }
   box.append(el("h3", "Candidates"), el("p", "Initiative and decision candidates are not available yet: no reader exists for them, so none are shown. That is not the same as there being none.", "empty"));
 }
+const REFUSAL = { already_decided: "The owner already decided this pair, so there is nothing to propose.", conflicting_decisions: "Recorded owner decisions for this pair disagree, so none was proposed.", insufficient_evidence: "There was not enough evidence to propose anything." };
+function proposalRow(p) {
+  const r = el("div", undefined, "row");
+  r.append(badge("inferred"), el("strong", ` ${p.a} and ${p.b}`));
+  r.append(el("div", `Proposed: ${String(p.proposed_action).replace(/_/g, " ")}. ${p.rationale}`));
+  if (p.potential_loss.length) r.append(el("div", "What could be lost: " + p.potential_loss.join("; "), "dim"));
+  if (p.remaining_validation.length) r.append(el("div", "Still to check: " + p.remaining_validation.join("; "), "dim"));
+  r.append(el("div", `Evidence: ${p.evidence.length} cite(s)${p.evidence.length ? ", e.g. " + p.evidence[0].repository_id + " " + p.evidence[0].path + ":" + p.evidence[0].line + " @ " + p.evidence[0].commit.slice(0, 10) : ""}.`, "dim"));
+  r.append(el("div", p.authorization, "dim"), el("code", "proposal " + p.id.slice(0, 12)));
+  return r;
+}
+function refusalRow(f) {
+  const r = el("div", undefined, "row");
+  r.append(badge("observed"), el("strong", ` ${f.a} and ${f.b}`), el("div", REFUSAL[f.reason] || "No proposal was made.", "dim"), el("code", "dossier " + f.dossier_sha256.slice(0, 12)));
+  return r;
+}
+function renderProposals(box) {
+  const p = read("proposals"), sources = read("sources");
+  box.replaceChildren(el("h2", "Proposals"));
+  box.append(el("p", "Advisory only. Nothing here approves, merges or retires anything, and a proposal has no approved state. Owner decisions are recorded elsewhere and come back as their own input.", "dim"));
+  if (!p.history) box.append(el("p", "No handoff history was named in the sources manifest, or the policy lists no repository for it, so there is nothing to show here.", "empty"));
+  else {
+    const src = sources.find((x) => x.id === p.history.source), recs = p.history.records;
+    if (src) { box.append(el("p", `History read ${src.observed_at}, newest first, only for repositories you currently allow.`, "dim")); src.gaps.forEach((g) => box.append(el("p", "Missing: " + g + ".", "dim"))); }
+    box.append(section("Proposals", recs.filter((x) => x.kind === "proposal").map((x) => proposalRow(x.record)), "No proposals recorded."));
+    box.append(section("Pairs examined with no proposal", recs.filter((x) => x.kind === "refusal").map((x) => refusalRow(x.record)), "No refusals recorded."));
+  }
+  box.append(el("h3", "Recommendations"), el("p", "Recommendations are not stored anywhere, so none can be listed here. That is not the same as there being none.", "empty"));
+  box.append(el("h3", "Owner decisions"), el("p", "Owner decisions are not shown: stored records carry no approved state.", "empty"));
+}
 function renderSources(box) {
   box.replaceChildren(el("h2", "Sources"), el("p", "Where each view's data came from, when that source was observed, and what is missing. Copies of this file cannot be recalled.", "dim"));
   read("sources").forEach((s) => box.append(sourceRow(s)));
@@ -216,6 +246,7 @@ function renderDetail() {
   if (name === "Overview") { renderOverview(box); return; }
   if (name === "Activity") { renderActivity(box); return; }
   if (name === "Knowledge") { renderKnowledge(box); return; }
+  if (name === "Proposals") { renderProposals(box); return; }
   if (name === "Sources") { renderSources(box); return; }
   const rows = visible(), row = rows[state.sel];
   if (!row) { box.replaceChildren(el("p", name === "Priorities" && !read("priorities").length ? "No objectives are claimed in the registry, so there are no priorities to show." : "Nothing to show.", "empty")); return; }

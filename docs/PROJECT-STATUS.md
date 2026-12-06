@@ -329,3 +329,7 @@ Approved by D114 under the D113 grant mapping and D115 version bump. `POLICY_JSO
 ## U3 — Knowledge view — December 6, 2026
 
 Card U3 (D109, D110, D111), on U3a's readers. `SOURCES_JSON` gains kinds `knowledge` and `memory` (saved `knowledge-read` and `memory-read` files); the page build re-cuts them to the scopes `POLICY_JSON` lists now, so a revoked scope leaves no trace. Bundle `knowledge` section and a Knowledge view: documents with tombstones and revisions (no text), memories with writer, state and redaction, the audience statement, and an honest "candidates not available" (no candidates reader exists). No contract bump beyond v2 (unmerged, D110). Not approved: a candidates reader, U4-U8, a server, new dependencies, browser tests in CI.
+
+## U4 — Proposals view — December 6, 2026
+
+Card U4 (D117; D119 grant, D120 default). `SOURCES_JSON` gains a `handoff` kind that reads the handoff database at build time, cut to `handoff_repositories` in the v2 read policy (optional field; absent means nothing readable). Bundle `proposals` section and Proposals view: proposals and refusals with evidence, what could be lost and what is still to check; recommendations and owner decisions are shown as unavailable because neither is stored. Advisory only, no action buttons. If U3a merges before this lands, the new policy field is a D21 version bump. Not approved: U5-U8, a server, new dependencies, browser tests in CI.

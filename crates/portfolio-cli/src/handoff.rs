@@ -120,6 +120,22 @@ pub fn propose(args: &[String]) -> Result<(Value, i32)> {
 
 /// `proposals DATABASE POLICY_JSON`: stored records whose repositories the current policy still
 /// allows, newest first. Hidden records leave no ids and no counts (D43).
+/// Records for the workbench (U4): the handoff history, cut to the repositories the policy lists now.
+/// Read-only; a database that is missing is an error, never created.
+pub fn list(path: &Path, repositories: &[String]) -> Result<Vec<Value>> {
+    if !path.is_file() {
+        return Err("handoff database is unavailable".into());
+    }
+    let records = HandoffSqliteStore::open(path)
+        .map_err(|_| "handoff database is unavailable or not a handoff history")?
+        .list(&|r| repositories.iter().any(|g| g == r))
+        .map_err(|_| "handoff database failed an integrity check")?;
+    Ok(records
+        .iter()
+        .map(serde_json::to_value)
+        .collect::<std::result::Result<_, _>>()?)
+}
+
 pub fn proposals(args: &[String]) -> Result<Value> {
     let policy: FilePolicy = load(&args[1])?;
     let records = HandoffSqliteStore::open(Path::new(&args[0]))
