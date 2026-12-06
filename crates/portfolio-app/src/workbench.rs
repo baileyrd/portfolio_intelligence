@@ -3,10 +3,16 @@
 //! `registry_query` answer, so the workbench is a view over the query layer, not a second registry.
 use crate::activity_derive::DerivedDocument;
 use crate::agent_query::{self as aq, Defaults, Query, WireRequest};
+use crate::continuity::from_links;
+use crate::knowledge_candidates::KnownEntity;
 use crate::knowledge_read::{KnowledgeListing, MemoryListing, ScopeListing};
 use crate::publication::repository_entity_id;
 use crate::registry::{DecisionAuthority, RegistryAccess, RegistryModel};
 use crate::registry_query as rq;
+use portfolio_domain::continuity::{
+    self as cont, Basis, Cite, Family, Field, Observation, ResumeInput, Standing,
+};
+use portfolio_domain::registry::ActivityKind;
 use portfolio_domain::registry::EntityKind;
 use portfolio_domain::Result;
 use serde::{Deserialize, Serialize};
@@ -412,6 +418,21 @@ pub fn bundle(
     out["sources"] = json!(sources(d, partial, truncated, extra_sources, &visible));
     out["activity"] = activity(model, d, extra_sources, access, auth)?;
     out["knowledge"] = knowledge(extra_sources);
+    let known: Vec<KnownEntity> = view
+        .entities
+        .iter()
+        .map(|e| KnownEntity {
+            id: e.id.clone(),
+            name: e.label.clone(),
+        })
+        .collect();
+    let project_ids: BTreeSet<String> = view
+        .entities
+        .iter()
+        .filter(|e| matches!(e.kind, EntityKind::Project | EntityKind::Repository))
+        .map(|e| e.id.clone())
+        .collect();
+    out["resume"] = resume(d, &known, &project_ids, &visible, extra_sources)?;
     out["proposals"] = proposals(extra_sources);
     Ok(out)
 }
@@ -438,6 +459,90 @@ fn activity(
         auth,
     )?;
     Ok(json!({"source": source.status.id, "items": items, "truncated": truncated}))
+}
+
+/// What the page can honestly say about restarting each project, from the verified derived source alone.
+/// The visible entities come from the registry grant (D123), so a project the caller cannot see gets no
+/// row. Link candidates become dependencies and the newest observed work of a linked repository becomes
+/// last activity, both labelled inferred because the link is a name match (D94). Registry relations,
+/// Board links, knowledge and memory are not gathered here, and each project's `sources` says so.
+fn resume(
+    d: &Defaults,
+    known: &[KnownEntity],
+    project_ids: &BTreeSet<String>,
+    visible: &BTreeSet<String>,
+    extra: &[LoadedSource],
+) -> Result<Json> {
+    let Some(doc) = extra.iter().find_map(|s| s.derived.as_ref()) else {
+        return Ok(json!({"source": null, "projects": [], "without_links": 0}));
+    };
+    let source = extra
+        .iter()
+        .find(|s| s.derived.is_some())
+        .map(|s| s.status.id.clone());
+    let links: Vec<_> = doc
+        .derived
+        .links
+        .iter()
+        .filter(|l| visible.contains(&repository_entity_id(l.repo_id)))
+        .cloned()
+        .collect();
+    let sources = [
+        (Family::Registry, cont::SourceStatus::Available),
+        (Family::Activity, cont::SourceStatus::Available),
+        (Family::Knowledge, cont::SourceStatus::Unavailable),
+        (Family::Memory, cont::SourceStatus::Unavailable),
+        (Family::Board, cont::SourceStatus::Unavailable),
+    ];
+    let (mut rows, mut without_links) = (Vec::new(), 0usize);
+    for project in known.iter().filter(|e| project_ids.contains(&e.id)) {
+        let mine: Vec<_> = links
+            .iter()
+            .filter(|l| l.project_id == project.id)
+            .collect();
+        if mine.is_empty() {
+            without_links += 1;
+            continue;
+        }
+        let mut observations: Vec<Observation> = from_links(&project.id, known, &links, &[], &[]);
+        for o in &doc.derived.observations {
+            if o.kind != ActivityKind::MeaningfulWork || o.occurred_at.is_none() {
+                continue;
+            }
+            if !mine.iter().any(|l| l.repo_id == o.repo_id) {
+                continue;
+            }
+            observations.push(Observation {
+                field: Field::LastMeaningfulActivity,
+                text: o.description.clone(),
+                basis: Basis::Inferred,
+                source: Cite {
+                    family: Family::Activity,
+                    locator: repository_entity_id(o.repo_id),
+                },
+                observed_at: o.occurred_at.clone(),
+                standing: if o.complete {
+                    Standing::Current
+                } else {
+                    Standing::Uncertain
+                },
+            });
+        }
+        let input = ResumeInput {
+            project_id: project.id.clone(),
+            name: project.name.clone(),
+            as_of: d.effective.clone(),
+            stale_after_days: doc.window_days,
+            dormant_after_days: doc.window_days,
+            sources: sources.iter().copied().collect(),
+            last_push: None,
+            observations,
+        };
+        let r =
+            cont::resume(&input).map_err(|_| "the effective time is not an RFC 3339 timestamp")?;
+        rows.push(serde_json::to_value(r)?);
+    }
+    Ok(json!({"source": source, "projects": rows, "without_links": without_links}))
 }
 
 /// Proposals and refusals from the granted handoff history. A recommendation is not stored anywhere,

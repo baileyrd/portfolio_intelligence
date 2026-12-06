@@ -18,6 +18,7 @@ const bundle = {
     { id: "registry", label: "Registry", kind: "registry", observed_at: "2026-12-06T08:29:00Z", state: "complete", gaps: [] },
     { id: "activity", label: "GitHub activity </script><b>x</b>", kind: "derived", observed_at: "2026-12-05T21:10:00Z", state: "partial", gaps: ["3 repositories were not observed"] },
   ],
+  resume: { source: null, projects: [], without_links: 0 },
   proposals: { history: null, recommendations: null, owner_decisions: null },
   knowledge: { documents: null, memories: null, candidates: null },
   activity: {

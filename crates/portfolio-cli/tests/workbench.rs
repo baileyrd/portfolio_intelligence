@@ -960,3 +960,54 @@ fn a_hidden_only_change_to_the_derived_file_leaves_the_whole_bundle_unchanged() 
     assert!(!a.to_string().contains("repo-gh-2"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn resume_rows_come_from_visible_links_and_name_what_was_not_gathered() {
+    let dir = std::env::temp_dir().join(format!("wb-res-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (db, sources) = publish(&dir, true);
+    let cfg = config(&dir, "1");
+    // Repository 1 is name-matched to the entity repo-gh-2 (a project is a Project or Repository entity).
+    let mut doc = derived_p(true, &[], None, &binding("1"));
+    doc["links"] = json!([{"id": "l1", "repo_id": 1, "project_id": "repo-gh-2",
+        "label": "unverified_name_match", "flags": [], "evidence": ["repo-gh-1", "repo-gh-2"]}]);
+    put(&dir, "res.json", &doc);
+    let m = manifest(&dir, "res", json!([entry("activity", "res.json", &cfg)]));
+    let (o, page) = build_with(&dir, &db, &sources, "res", Some(&m));
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let b = bundle(&page);
+    let r = &b["resume"];
+    assert_eq!(r["source"], "activity");
+    let rows = r["projects"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    let p = &rows[0];
+    assert_eq!(p["project_id"], "repo-gh-2");
+    assert_eq!(p["fields"]["last_meaningful_activity"]["state"], "known");
+    assert_eq!(
+        p["fields"]["last_meaningful_activity"]["items"][0]["basis"],
+        "inferred"
+    );
+    assert_eq!(p["fields"]["dependencies"]["state"], "known");
+    // What this view does not gather is said, not left empty.
+    assert_eq!(p["sources"]["board"], "unavailable");
+    assert_eq!(p["sources"]["knowledge"], "unavailable");
+    assert_eq!(p["fields"]["blockers"]["state"], "source_unavailable");
+    // A grant that hides the linked project gives no row and no mention of it.
+    let narrow = without_repo_two(&sources);
+    let (_, page) = build_with(&dir, &db, &narrow, "resn", Some(&m));
+    let b = bundle(&page);
+    assert!(b["resume"]["projects"].as_array().unwrap().is_empty());
+    assert!(!b.to_string().contains("repo-gh-2"));
+    // No derived source: the section says so and holds nothing.
+    let (_, plain) = build(&dir, &db, &sources, "resp");
+    assert_eq!(
+        bundle(&plain)["resume"],
+        json!({"source": null, "projects": [], "without_links": 0})
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

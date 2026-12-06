@@ -21,6 +21,7 @@ const bundle = {
   }],
   partial: false, truncated: false,
   activity: { source: null, items: [], truncated: false },
+  resume: { source: null, projects: [], without_links: 0 },
   proposals: { history: null, recommendations: null, owner_decisions: null },
   knowledge: { documents: null, memories: null, candidates: null },
   sources: [{ id: "registry", label: "Registry", kind: "registry", observed_at: "k", state: "complete", gaps: [] }],

@@ -14,7 +14,7 @@
   * { box-sizing:border-box; } body { margin:0; background:var(--bg); }
   header { padding:10px 16px; background:var(--bar); color:var(--barfg); display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
   header .dim { color:var(--bardim); }
-  h1 { font-size:16px; margin:0; } h2 { font-size:20px; margin:0 0 4px; overflow-wrap:anywhere; } h3 { font-size:15px; margin:18px 0 4px; }
+  h1 { font-size:16px; margin:0; } h2 { font-size:20px; margin:0 0 4px; overflow-wrap:anywhere; } h3 { font-size:15px; margin:18px 0 4px; } h4 { font-size:13px; margin:12px 0 2px; }
   .dim { color:var(--dim); font-size:12px; } #scope { margin-left:auto; }
   .banner { margin:0; padding:6px 16px; background:#fbefd0; color:#6b4300; border-bottom:1px solid var(--line); }
   nav { display:flex; gap:2px; padding:0 16px 8px; background:var(--bar); border-bottom:1px solid var(--barline); }
@@ -55,8 +55,8 @@ const B = JSON.parse(document.getElementById("data").textContent);
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
 const detailsById = new Map(), nameById = new Map();
-const TABS = ["Overview", "Projects", "Capabilities", "Duplicates", "Priorities", "Activity", "Knowledge", "Proposals", "Sources"];
-const PLAIN = new Set(["Overview", "Activity", "Knowledge", "Proposals", "Sources"]); // views with no item list
+const TABS = ["Overview", "Projects", "Capabilities", "Duplicates", "Priorities", "Activity", "Knowledge", "Proposals", "Resume", "Sources"];
+const PLAIN = new Set(["Overview", "Activity", "Knowledge", "Proposals", "Resume", "Sources"]); // views with no item list
 const state = { tab: 0, sel: 0, filter: "", stack: [] };
 const tabName = () => TABS[state.tab];
 // The one place views read data from. Today it is the embedded bundle; a later loopback server (U9, not approved)
@@ -236,6 +236,39 @@ function renderProposals(box) {
   box.append(el("h3", "Recommendations"), el("p", "Recommendations are not stored anywhere, so none can be listed here. That is not the same as there being none.", "empty"));
   box.append(el("h3", "Owner decisions"), el("p", "Owner decisions are not shown: stored records carry no approved state.", "empty"));
 }
+const FIELDS = [["purpose", "Purpose"], ["goals", "Goals"], ["implementation_status", "Implementation status"], ["last_meaningful_activity", "Last meaningful activity"], ["completed", "Completed"], ["unfinished", "Unfinished"], ["blockers", "Blockers"], ["dependencies", "Dependencies"], ["decisions", "Decisions"], ["next_action", "Next action"]];
+const DORMANCY = { recent: "Recent activity.", dormant: "No recent work and no open intent on record. Whether it is dormant is your call.", dormant_with_open_intent: "No recent work, but a blocker, unfinished work or next action is still on record, so it is not abandoned.", unknown: "Not enough evidence to say." };
+function resumeItem(i) {
+  const r = el("div", undefined, "row");
+  r.append(badge(i.basis === "owner_stated" ? "approved" : i.basis), el("span", " " + i.text));
+  const bits = [];
+  if (i.stale) bits.push("older than the staleness window");
+  if (i.standing) bits.push(i.standing);
+  bits.push(i.sources.map((c) => c.family + " " + c.locator).join("; "));
+  r.append(el("div", bits.join(" · "), "dim")); return r;
+}
+function resumeField(label, f) {
+  const box = el("div"); box.append(el("h4", label));
+  if (f.state === "known") f.items.forEach((i) => box.append(resumeItem(i)));
+  else if (f.state === "conflicting") { box.append(el("p", "Sources disagree; none is chosen.", "dim")); f.items.forEach((i) => box.append(resumeItem(i))); }
+  else if (f.state === "source_unavailable") box.append(el("p", "Not known. Could not be read: " + f.sources.join(", ") + ". Absence proves nothing.", "empty"));
+  else box.append(el("p", "No evidence recorded.", "empty"));
+  return box;
+}
+function renderResume(box) {
+  const r = read("resume");
+  box.replaceChildren(el("h2", "Resume"));
+  box.append(el("p", "What each project would need to restart, from the activity source and its inferred repository links. Advisory only: nothing is decided or changed, and a link is a name match, not a fact.", "dim"));
+  if (!r.source) { box.append(el("p", "No activity source was named in the sources manifest, so there is nothing to show here.", "empty")); return; }
+  if (r.projects.length === 0) box.append(el("p", "No visible project has a linked repository in this source.", "empty"));
+  r.projects.forEach((p) => {
+    box.append(el("h3", p.name), el("p", DORMANCY[p.dormancy] || DORMANCY.unknown, "dim"));
+    FIELDS.forEach(([k, label]) => { if (p.fields[k]) box.append(resumeField(label, p.fields[k])); });
+    const down = Object.entries(p.sources).filter(([, v]) => v === "unavailable").map(([k]) => k);
+    if (down.length) box.append(el("p", "Not gathered for this view: " + down.join(", ") + ". Registry relations are not read here either.", "dim"));
+  });
+  if (r.without_links) box.append(el("p", `${r.without_links} visible project(s) have no linked repository in this source and are not listed.`, "dim"));
+}
 function renderSources(box) {
   box.replaceChildren(el("h2", "Sources"), el("p", "Where each view's data came from, when that source was observed, and what is missing. Copies of this file cannot be recalled.", "dim"));
   read("sources").forEach((s) => box.append(sourceRow(s)));
@@ -247,6 +280,7 @@ function renderDetail() {
   if (name === "Activity") { renderActivity(box); return; }
   if (name === "Knowledge") { renderKnowledge(box); return; }
   if (name === "Proposals") { renderProposals(box); return; }
+  if (name === "Resume") { renderResume(box); return; }
   if (name === "Sources") { renderSources(box); return; }
   const rows = visible(), row = rows[state.sel];
   if (!row) { box.replaceChildren(el("p", name === "Priorities" && !read("priorities").length ? "No objectives are claimed in the registry, so there are no priorities to show." : "Nothing to show.", "empty")); return; }

@@ -335,3 +335,7 @@ Card U3 (D109, D110, D111), on U3a's readers. `SOURCES_JSON` gains kinds `knowle
 ## U4 — Proposals view — December 6, 2026
 
 Card U4 (D117; D119 grant, D120 default). `SOURCES_JSON` gains a `handoff` kind that reads the handoff database at build time, cut to `handoff_repositories` in the v2 read policy (optional field; absent means nothing readable). Bundle `proposals` section and Proposals view: proposals and refusals with evidence, what could be lost and what is still to check; recommendations and owner decisions are shown as unavailable because neither is stored. Advisory only, no action buttons. If U3a merges before this lands, the new policy field is a D21 version bump. Not approved: U5-U8, a server, new dependencies, browser tests in CI.
+
+## U5 — Resume view — December 6, 2026
+
+Card U5 (D121; D122 default optional v2 section; D123 grant from the policy `sources` list). Bundle `resume` and a Resume view, built from the verified derived source with no new source kind or policy field: per visible project with a linked repository, the continuity fields from `from_links` and the newest observed work of linked repositories (both inferred), dormancy as an advisory hint, and what is not gathered (registry relations, Board, knowledge, memory) shown as unavailable. A hidden project or repository leaves no trace. If v2 merges before this lands, the new section is a version bump to come back for. Not approved: U6-U8, a server, new dependencies, browser tests in CI.
