@@ -1,5 +1,7 @@
 # City view projection (`portfolio-city-v2`)
 
+> **Paused (D103).** The city view was an experiment; no further city work is planned. What shipped stays as merged. See [docs/UI-PROPOSAL.md](../../docs/UI-PROPOSAL.md).
+
 Mill Board #1480 (child of #1048), decisions D62, D64–D67, D69, D70. A read-only projection of retained GitHub sync history, drawn by the static page in `web/city/` as a 3D city: one building per repository. Additive: source-read major 1, `github-sync-v3`, the sync database schema and every existing contract are unchanged.
 
 ## Document
