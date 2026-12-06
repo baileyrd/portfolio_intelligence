@@ -429,3 +429,55 @@ fn a_checkpoint_does_not_cross_retention_modes() {
         Err(ImportError::StaleCheckpoint)
     );
 }
+
+#[test]
+fn later_default_runs_and_tombstones_never_erase_retained_bytes() {
+    let p = path("no-erase");
+    let mut store = KnowledgeSqliteStore::open(&p).unwrap();
+    let b = batch(EXPORT, Coverage::Unknown);
+    import(
+        &mut store,
+        &scope(),
+        &b,
+        Retention::KeepOriginal,
+        None,
+        || false,
+    )
+    .unwrap();
+    import(
+        &mut store,
+        &scope(),
+        &b,
+        Retention::DigestOnly,
+        None,
+        || false,
+    )
+    .unwrap();
+    let edited = String::from_utf8_lossy(EXPORT).replace("Reuse the docs parser.", "Reuse it.");
+    import(
+        &mut store,
+        &scope(),
+        &batch(edited.as_bytes(), Coverage::Complete),
+        Retention::DigestOnly,
+        None,
+        || false,
+    )
+    .unwrap();
+    assert!(tombstone(&mut store, &scope(), "c1").unwrap());
+    let rec = store.record(&scope(), "c1").unwrap().unwrap();
+    assert!(rec.tombstoned);
+    assert!(
+        rec.revisions[0].original.is_some(),
+        "earlier retained bytes survive"
+    );
+    assert!(
+        rec.revisions[1].original.is_none(),
+        "the digest-only revision keeps none"
+    );
+    drop(store);
+    assert_eq!(
+        retained(&p),
+        3,
+        "all three originally kept documents still hold bytes"
+    );
+}

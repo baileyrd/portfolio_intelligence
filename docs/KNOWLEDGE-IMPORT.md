@@ -37,6 +37,8 @@ portfolio-cli knowledge-import DATABASE SCOPE_ID FORMAT INPUT [--source-id ID] [
 
 Retention is per run. Opting in on a rerun of an already-imported, unchanged document is `Unchanged` and adds no bytes after the fact (revisions are append-only); only a new or changed revision keeps them. A checkpoint is bound to the retention mode it was made under.
 
+**Retained bytes are not erased by later runs.** A later default (digest-only) run, a changed document imported without the opt-in, or a tombstone never removes or rewrites bytes an earlier opt-in run kept: revisions are append-only and tombstones only mark a document inactive (D95). Removing retained bytes needs the operator to delete the database file; the tool has no prune command.
+
 ## Not built yet
 
 Any other format, a prune command, and surfacing imported knowledge in queries.
