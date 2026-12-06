@@ -47,7 +47,7 @@ scripts/m2_scale_pilot.sh config 50  ~/pi-pilot         # allowlist: first 50 ow
 scripts/m2_scale_pilot.sh run        ~/pi-pilot         # cold, repeat, kill mid-run, restart
 ```
 
-`config` refuses to overwrite an existing `config.json`. `run` never deletes or overwrites: every database and result file goes into a new `OUT_DIR/run-<UTC time>` directory (created without `-p`, so an existing one is an error), and `config.json` is only read. Results are printed with that path.
+`config` creates `config.json` exclusively (`O_EXCL`): it fails on any existing path, including a dangling symlink, and when two invocations race only one wins. All files and directories are owner-only (`umask 077`) because they name private repositories. `run` never deletes or overwrites: every database and result file goes into a new `OUT_DIR/run-<UTC time>` directory (created without `-p`, so an existing one is an error), and `config.json` is only read. Results are printed with that path.
 
 The cap `N` limits the **allowlist** (the repositories synced). Building it still has `gh api --paginate` read the metadata of *all* repositories you own, once, before the first N by ID are kept. Raise the cap (up to ~300) for the full pilot; nothing outside the allowlist is requested by the sync itself. Set `grant_revision` higher if the token or scope changes.
 

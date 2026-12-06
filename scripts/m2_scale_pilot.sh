@@ -7,9 +7,10 @@
 # N caps the allowlist (the repositories synced). `gh api --paginate` still reads the
 # metadata of ALL owned repositories once to build it, then keeps the first N by ID.
 # `run` never deletes or overwrites: it creates a new OUT_DIR/run-<UTC time> directory
-# (plain mkdir, fails if present) for every database and result file; config.json is only read.
+# (plain mkdir, fails if present; config is created exclusively; all files owner-only) for every database and result file; config.json is only read.
 # Needs: cargo, gh, python3. Output files hold repository names: keep them private.
 set -euo pipefail
+umask 077  # results name private repositories: owner-only files and directories
 : "${PI_GH_TOKEN:?set PI_GH_TOKEN in the environment (never paste it into chat)}"
 cmd=${1:?config|run}; shift
 root=$(CDPATH= cd "$(dirname "$0")/.." >/dev/null && pwd)
@@ -18,7 +19,6 @@ cli="$root/target/release/portfolio-cli"
 case $cmd in
 config)
   n=${1:?N (repository cap, e.g. 50)}; out=${2:?OUT_DIR}; mkdir -p "$out"
-  [ ! -e "$out/config.json" ] || { echo "$out/config.json exists; use a new OUT_DIR or remove it yourself" >&2; exit 1; }
   GH_TOKEN=$PI_GH_TOKEN gh api --paginate -X GET 'user/repos?affiliation=owner&per_page=100' |
     python3 -c '
 import json, sys
@@ -30,10 +30,15 @@ while text:  # gh --paginate prints one JSON array per page
 rows = sorted(rows, key=lambda r: r["id"])[:n]
 low = lambda full: full.split("/")[0].lower() + "/" + full.split("/", 1)[1]  # adapter needs lowercase owners
 owners = sorted({r["owner"]["login"].lower() for r in rows})
+import os
+try:  # exclusive create: fails on any existing path, dangling symlinks included, and on a racing writer
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+except FileExistsError:
+    sys.exit(path + " exists; use a new OUT_DIR or remove it yourself")
 json.dump({"scope_id": "nano-github-pilot", "grant_revision": "1", "token_env": "PI_GH_TOKEN",
            "allowed_owners": owners, "repository_ids": [r["id"] for r in rows],
            "repositories": {low(r["full_name"]): r["id"] for r in rows}},
-          open(path, "w"), indent=1)
+          os.fdopen(fd, "w"), indent=1)
 print(f"{len(rows)} repositories from owners {owners}", file=sys.stderr)
 ' "$n" "$out/config.json"
   ;;
