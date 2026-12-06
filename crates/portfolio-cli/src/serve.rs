@@ -8,11 +8,14 @@
 //! on `std::net` because no HTTP dependency is approved (D14).
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// A request head larger than this is refused; there is no body to read on a GET.
 const MAX_HEAD: usize = 8 * 1024;
-const IO_TIMEOUT: Duration = Duration::from_secs(5);
+/// The whole request head must arrive within this time, not each read: a client that trickles bytes
+/// cannot hold the one-connection-at-a-time server past it.
+const HEAD_DEADLINE: Duration = Duration::from_secs(5);
+const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 const END_OF_HEAD: &[u8] = b"\r\n\r\n";
 
 /// Bind to the loopback interface only. Port 0 asks the system for a free port.
@@ -94,7 +97,8 @@ pub fn respond(head: &str, port: u16, build: &dyn Fn() -> Result<String, String>
     }
 }
 
-fn read_head(stream: &mut TcpStream) -> Option<String> {
+fn read_head(stream: &mut TcpStream, limit: Duration) -> Option<String> {
+    let deadline = Instant::now() + limit;
     let mut buf = Vec::new();
     let mut chunk = [0u8; 1024];
     loop {
@@ -102,6 +106,11 @@ fn read_head(stream: &mut TcpStream) -> Option<String> {
             return String::from_utf8(buf[..end].to_vec()).ok();
         }
         if buf.len() > MAX_HEAD {
+            return None;
+        }
+        // Each read may wait only for what is left of the overall deadline.
+        let left = deadline.checked_duration_since(Instant::now())?;
+        if left.is_zero() || stream.set_read_timeout(Some(left)).is_err() {
             return None;
         }
         match stream.read(&mut chunk) {
@@ -118,13 +127,66 @@ pub fn run(listener: &TcpListener, build: &dyn Fn() -> Result<String, String>) {
     };
     for stream in listener.incoming() {
         let Ok(mut stream) = stream else { continue };
-        let _ = stream.set_read_timeout(Some(IO_TIMEOUT));
-        let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
-        let out = match read_head(&mut stream) {
+        let _ = stream.set_write_timeout(Some(WRITE_TIMEOUT));
+        let out = match read_head(&mut stream, HEAD_DEADLINE) {
             Some(head) => respond(&head, local.port(), build),
             None => response("400 Bad Request", &[], "Bad request."),
         };
         let _ = stream.write_all(&out);
         let _ = stream.flush();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::thread;
+
+    fn pair() -> (TcpStream, TcpStream) {
+        let l = bind(0).unwrap();
+        let client = TcpStream::connect(l.local_addr().unwrap()).unwrap();
+        (client, l.accept().unwrap().0)
+    }
+
+    #[test]
+    fn a_client_that_trickles_bytes_is_cut_off_at_the_overall_deadline() {
+        let (mut client, mut server) = pair();
+        let writer = thread::spawn(move || {
+            // One byte every 60 ms never completes the head and never lets a single read time out.
+            for b in b"GET / HTTP/1.1\r\nHost: x".iter().cycle().take(100) {
+                if client.write_all(&[*b]).is_err() {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(60));
+            }
+        });
+        let started = Instant::now();
+        assert_eq!(read_head(&mut server, Duration::from_millis(300)), None);
+        let took = started.elapsed();
+        assert!(took < Duration::from_millis(900), "took {took:?}");
+        drop(server);
+        let _ = writer.join();
+    }
+
+    #[test]
+    fn a_complete_head_inside_the_deadline_is_read() {
+        let (mut client, mut server) = pair();
+        client
+            .write_all(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+            .unwrap();
+        assert_eq!(
+            read_head(&mut server, Duration::from_secs(2)).as_deref(),
+            Some("GET / HTTP/1.1\r\nHost: x")
+        );
+    }
+
+    #[test]
+    fn an_oversized_head_is_refused() {
+        let (mut client, mut server) = pair();
+        let big = vec![b'a'; MAX_HEAD + 2048];
+        thread::spawn(move || {
+            let _ = client.write_all(&big);
+        });
+        assert_eq!(read_head(&mut server, Duration::from_secs(2)), None);
     }
 }
