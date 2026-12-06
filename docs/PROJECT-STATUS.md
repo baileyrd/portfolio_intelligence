@@ -241,7 +241,9 @@ Stacked on the #1031 residual. Adds an end-to-end cohort test (five pinned fixtu
 
 ## M4.1 / #1033 — conversation/Markdown export import — November 30, 2026
 
-Offline import only; it takes no position on the #1026/#1027 deferrals or the #1425 gate, and no decision row is recorded here. Domain `knowledge`, app `knowledge_import` (port, in-memory store, idempotent/cancellable import, tombstones), adapter parser for Markdown and ChatGPT `conversations.json`, fixture `fixtures/knowledge/conversations.json`. See [KNOWLEDGE-IMPORT.md](KNOWLEDGE-IMPORT.md). Not built: persistent store, CLI wiring, any other format. Pending independent review and exact-head CI.
+Offline import only; it takes no position on the #1026/#1027 deferrals or the #1425 gate, and no decision row is recorded here. Domain `knowledge`, app `knowledge_import` (port, in-memory store, idempotent/cancellable import, tombstones), adapter parser for Markdown and ChatGPT `conversations.json`, fixture `fixtures/knowledge/conversations.json`. See [KNOWLEDGE-IMPORT.md](KNOWLEDGE-IMPORT.md). Not built: any other format.
+
+Follow-up (D95, D96, December 5, 2026): persistent SQLite `KnowledgeSqliteStore` in its own file and `portfolio-cli knowledge-import`; the port became fallible. Owner decision 2026-12-06: store extracted records and a source digest by default; original bytes only with the explicit `--retain-original` opt-in. Tests in `portfolio-adapters/tests/knowledge_store.rs` and `portfolio-cli/tests/knowledge_import.rs`. Pending independent review and exact-head CI.
 
 ## M4.2 / #1034 — RemindMe retrieval and provenance — November 30, 2026
 
