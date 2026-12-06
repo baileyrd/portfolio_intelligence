@@ -68,12 +68,20 @@ pub fn build(input: &Input, visible: Option<&BTreeSet<String>>) -> Value {
         .cloned()
         .collect();
     let graph = Graph {
+        // Every edge that touches a hidden subject is dropped. A visible subject whose only declared
+        // prerequisites were hidden also loses its entry: the graph treats "has an entry" as "known",
+        // so keeping an empty entry would make a visible subject look like a declared leaf (no known
+        // blocker) exactly when a hidden prerequisite exists, and unknown when it does not. An entry
+        // that was empty to begin with is the operator's own statement and stays.
         prerequisites: input
             .graph
             .prerequisites
             .iter()
             .filter(|(k, _)| sees(k))
-            .map(|(k, v)| (k.clone(), v.iter().filter(|n| sees(n)).cloned().collect()))
+            .filter_map(|(k, v)| {
+                let seen: BTreeSet<String> = v.iter().filter(|n| sees(n)).cloned().collect();
+                (!seen.is_empty() || v.is_empty()).then(|| (k.clone(), seen))
+            })
             .collect::<BTreeMap<_, _>>(),
         resolved: input
             .graph

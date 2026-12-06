@@ -408,6 +408,11 @@ fn build_workbench(args: &[String]) -> Result<Built> {
     let extra = match args.get(8) {
         Some(manifest) => {
             let base = Path::new(manifest).parent().unwrap_or(Path::new("."));
+            // Every file the manifest names is an input the output must not be, whether or not this grant
+            // reads it (a handoff database is only opened when a repository is granted).
+            inputs
+                .borrow_mut()
+                .extend(manifest_paths(&std::fs::read(manifest)?, base));
             workbench::sources_from_manifest(
                 &std::fs::read(manifest)?,
                 &|p| {
@@ -443,6 +448,23 @@ fn build_workbench(args: &[String]) -> Result<Built> {
         bundle,
         inputs: inputs.into_inner(),
     })
+}
+
+/// Every `path` and `config` a sources manifest names, resolved beside the manifest. Unparseable input
+/// yields none: the manifest is refused with its own error right after.
+fn manifest_paths(manifest: &[u8], base: &Path) -> Vec<PathBuf> {
+    let Ok(v) = serde_json::from_slice::<serde_json::Value>(manifest) else {
+        return Vec::new();
+    };
+    let Some(sources) = v.get("sources").and_then(|s| s.as_array()) else {
+        return Vec::new();
+    };
+    sources
+        .iter()
+        .flat_map(|e| ["path", "config"].map(|k| e.get(k).and_then(|p| p.as_str())))
+        .flatten()
+        .map(|p| base.join(p))
+        .collect()
 }
 
 fn main() {
