@@ -237,11 +237,13 @@ Stacked on #1030. Adds the additive [capability evidence contract](../contracts/
 
 ## M3.5 / #1032 — capability inventory acceptance evidence — November 30, 2026
 
-Stacked on the #1031 residual. Adds an end-to-end cohort test (five pinned fixture repositories through inventory, graph, evidence and impact queries, with golden counts and false-overlap checks) and the [acceptance report](M3-CAPABILITY-ACCEPTANCE.md) with reuse seams and explicit semantic-coverage gaps. The Rusty Mill/Converge comparison is **not** done (interfaces unavailable). **No independent acceptance is recorded; #1032 stays open (D6, D41).**
+Stacked on the #1031 residual. Adds an end-to-end cohort test (five pinned fixture repositories through inventory, graph, evidence and impact queries, with golden counts and false-overlap checks) and the [acceptance report](M3-CAPABILITY-ACCEPTANCE.md) with reuse seams and explicit semantic-coverage gaps. The Rusty Mill comparison is now recorded (2026-12-05, docs only, pinned `79c7b48`: no code reuse, possible later source of resolved edges); the Converge part stays open (private repository, no grant; its dependency graph is only planned, Board #873). **No independent acceptance is recorded; #1032 stays open (D6, D41).**
 
 ## M4.1 / #1033 — conversation/Markdown export import — November 30, 2026
 
-Offline import only; it takes no position on the #1026/#1027 deferrals or the #1425 gate, and no decision row is recorded here. Domain `knowledge`, app `knowledge_import` (port, in-memory store, idempotent/cancellable import, tombstones), adapter parser for Markdown and ChatGPT `conversations.json`, fixture `fixtures/knowledge/conversations.json`. See [KNOWLEDGE-IMPORT.md](KNOWLEDGE-IMPORT.md). Not built: persistent store, CLI wiring, any other format. Pending independent review and exact-head CI.
+Offline import only; it takes no position on the #1026/#1027 deferrals or the #1425 gate, and no decision row is recorded here. Domain `knowledge`, app `knowledge_import` (port, in-memory store, idempotent/cancellable import, tombstones), adapter parser for Markdown and ChatGPT `conversations.json`, fixture `fixtures/knowledge/conversations.json`. See [KNOWLEDGE-IMPORT.md](KNOWLEDGE-IMPORT.md). Not built: any other format.
+
+Follow-up (D95, D96, December 5, 2026): persistent SQLite `KnowledgeSqliteStore` in its own file and `portfolio-cli knowledge-import`; the port became fallible. Owner decision 2026-12-06: store extracted records and a source digest by default; original bytes only with the explicit `--retain-original` opt-in. Tests in `portfolio-adapters/tests/knowledge_store.rs` and `portfolio-cli/tests/knowledge_import.rs`. Pending independent review and exact-head CI.
 
 ## M4.2 / #1034 — RemindMe retrieval and provenance — November 30, 2026
 
@@ -257,7 +259,9 @@ Stacked on M4.3. Domain `initiative`, app `knowledge_candidates::extract`, annot
 
 ## M4.5 / #1037 — resumption context — November 30, 2026
 
-Stacked on M4.4. Domain `continuity`, app `continuity::from_candidates`, CLI `resume`, golden fixtures under `fixtures/continuity/`. See [RESUMPTION-CONTEXT.md](RESUMPTION-CONTEXT.md). The #1026 dormancy piece it needs is an advisory hint inside this context; link inference and commit/release observations are not built. Pending independent review and exact-head CI.
+Stacked on M4.4. Domain `continuity`, app `continuity::from_candidates`, CLI `resume`, golden fixtures under `fixtures/continuity/`. See [RESUMPTION-CONTEXT.md](RESUMPTION-CONTEXT.md). The #1026 dormancy piece it needs is an advisory hint inside this context; commit/release observations are not built. Pending independent review and exact-head CI.
+
+Link inference increment ([D94](handoff/DECISIONS.md)): app `continuity::from_links` maps derive name-match candidates (`inferred`, `uncertain`), grant-visible registry relations and caller-supplied Board card links (`observed`) into cited `dependencies` observations; no new matching, field, contract or dependency. README/doc cross-references and live reads are not built. **#1037 not Done.** Pending independent review and exact-head CI.
 
 ## M2.4a / #1026 residuals, first increment — December 4, 2026
 
@@ -292,6 +296,10 @@ Base: main `34f4681` (PR #90). [D89, D92, D93](handoff/DECISIONS.md): `portfolio
 Review fix (owner, PR #91): returned items no longer carry the whole-source snapshot digest or the source's own completeness, which could differ only because a hidden repository was in the source; `snapshot_complete` is scoped to the visible view, and a test compares separately derived documents with and without hidden repositories byte for byte.
 Second review fix (Codex P1): link `shared_repository`/`multiple_repositories` flags are recomputed from authorized links; a test compares separately derived documents with a hidden repository or project.
 
+Base: main `d72af19` (PR #91). D81 lifted the #1027 deferral. Adds the synthetic 300-repository harness `crates/portfolio-adapters/tests/scale_300.rs` (repeat sync, interruption restart, rate limit, access loss, revoked grant over the real adapter and store), the operator script `scripts/m2_scale_pilot.sh` and [M2-SCALE-PILOT.md](M2-SCALE-PILOT.md) with measured synthetic results, live commands and pass/fail criteria. No production code, dependency, contract or schema change. The operator ran a 50-repository live pilot on 2026-12-05 (cold, repeat, kill and restart all met the criteria; read from result files, not independently reproduced; 300-scale evidence is synthetic only). **#1027 stays open.** Pending independent exact-head review and CI; no self-approval, merge or Done.
+
+PR #96 review follow-up (owner): `scripts/m2_scale_pilot.sh run` no longer deletes or overwrites anything (new `run-<UTC time>` directory per run, `config` refuses to overwrite) and the docs distinguish the repository cap from the full-metadata `gh --paginate` read. Reported 50-repository evidence is unchanged. Tested with synthetic local files only. Second follow-up: `config` creates its file exclusively (existing path, dangling symlink and racing writers all fail without writing) and the script runs under `umask 077`; checked with synthetic local fixtures including six concurrent invocations and a forced run-directory collision.
+
 ## M5 gaps / #1040, #1041 — CLI and persistence — December 5, 2026
 
-Owner direction "Work the gaps" (D81, D84); defaults in [D95](handoff/DECISIONS.md). Adds `portfolio-cli recommend`, `propose` and `proposals` and a separate append-only SQLite handoff history that keeps proposals and refusals as evidence ([contract](../contracts/v2/HANDOFF.md)). The open-and-verify logic is shared with the development history (`sqlite_guard`). No new contract version, dependency or change to existing stores. Inputs are caller-supplied files; no extractor produces them yet. Pending independent exact-head review and CI; no self-approval, merge or Done.
+Owner direction "Work the gaps" (D81, D84); defaults in [D97](handoff/DECISIONS.md). Adds `portfolio-cli recommend`, `propose` and `proposals` and a separate append-only SQLite handoff history that keeps proposals and refusals as evidence ([contract](../contracts/v2/HANDOFF.md)). The open-and-verify logic is shared with the development history (`sqlite_guard`). No new contract version, dependency or change to existing stores. Inputs are caller-supplied files; no extractor produces them yet. Pending independent exact-head review and CI; no self-approval, merge or Done.

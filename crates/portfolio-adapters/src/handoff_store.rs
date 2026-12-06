@@ -1,4 +1,4 @@
-//! Append-only history of handoff proposals and refusals in its own SQLite file (D95, shape of
+//! Append-only history of handoff proposals and refusals in its own SQLite file (D97, shape of
 //! D90). Records have no approved state; the owner decides elsewhere. Rows are never updated or
 //! deleted by the tool, and a foreign or changed file is refused before any write.
 use crate::sqlite_guard::{open_exact, unavailable};
