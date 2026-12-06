@@ -27,7 +27,7 @@ Reading it:
 
 ## Live pilot result (2026-12-05, 50 repositories)
 
-Run by the operator on a Linux x86_64 host (AMD Ryzen AI MAX+ 395) at `de2171d`, cap 50 owned `baileyrd` repositories (44 private, 2 forks, 1 archived), token Metadata: read. Error files empty; no token in any output.
+Run by the operator with the script as of `de2171d` (before the output guard below; it wrote into `OUT_DIR` directly) on a Linux x86_64 host (AMD Ryzen AI MAX+ 395) at `de2171d`, cap 50 owned `baileyrd` repositories (44 private, 2 forks, 1 archived), token Metadata: read. Error files empty; no token in any output.
 
 | Run | Exit | Seconds | Complete | Pages | New inputs | Not modified |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -47,9 +47,11 @@ scripts/m2_scale_pilot.sh config 50  ~/pi-pilot         # allowlist: first 50 ow
 scripts/m2_scale_pilot.sh run        ~/pi-pilot         # cold, repeat, kill mid-run, restart
 ```
 
-Raise the cap (up to ~300) for the full pilot; the allowlist is the config, nothing outside it is requested. Set `grant_revision` higher if the token or scope changes.
+`config` refuses to overwrite an existing `config.json`. `run` never deletes or overwrites: every database and result file goes into a new `OUT_DIR/run-<UTC time>` directory (created without `-p`, so an existing one is an error), and `config.json` is only read. Results are printed with that path.
 
-Send back `summary.txt`, `cold.json`, `repeat.json`, `restart.json` (no token appears in any of them).
+The cap `N` limits the **allowlist** (the repositories synced). Building it still has `gh api --paginate` read the metadata of *all* repositories you own, once, before the first N by ID are kept. Raise the cap (up to ~300) for the full pilot; nothing outside the allowlist is requested by the sync itself. Set `grant_revision` higher if the token or scope changes.
+
+Send back `summary.txt`, `cold.json`, `repeat.json`, `restart.json` from the new `run-*` directory (no token appears in any of them).
 
 Pass criteria:
 - cold: exit 0 (or 2 with every stale endpoint named), `new_inputs` ≈ repositories reached.
