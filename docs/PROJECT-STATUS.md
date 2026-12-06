@@ -321,3 +321,5 @@ view so hidden repositories leave no trace); the page gains an Activity view and
 moved to direction B (light ground, teal bar, provenance as line style plus the word). No agent-query contract change.
 Not approved: U3-U8, a server, sharing, new dependencies, browser tests in CI. The `portfolio-adapters` fixtures
 failure is pre-existing (identical on a clean checkout).
+
+U1 review fixes (PR #103): derived freshness is scoped to the current grant and counts visible repositories read only in part; the derived file's binding is checked in U1 itself (entries name a `config`) and its version and advisory marker use the shared check; the registry row shows `observed_at: null` plus a labelled `cutoff` instead of passing the query cutoff off as an observation; an output path that aliases any input is refused before writing.

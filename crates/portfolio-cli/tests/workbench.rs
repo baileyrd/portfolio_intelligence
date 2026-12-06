@@ -87,6 +87,17 @@ fn build_with(
     name: &str,
     manifest: Option<&std::path::Path>,
 ) -> (std::process::Output, String) {
+    build_at(dir, db, sources, name, manifest, "2026-11-12T00:00:00Z")
+}
+/// Like `build_with` at a chosen knowledge cutoff.
+fn build_at(
+    dir: &std::path::Path,
+    db: &std::path::Path,
+    sources: &[SourceRef],
+    name: &str,
+    manifest: Option<&std::path::Path>,
+    cutoff: &str,
+) -> (std::process::Output, String) {
     let policy = dir.join(format!("{name}.policy.json"));
     std::fs::write(&policy, serde_json::to_vec(sources).unwrap()).unwrap();
     let out = dir.join(format!("{name}.html"));
@@ -96,7 +107,7 @@ fn build_with(
         "reg".as_ref(),
         policy.as_os_str(),
         out.as_os_str(),
-        "2026-11-12T00:00:00Z".as_ref(),
+        cutoff.as_ref(),
         "2026-11-12T00:00:00Z".as_ref(),
         "2026-11-01T00:00:00Z".as_ref(),
     ];
@@ -140,7 +151,14 @@ fn page_is_self_contained_and_holds_the_query_answers() {
     assert_eq!(src.len(), 1);
     assert_eq!(src[0]["id"], "registry");
     assert_eq!(src[0]["state"], "complete");
-    assert_eq!(src[0]["observed_at"], "2026-11-12T00:00:00Z");
+    assert!(
+        src[0]["observed_at"].is_null(),
+        "the registry has no reliable observation time"
+    );
+    assert_eq!(
+        src[0]["cutoff"], "2026-11-12T00:00:00Z",
+        "the query cutoff is labelled as such"
+    );
     assert_eq!(b["projects"].as_array().unwrap().len(), 2);
     assert_eq!(b["details"].as_array().unwrap().len(), 2);
     assert!(!b["duplicates"].as_array().unwrap().is_empty());
@@ -287,8 +305,10 @@ fn a_verified_derived_source_feeds_the_activity_section_and_the_freshness_table(
     );
     let (_, page) = build_with(&dir, &db, &sources, "cut", Some(&cut));
     let b = bundle(&page);
-    assert_eq!(b["sources"][1]["state"], "partial");
-    assert_eq!(b["sources"][1]["gaps"].as_array().unwrap().len(), 2);
+    // The run stopped early and listed repositories 7 and 9 as unread, but neither is in this registry's
+    // view, so nothing visible is missing: whole-source figures are not shown (D43).
+    assert_eq!(b["sources"][1]["state"], "complete");
+    assert!(b["sources"][1]["gaps"].as_array().unwrap().is_empty());
     // No manifest: the section exists and says there is no source.
     let (_, plain) = build(&dir, &db, &sources, "plain");
     assert_eq!(
@@ -312,6 +332,12 @@ fn a_bad_manifest_is_refused_and_writes_no_page() {
     let mut foreign = derived(true, &[], &binding("1"));
     foreign["contract"] = json!("portfolio-development-derived-v9");
     put("foreign.json", &foreign);
+    let mut v2 = derived(true, &[], &binding("1"));
+    v2["schema_version"] = json!(2);
+    put("v2.json", &v2);
+    let mut unadvised = derived(true, &[], &binding("1"));
+    unadvised["advisory"] = json!(false);
+    put("unadvised.json", &unadvised);
     let entry = |id: &str, path: &str, config: Option<&str>| {
         let mut e = json!({"id": id, "label": "A", "kind": "derived", "path": path});
         if let Some(c) = config {
@@ -328,6 +354,14 @@ fn a_bad_manifest_is_refused_and_writes_no_page() {
         (
             "foreign contract",
             json!([entry("a", "foreign.json", Some(&cfg))]),
+        ),
+        (
+            "schema version 2",
+            json!([entry("a", "v2.json", Some(&cfg))]),
+        ),
+        (
+            "not advisory",
+            json!([entry("a", "unadvised.json", Some(&cfg))]),
         ),
         (
             "no config to check the binding",
@@ -418,4 +452,224 @@ fn the_page_shows_applicability_and_selection_qualifiers() {
     ] {
         assert!(page.contains(needle), "template renders {needle}");
     }
+}
+
+/// A derived document over repositories 1 and 2. `partial_repo` is observed only in part.
+fn derived_p(
+    complete: bool,
+    unavailable: &[u64],
+    partial_repo: Option<u64>,
+    bound_to: &str,
+) -> Value {
+    let obs = |repo: u64| {
+        json!({"repo_id": repo, "kind": "meaningful_work", "occurred_at": "2026-06-02T00:00:00Z",
+        "description": "last merged pull request", "complete": partial_repo != Some(repo), "flags": []})
+    };
+    json!({
+        "schema_version": 1, "contract": "portfolio-development-derived-v1", "analyzer": "test",
+        "advisory": true, "now": "2026-12-05T00:00:00Z", "window_days": 180,
+        "snapshot_generated_at": "2026-12-04T09:30:00Z", "source_binding": bound_to,
+        "snapshot_sha256": "0".repeat(64), "complete": complete, "unavailable": unavailable,
+        "observations": [obs(1), obs(2)], "links": [], "dormancy": []
+    })
+}
+fn put(dir: &std::path::Path, name: &str, v: &Value) {
+    std::fs::write(dir.join(name), serde_json::to_vec(v).unwrap()).unwrap();
+}
+fn entry(id: &str, path: &str, config: &str) -> Value {
+    json!({"id": id, "label": "Activity </script><b>", "kind": "derived", "path": path, "config": config})
+}
+/// The sources without repository 2 (its registry evidence), as a narrower grant.
+fn without_repo_two(sources: &[SourceRef]) -> Vec<SourceRef> {
+    sources
+        .iter()
+        .filter(|s| s.record_id != "2" && !s.record_id.starts_with("docs/r2.md"))
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn the_registry_row_does_not_pass_a_query_cutoff_off_as_an_observation() {
+    let dir = std::env::temp_dir().join(format!("wb-c-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (db, sources) = publish(&dir, true);
+    let (_, one) = build_at(&dir, &db, &sources, "c1", None, "2026-11-12T00:00:00Z");
+    let (_, two) = build_at(&dir, &db, &sources, "c2", None, "2026-11-20T00:00:00Z");
+    let (a, b) = (bundle(&one), bundle(&two));
+    assert!(a["sources"][0]["observed_at"].is_null() && b["sources"][0]["observed_at"].is_null());
+    assert_eq!(a["sources"][0]["cutoff"], "2026-11-12T00:00:00Z");
+    assert_eq!(b["sources"][0]["cutoff"], "2026-11-20T00:00:00Z");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_output_path_that_is_also_an_input_is_refused_and_the_input_is_untouched() {
+    let dir = std::env::temp_dir().join(format!("wb-alias-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (db, sources) = publish(&dir, true);
+    let cfg = config(&dir, "1");
+    put(
+        &dir,
+        "whole.json",
+        &derived_p(true, &[], None, &binding("1")),
+    );
+    let m = manifest(&dir, "al", json!([entry("a", "whole.json", &cfg)]));
+    let policy = dir.join("al.policy.json");
+    std::fs::write(&policy, serde_json::to_vec(&sources).unwrap()).unwrap();
+    let run = |output: &std::path::Path| {
+        Command::new(env!("CARGO_BIN_EXE_portfolio-cli"))
+            .args([
+                "workbench".as_ref(),
+                db.as_os_str(),
+                "reg".as_ref(),
+                policy.as_os_str(),
+                output.as_os_str(),
+                "2026-11-12T00:00:00Z".as_ref(),
+                "2026-11-12T00:00:00Z".as_ref(),
+                "2026-11-01T00:00:00Z".as_ref(),
+                m.as_os_str(),
+            ])
+            .output()
+            .unwrap()
+    };
+    for target in [
+        m.clone(),
+        dir.join("whole.json"),
+        dir.join(&cfg),
+        policy.clone(),
+        db.clone(),
+        dir.join(".").join("whole.json"),
+    ] {
+        let before = std::fs::read(&target).unwrap();
+        let o = run(&target);
+        assert_eq!(o.status.code(), Some(1), "{}", target.display());
+        assert_eq!(
+            std::fs::read(&target).unwrap(),
+            before,
+            "{} must be untouched",
+            target.display()
+        );
+    }
+    // A fresh output path still works.
+    assert_eq!(run(&dir.join("fresh.html")).status.code(), Some(0));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn derived_freshness_counts_only_what_the_grant_can_see() {
+    let dir = std::env::temp_dir().join(format!("wb-fresh-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (db, sources) = publish(&dir, true);
+    let cfg = config(&dir, "1");
+    put(
+        &dir,
+        "whole.json",
+        &derived_p(true, &[], None, &binding("1")),
+    );
+    // Hidden-looking ids (7, 9) are not in the registry at all; repository 2 is.
+    put(
+        &dir,
+        "cut.json",
+        &derived_p(false, &[7, 9], None, &binding("1")),
+    );
+    put(
+        &dir,
+        "partial.json",
+        &derived_p(true, &[], Some(1), &binding("1")),
+    );
+    put(
+        &dir,
+        "two-unread.json",
+        &derived_p(true, &[2], None, &binding("1")),
+    );
+    let run = |file: &str, grant: &[SourceRef], tag: &str| {
+        let m = manifest(&dir, tag, json!([entry("activity", file, &cfg)]));
+        let (o, page) = build_with(&dir, &db, grant, tag, Some(&m));
+        assert_eq!(
+            o.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+        assert!(
+            !page.contains("</script><b>"),
+            "markup in a label stays inert"
+        );
+        bundle(&page)
+    };
+    let b = run("whole.json", &sources, "w");
+    let s = &b["sources"][1];
+    assert_eq!(
+        s["observed_at"], "2026-12-04T09:30:00Z",
+        "the source's own time, not the snapshot's"
+    );
+    assert_eq!(s["state"], "complete");
+    // Unobserved repositories the caller cannot see are not counted, so the row is still complete.
+    assert_eq!(
+        run("cut.json", &sources, "c")["sources"][1]["state"],
+        "complete"
+    );
+    // A visible repository read only in part is a gap even when the run listed everything.
+    let p = &run("partial.json", &sources, "p")["sources"][1];
+    assert_eq!(p["state"], "partial");
+    assert_eq!(p["gaps"][0], "1 repositories were observed only in part");
+    // A visible repository that was not observed is a gap ...
+    let u = &run("two-unread.json", &sources, "u")["sources"][1];
+    assert_eq!(u["state"], "partial");
+    // ... and the same file under a grant that hides it shows nothing about it.
+    let narrow = without_repo_two(&sources);
+    let h = run("two-unread.json", &narrow, "h");
+    assert_eq!(h["sources"][1]["state"], "complete");
+    assert!(h["sources"][1]["gaps"].as_array().unwrap().is_empty());
+    // Whole bundle: two derived files that differ only in the hidden repository give identical bundles.
+    put(
+        &dir,
+        "hidden-a.json",
+        &derived_p(true, &[], None, &binding("1")),
+    );
+    put(
+        &dir,
+        "hidden-b.json",
+        &derived_p(false, &[2, 7], Some(2), &binding("1")),
+    );
+    assert_eq!(
+        run("hidden-a.json", &narrow, "ha")["sources"],
+        run("hidden-b.json", &narrow, "hb")["sources"],
+        "a hidden-only change must not change the visible freshness"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_hidden_only_change_to_the_derived_file_leaves_the_whole_bundle_unchanged() {
+    let dir = std::env::temp_dir().join(format!("wb-hid-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (db, sources) = publish(&dir, true);
+    let cfg = config(&dir, "1");
+    let narrow = without_repo_two(&sources);
+    let page_for = |file: &str, tag: &str| {
+        let m = manifest(&dir, tag, json!([entry("activity", file, &cfg)]));
+        let (o, page) = build_with(&dir, &db, &narrow, tag, Some(&m));
+        assert_eq!(
+            o.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+        bundle(&page)
+    };
+    // Same visible repository 1; repository 2 (hidden) read fully vs unread, run complete vs stopped.
+    put(&dir, "a.json", &derived_p(true, &[], None, &binding("1")));
+    put(
+        &dir,
+        "b.json",
+        &derived_p(false, &[2, 7, 9], Some(2), &binding("1")),
+    );
+    let (a, b) = (page_for("a.json", "a"), page_for("b.json", "b"));
+    assert_eq!(
+        a, b,
+        "Activity items, Sources and every other section must not depend on hidden repositories"
+    );
+    assert!(!a.to_string().contains("repo-gh-2"));
+    let _ = std::fs::remove_dir_all(&dir);
 }
