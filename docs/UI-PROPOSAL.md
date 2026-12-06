@@ -1,6 +1,6 @@
 # UI proposal: one UI for all derived data and insights
 
-Status: **proposal, decides nothing** (D104). The owner picks the shape; the choice is then recorded as a new row in `docs/handoff/DECISIONS.md`. No UI code is built from this document until that happens. Public-safe (D98): it names only what current docs already state.
+Status: **proposal; shape chosen, nothing else approved.** The owner's choice of shape (option A/C below: extend the workbench snapshot, server later) is recorded as D105 (relayed Hearth card tap, 2026-12-06). Four things stay separate and are **not** decided by it: (1) shape (decided, D105); (2) approval of a `portfolio-workbench-v2` bundle version (D21); (3) implementation of any card; (4) deployment, sharing or hosting. No UI code is built from this document until the owner approves the cards.
 
 Trigger: the owner paused the city view (D103) and asked for "a UI that provides all the data and insights derived."
 
@@ -10,7 +10,7 @@ Read-only and advisory (D1, D9); observed, inferred, planned and approved stay v
 
 ## 1. Inventory: what PI derives, and where it shows
 
-"Workbench" = `portfolio-cli workbench` (#1048, `contracts/v2/WORKBENCH.md`): four views over the registry query layer. Everything else is reachable only as CLI JSON or MCP today.
+"Workbench" = `portfolio-cli workbench` (#1048, `contracts/v2/WORKBENCH.md`): four views over the registry query layer. Most of the rest is reachable as CLI JSON or MCP today, but not all: scoring, what-if and the priority report (row 15) and the evidence store (row 18) have no CLI, MCP or registry query yet, so a UI could not read them through today's query layer; they need a new query or read command first (a contract decision).
 
 | # | Data or insight | Produced by | Contract | Shown in workbench? |
 |---|---|---|---|---|
@@ -41,7 +41,8 @@ Reading: rows 1-7 are covered. Row 8 is the biggest gap because the data is alre
 
 **A. Extend the workbench (static, self-contained HTML snapshot).**
 Add views to the existing page; `workbench` gains optional inputs for the extra sources. Same stack: plain HTML, CSS and JS, no dependency, no build step, no network, CSP `default-src 'none'`, `textContent` only.
-- For: zero new dependencies; already accepted by the owner (#1048); no listener, so nothing to secure; revocation works the same way (regenerate, delete the old file); offline and shareable as one file.
+- For: zero new dependencies; already accepted by the owner (#1048); no listener, so nothing to secure; offline, one file. Regenerating applies the current grants and policy **only to the new snapshot**: it cannot revoke, recall or erase older copies of an earlier snapshot that were saved, copied or sent elsewhere (already documented in `docs/M7-OPERATOR.md`).
+- Sensitivity and audience: the file embeds all authorized data in clear text (evidence text, knowledge, proposals), so it is as sensitive as its most sensitive embedded source. Treat it as local operator output for the person who holds the grant. Sharing it is a separate owner decision per audience; a copy given to someone outside the grant cannot be taken back. Each new view that embeds a source (knowledge, evidence, memories) must state that source's audience and show it in the page header.
 - Against: a snapshot, not live, so it is stale until regenerated; one command takes many file arguments; the page holds all data it was built with (already documented risk); heavy views (knowledge text, evidence) grow the file.
 - Contract: the embedded bundle schema `portfolio-workbench-v1` gains sections. Adding sections to a closed schema is a version bump (D21), so `portfolio-workbench-v2`.
 
@@ -62,7 +63,7 @@ Ship A. If staleness hurts in real use, add B later behind the same view code, s
 
 **Option C, starting as A.** Extend the workbench, read-only, offline, no new dependency, with views for rows 8-19 in priority order below. Write the page against one data seam so a loopback server can be added later without rewriting views. Do not build the server now; if wanted, it is its own owner-approved card.
 
-Why: it matches D7 (same services), D14 (no dependency), D43 (regenerate on any grant change), and the owner already accepted the workbench. The one real cost is staleness; the header already shows knowledge and effective times on every view, and the new views will show each source's own observation time (D10) so staleness is visible, not hidden.
+Why: it matches D7 (same services), D14 (no dependency), D43 (regenerate after any grant change, for the new snapshot only; older copies stay as they were), and the owner already accepted the workbench. The one real cost is staleness; the header already shows knowledge and effective times on every view, and the new views will show each source's own observation time (D10) so staleness is visible, not hidden.
 
 Needs the owner's call (escalation list): a `workbench-v2` bundle version (D21), whether new sources are read at snapshot time through a single operator manifest file (recommended: one `SOURCES_JSON` argument instead of ten positional arguments), and later any server, library, write path or new query.
 
@@ -99,7 +100,8 @@ City view: paused (D103); nothing deleted, nothing extended. Any write path, app
 
 ## 7. Open points for the owner
 
-1. Shape: A/C (recommended), B, or other.
-2. If C or A: accept `portfolio-workbench-v2` and a `SOURCES_JSON` manifest.
+1. Shape: **decided**, D105 (extend the workbench, server later). Listed only so the four separate approvals stay visible.
+2. Still open, needs approval: accept `portfolio-workbench-v2` and a `SOURCES_JSON` manifest.
 3. Whether row 15 (priority what-if) should get a query now (U7) or wait.
 4. Whether browser tests should run in CI (U8).
+5. Audience and sensitivity of each embedded source, and who may receive a snapshot (see Option A).
