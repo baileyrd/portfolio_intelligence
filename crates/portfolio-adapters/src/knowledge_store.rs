@@ -1,4 +1,4 @@
-//! Persistent knowledge store in its own SQLite file (D95). Never the sync, registry or
+//! Persistent knowledge store in its own SQLite file (D95). Raw export bytes are stored only on explicit opt-in; the source digest always. Never the sync, registry or
 //! development-history database. Revisions are append-only (triggers refuse UPDATE and DELETE);
 //! only the tombstone flag changes. A foreign, future or altered file is refused before any write.
 use portfolio_app::knowledge_import::{KnowledgeStore, Record, Revision};
@@ -13,7 +13,7 @@ const VERSION: i64 = 1;
 const SCHEMA: &str = "
 CREATE TABLE revisions(
   scope TEXT NOT NULL, source_id TEXT NOT NULL, seq INTEGER NOT NULL,
-  sha256 TEXT NOT NULL, document TEXT NOT NULL, original BLOB NOT NULL,
+  sha256 TEXT NOT NULL, document TEXT NOT NULL, original BLOB,
   PRIMARY KEY(scope, source_id, seq)) WITHOUT ROWID;
 CREATE TABLE tombstones(scope TEXT NOT NULL, source_id TEXT NOT NULL, PRIMARY KEY(scope, source_id)) WITHOUT ROWID;
 CREATE TRIGGER revisions_no_update BEFORE UPDATE ON revisions BEGIN SELECT RAISE(ABORT, 'append-only'); END;
@@ -92,7 +92,7 @@ impl KnowledgeStore for KnowledgeSqliteStore {
                 Ok((
                     r.get::<_, String>(0)?,
                     r.get::<_, String>(1)?,
-                    r.get::<_, Vec<u8>>(2)?,
+                    r.get::<_, Option<Vec<u8>>>(2)?,
                 ))
             })
             .map_err(store_error)?;
@@ -101,9 +101,12 @@ impl KnowledgeStore for KnowledgeSqliteStore {
             let (digest, document, original) = row.map_err(store_error)?;
             let document: portfolio_domain::knowledge::KnowledgeDocument =
                 serde_json::from_str(&document).map_err(store_error)?;
-            // A row whose bytes no longer match its digest is corrupt: refuse, never serve it.
+            // The source digest is always kept; retained bytes (opt-in only) must match it.
+            // A row that no longer does is corrupt: refuse, never serve it.
             if document.sha256 != digest
-                || portfolio_domain::knowledge::sha256_hex(&original) != digest
+                || original
+                    .as_deref()
+                    .is_some_and(|b| portfolio_domain::knowledge::sha256_hex(b) != digest)
             {
                 return Err(ImportError::Store);
             }

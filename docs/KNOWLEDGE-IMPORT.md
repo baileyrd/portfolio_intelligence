@@ -13,7 +13,7 @@ Everything else is rejected, not guessed. No other format parser and no new depe
 
 ## Behaviour
 
-- Original bytes are kept per revision with their SHA-256; the artifact digest is recorded on the batch.
+- Each revision keeps the extracted records and the SHA-256 of its source bytes; the artifact digest is recorded on the batch. The original bytes themselves are kept only on explicit opt-in (`Retention::KeepOriginal`, CLI `--retain-original`); by default no raw payload is stored (D95).
 - Repeat import of identical bytes is `Unchanged`. Changed bytes append a revision; old revisions are never rewritten.
 - Deletion: only an explicit tombstone, or a batch the operator declares `Coverage::Complete`. Coverage defaults to `Unknown` and then nothing is ever tombstoned. Tombstones keep every revision. A reappearing document is `Restored`.
 - Cancellation is polled between documents. Stored documents are whole; a `Checkpoint` (digest of scope, artifact and the ordered document sequence, plus a count) resumes only the same batch under the same scope; any other batch, scope or an out-of-range count is refused before anything is written.
@@ -27,13 +27,15 @@ Coverage is only the supplied artifact. ChatGPT history crawling, Project operat
 
 ## Persistent store and CLI (D95, D96)
 
-`KnowledgeSqliteStore` (adapter `knowledge_store`) keeps everything in its own SQLite file (application ID `0x50494B53`, schema v1); the sync, registry and development-history files are untouched. Revisions (parsed document, original bytes, digest) are append-only: triggers refuse UPDATE and DELETE, a row whose bytes no longer match its digest is refused on read, and a foreign, future or altered file is refused on open. A revision and its cleared tombstone are written in one transaction. The `KnowledgeStore` port is fallible (`ImportError::Store`). The file holds raw private conversation bytes; the tool never prunes it.
+`KnowledgeSqliteStore` (adapter `knowledge_store`) keeps everything in its own SQLite file (application ID `0x50494B53`, schema v1); the sync, registry and development-history files are untouched. Revisions (parsed document, source digest and, only on opt-in, the original bytes) are append-only: triggers refuse UPDATE and DELETE, retained bytes that no longer match the digest are refused on read (a digest-only row has none to check), and a foreign, future or altered file is refused on open. A revision and its cleared tombstone are written in one transaction. The `KnowledgeStore` port is fallible (`ImportError::Store`). By default the file holds extracted records and digests, not the raw export. With the opt-in it also holds raw private conversation bytes. The tool never prunes it.
 
 ```
-portfolio-cli knowledge-import DATABASE SCOPE_ID FORMAT INPUT [--source-id ID] [--coverage unknown|complete] [--tombstone ID]...
+portfolio-cli knowledge-import DATABASE SCOPE_ID FORMAT INPUT [--source-id ID] [--coverage unknown|complete] [--tombstone ID]... [--retain-original]
 ```
 
 `FORMAT` is `markdown` (source id defaults to the file name) or `chatgpt`. The JSON report (outcomes, tombstoned, skipped_empty) goes to stdout; exit 0 on success, 1 on error. Coverage defaults to `unknown`, so nothing is tombstoned unless `--coverage complete` or `--tombstone` is given. The command cannot be cancelled and persists no checkpoint: re-running skips unchanged documents. Cancellation and checkpoints stay library behaviour.
+
+Retention is per run. Opting in on a rerun of an already-imported, unchanged document is `Unchanged` and adds no bytes after the fact (revisions are append-only); only a new or changed revision keeps them. A checkpoint is bound to the retention mode it was made under.
 
 ## Not built yet
 

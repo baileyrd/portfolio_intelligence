@@ -82,3 +82,42 @@ fn unbounded_input_is_refused_without_a_database() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("byte limit"));
     assert!(!db.exists());
 }
+
+#[test]
+fn raw_bytes_are_stored_only_with_retain_original() {
+    let has_raw = |db: &PathBuf| {
+        std::fs::read(db)
+            .unwrap()
+            .windows(9)
+            .any(|w| w == b"\"mapping\"")
+    };
+    let default = tmp("raw-default");
+    let out = run(&[default.to_str().unwrap(), "s1", "chatgpt", EXPORT]);
+    assert!(out.status.success());
+    assert_eq!(json(&out)["retention"], "digest_only");
+    assert!(!has_raw(&default));
+    let kept = tmp("raw-kept");
+    let out = run(&[
+        kept.to_str().unwrap(),
+        "s1",
+        "chatgpt",
+        EXPORT,
+        "--retain-original",
+    ]);
+    assert_eq!(json(&out)["retention"], "keep_original");
+    assert!(has_raw(&kept));
+    // A rerun of the default database with the opt-in is unchanged and adds no bytes.
+    let again = json(&run(&[
+        default.to_str().unwrap(),
+        "s1",
+        "chatgpt",
+        EXPORT,
+        "--retain-original",
+    ]));
+    assert!(again["outcomes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|o| o["outcome"] == "unchanged"));
+    assert!(!has_raw(&default));
+}

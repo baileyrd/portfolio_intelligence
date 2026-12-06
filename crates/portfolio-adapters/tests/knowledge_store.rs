@@ -30,11 +30,27 @@ fn state_survives_reopen_and_repeat_import_is_unchanged() {
     let p = path("reopen");
     let b = batch(EXPORT, Coverage::Unknown);
     let mut store = KnowledgeSqliteStore::open(&p).unwrap();
-    let first = import(&mut store, &scope(), &b, None, || false).unwrap();
+    let first = import(
+        &mut store,
+        &scope(),
+        &b,
+        Retention::KeepOriginal,
+        None,
+        || false,
+    )
+    .unwrap();
     assert!(first.outcomes.iter().all(|o| o.1 == DocumentOutcome::Added));
     drop(store);
     let mut store = KnowledgeSqliteStore::open(&p).unwrap();
-    let again = import(&mut store, &scope(), &b, None, || false).unwrap();
+    let again = import(
+        &mut store,
+        &scope(),
+        &b,
+        Retention::KeepOriginal,
+        None,
+        || false,
+    )
+    .unwrap();
     assert!(again
         .outcomes
         .iter()
@@ -43,7 +59,7 @@ fn state_survives_reopen_and_repeat_import_is_unchanged() {
     assert_eq!(rec.revisions.len(), 1);
     assert_eq!(
         rec.revisions[0].document.sha256,
-        sha256_hex(&rec.revisions[0].original)
+        sha256_hex(rec.revisions[0].original.as_deref().unwrap())
     );
     assert!(store.record(&scope(), "nope").unwrap().is_none());
 }
@@ -55,6 +71,7 @@ fn change_appends_revision_and_keeps_old_bytes() {
         &mut store,
         &scope(),
         &batch(EXPORT, Coverage::Unknown),
+        Retention::KeepOriginal,
         None,
         || false,
     )
@@ -64,6 +81,7 @@ fn change_appends_revision_and_keeps_old_bytes() {
         &mut store,
         &scope(),
         &batch(edited.as_bytes(), Coverage::Unknown),
+        Retention::KeepOriginal,
         None,
         || false,
     )
@@ -82,6 +100,7 @@ fn tombstone_restore_and_coverage_semantics() {
         &mut store,
         &scope(),
         &batch(EXPORT, Coverage::Unknown),
+        Retention::KeepOriginal,
         None,
         || false,
     )
@@ -104,6 +123,7 @@ fn tombstone_restore_and_coverage_semantics() {
         &mut store,
         &scope(),
         &batch(EXPORT, Coverage::Unknown),
+        Retention::KeepOriginal,
         None,
         || false,
     )
@@ -115,6 +135,7 @@ fn tombstone_restore_and_coverage_semantics() {
         &mut store,
         &scope(),
         &batch(one.as_bytes(), Coverage::Unknown),
+        Retention::KeepOriginal,
         None,
         || false,
     )
@@ -124,6 +145,7 @@ fn tombstone_restore_and_coverage_semantics() {
         &mut store,
         &scope(),
         &batch(one.as_bytes(), Coverage::Complete),
+        Retention::KeepOriginal,
         None,
         || false,
     )
@@ -145,14 +167,29 @@ fn cancellation_leaves_whole_documents_and_resumes() {
     let mut store = KnowledgeSqliteStore::open(&path("cancel")).unwrap();
     let b = batch(EXPORT, Coverage::Unknown);
     let polls = std::cell::Cell::new(0);
-    let r = import(&mut store, &scope(), &b, None, || {
-        polls.set(polls.get() + 1);
-        polls.get() > 1
-    })
+    let r = import(
+        &mut store,
+        &scope(),
+        &b,
+        Retention::KeepOriginal,
+        None,
+        || {
+            polls.set(polls.get() + 1);
+            polls.get() > 1
+        },
+    )
     .unwrap();
     let cp = r.cancelled_at.unwrap();
     assert_eq!(store.active_ids(&scope()).unwrap(), ["c1"]);
-    let rest = import(&mut store, &scope(), &b, Some(&cp), || false).unwrap();
+    let rest = import(
+        &mut store,
+        &scope(),
+        &b,
+        Retention::KeepOriginal,
+        Some(&cp),
+        || false,
+    )
+    .unwrap();
     assert_eq!(rest.outcomes.len(), 2);
     assert_eq!(store.active_ids(&scope()).unwrap().len(), 3);
 }
@@ -194,6 +231,7 @@ fn revisions_are_append_only_and_corruption_is_refused() {
         &mut store,
         &scope(),
         &batch(EXPORT, Coverage::Unknown),
+        Retention::KeepOriginal,
         None,
         || false,
     )
@@ -206,4 +244,188 @@ fn revisions_are_append_only_and_corruption_is_refused() {
     // A row edited behind the triggers' back is detected by its digest on read.
     c.execute_batch("DROP TRIGGER revisions_no_update; UPDATE revisions SET original=x'00' WHERE source_id='c1'").unwrap();
     assert_eq!(store.record(&scope(), "c1"), Err(ImportError::Store));
+}
+
+fn retained(p: &PathBuf) -> i64 {
+    Connection::open(p)
+        .unwrap()
+        .query_row(
+            "SELECT count(*) FROM revisions WHERE original IS NOT NULL",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap()
+}
+fn md(text: &str) -> ImportBatch {
+    portfolio_adapters::knowledge::parse_markdown(
+        &scope(),
+        "n.md",
+        text.as_bytes(),
+        Coverage::Unknown,
+        ImportLimits::default(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn default_keeps_digest_and_records_but_no_raw_payload() {
+    let p = path("digest-only");
+    let mut store = KnowledgeSqliteStore::open(&p).unwrap();
+    let b = batch(EXPORT, Coverage::Unknown);
+    let first = import(&mut store, &scope(), &b, Retention::default(), None, || {
+        false
+    })
+    .unwrap();
+    assert!(first.outcomes.iter().all(|o| o.1 == DocumentOutcome::Added));
+    let m = md("# Note\n\nbody\n");
+    import(
+        &mut store,
+        &scope(),
+        &m,
+        Retention::DigestOnly,
+        None,
+        || false,
+    )
+    .unwrap();
+    drop(store);
+    assert_eq!(retained(&p), 0, "no BLOB rows");
+    let on_disk = std::fs::read(&p).unwrap();
+    assert!(
+        !on_disk.windows(9).any(|w| w == b"\"mapping\""),
+        "raw JSON absent from the file"
+    );
+    let store = KnowledgeSqliteStore::open(&p).unwrap();
+    let rec = store.record(&scope(), "c1").unwrap().unwrap();
+    assert!(rec.revisions[0].original.is_none());
+    assert_eq!(
+        rec.revisions[0].document.sha256, b.documents[0].0.sha256,
+        "source digest kept"
+    );
+    assert!(
+        !rec.revisions[0].document.chunks.is_empty(),
+        "extracted records kept"
+    );
+    let note = store.record(&scope(), "n.md").unwrap().unwrap();
+    assert_eq!(
+        note.revisions[0].document.sha256,
+        sha256_hex(b"# Note\n\nbody\n")
+    );
+    assert!(note.revisions[0].original.is_none());
+}
+
+#[test]
+fn opt_in_keeps_original_bytes_checked_against_the_digest() {
+    let p = path("keep");
+    let mut store = KnowledgeSqliteStore::open(&p).unwrap();
+    import(
+        &mut store,
+        &scope(),
+        &batch(EXPORT, Coverage::Unknown),
+        Retention::KeepOriginal,
+        None,
+        || false,
+    )
+    .unwrap();
+    import(
+        &mut store,
+        &scope(),
+        &md("# Note\n\nbody\n"),
+        Retention::KeepOriginal,
+        None,
+        || false,
+    )
+    .unwrap();
+    let note = store.record(&scope(), "n.md").unwrap().unwrap();
+    assert_eq!(
+        note.revisions[0].original.as_deref(),
+        Some(&b"# Note\n\nbody\n"[..])
+    );
+    let rec = store.record(&scope(), "c1").unwrap().unwrap();
+    let kept = rec.revisions[0].original.as_deref().unwrap();
+    assert_eq!(sha256_hex(kept), rec.revisions[0].document.sha256);
+    drop(store);
+    assert_eq!(retained(&p), 4);
+}
+
+#[test]
+fn reruns_stay_idempotent_in_both_modes_and_never_backfill_bytes() {
+    let p = path("rerun");
+    let mut store = KnowledgeSqliteStore::open(&p).unwrap();
+    let b = batch(EXPORT, Coverage::Unknown);
+    for _ in 0..2 {
+        let r = import(
+            &mut store,
+            &scope(),
+            &b,
+            Retention::DigestOnly,
+            None,
+            || false,
+        )
+        .unwrap();
+        assert!(r.outcomes.iter().all(|o| o.1 != DocumentOutcome::Revised));
+    }
+    // Opting in later is `Unchanged`: revisions are append-only, so no bytes are added after the fact.
+    let r = import(
+        &mut store,
+        &scope(),
+        &b,
+        Retention::KeepOriginal,
+        None,
+        || false,
+    )
+    .unwrap();
+    assert!(r.outcomes.iter().all(|o| o.1 == DocumentOutcome::Unchanged));
+    assert_eq!(
+        store
+            .record(&scope(), "c1")
+            .unwrap()
+            .unwrap()
+            .revisions
+            .len(),
+        1
+    );
+    drop(store);
+    assert_eq!(retained(&p), 0);
+    // A changed document under opt-in appends a revision that does keep its bytes.
+    let mut store = KnowledgeSqliteStore::open(&p).unwrap();
+    let edited = String::from_utf8_lossy(EXPORT).replace("Reuse the docs parser.", "Reuse it.");
+    import(
+        &mut store,
+        &scope(),
+        &batch(edited.as_bytes(), Coverage::Unknown),
+        Retention::KeepOriginal,
+        None,
+        || false,
+    )
+    .unwrap();
+    let rec = store.record(&scope(), "c1").unwrap().unwrap();
+    assert!(rec.revisions[0].original.is_none() && rec.revisions[1].original.is_some());
+}
+
+#[test]
+fn a_checkpoint_does_not_cross_retention_modes() {
+    let mut store = KnowledgeSqliteStore::open(&path("cp-mode")).unwrap();
+    let b = batch(EXPORT, Coverage::Unknown);
+    let cp = import(
+        &mut store,
+        &scope(),
+        &b,
+        Retention::DigestOnly,
+        None,
+        || true,
+    )
+    .unwrap()
+    .cancelled_at
+    .unwrap();
+    assert_eq!(
+        import(
+            &mut store,
+            &scope(),
+            &b,
+            Retention::KeepOriginal,
+            Some(&cp),
+            || false
+        ),
+        Err(ImportError::StaleCheckpoint)
+    );
 }

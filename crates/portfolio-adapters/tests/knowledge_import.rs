@@ -45,9 +45,25 @@ fn chatgpt_export_keeps_ids_order_timestamps_and_original_bytes() {
 fn repeat_import_changes_nothing_and_change_appends_a_revision() {
     let mut store = MemoryKnowledgeStore::default();
     let batch = parse(EXPORT, Coverage::Unknown).unwrap().batch;
-    let first = import(&mut store, &scope(), &batch, None, || false).unwrap();
+    let first = import(
+        &mut store,
+        &scope(),
+        &batch,
+        Retention::KeepOriginal,
+        None,
+        || false,
+    )
+    .unwrap();
     assert!(first.outcomes.iter().all(|o| o.1 == DocumentOutcome::Added));
-    let again = import(&mut store, &scope(), &batch, None, || false).unwrap();
+    let again = import(
+        &mut store,
+        &scope(),
+        &batch,
+        Retention::KeepOriginal,
+        None,
+        || false,
+    )
+    .unwrap();
     assert!(again
         .outcomes
         .iter()
@@ -64,7 +80,15 @@ fn repeat_import_changes_nothing_and_change_appends_a_revision() {
 
     let edited = String::from_utf8_lossy(EXPORT).replace("Reuse the docs parser.", "Reuse it.");
     let next = parse(edited.as_bytes(), Coverage::Unknown).unwrap().batch;
-    let r = import(&mut store, &scope(), &next, None, || false).unwrap();
+    let r = import(
+        &mut store,
+        &scope(),
+        &next,
+        Retention::KeepOriginal,
+        None,
+        || false,
+    )
+    .unwrap();
     assert_eq!(r.outcomes[0].1, DocumentOutcome::Revised);
     let rec = store.record(&scope(), "c1").unwrap().unwrap();
     assert_eq!(rec.revisions.len(), 2);
@@ -76,15 +100,30 @@ fn cancellation_stops_between_documents_and_resumes() {
     let mut store = MemoryKnowledgeStore::default();
     let batch = parse(EXPORT, Coverage::Unknown).unwrap().batch;
     let polls = Cell::new(0);
-    let r = import(&mut store, &scope(), &batch, None, || {
-        polls.set(polls.get() + 1);
-        polls.get() > 1
-    })
+    let r = import(
+        &mut store,
+        &scope(),
+        &batch,
+        Retention::KeepOriginal,
+        None,
+        || {
+            polls.set(polls.get() + 1);
+            polls.get() > 1
+        },
+    )
     .unwrap();
     let cp = r.cancelled_at.expect("cancelled");
     assert_eq!(cp.done, 1);
     assert_eq!(store.active_ids(&scope()).unwrap(), ["c1"]);
-    let done = import(&mut store, &scope(), &batch, Some(&cp), || false).unwrap();
+    let done = import(
+        &mut store,
+        &scope(),
+        &batch,
+        Retention::KeepOriginal,
+        Some(&cp),
+        || false,
+    )
+    .unwrap();
     assert_eq!(
         done.outcomes,
         [
@@ -94,7 +133,14 @@ fn cancellation_stops_between_documents_and_resumes() {
     );
     let other = parse(b"[{\"id\":\"z\",\"mapping\":{\"n\":{\"message\":{\"id\":\"q\",\"content\":{\"parts\":[\"x\"]}}}}}]", Coverage::Unknown).unwrap().batch;
     assert_eq!(
-        import(&mut store, &scope(), &other, Some(&cp), || false),
+        import(
+            &mut store,
+            &scope(),
+            &other,
+            Retention::KeepOriginal,
+            Some(&cp),
+            || false
+        ),
         Err(ImportError::StaleCheckpoint)
     );
 }
@@ -103,14 +149,30 @@ fn cancellation_stops_between_documents_and_resumes() {
 fn deletion_needs_explicit_tombstone_or_declared_complete_coverage() {
     let mut store = MemoryKnowledgeStore::default();
     let full = parse(EXPORT, Coverage::Unknown).unwrap().batch;
-    import(&mut store, &scope(), &full, None, || false).unwrap();
+    import(
+        &mut store,
+        &scope(),
+        &full,
+        Retention::KeepOriginal,
+        None,
+        || false,
+    )
+    .unwrap();
     let only_c2 = parse(
         br#"[{"id":"c2","mapping":{"n1":{"message":{"id":"x1","content":{"parts":["No timestamps here"]}}}}}]"#,
         Coverage::Unknown,
     )
     .unwrap()
     .batch;
-    import(&mut store, &scope(), &only_c2, None, || false).unwrap();
+    import(
+        &mut store,
+        &scope(),
+        &only_c2,
+        Retention::KeepOriginal,
+        None,
+        || false,
+    )
+    .unwrap();
     assert_eq!(
         store.active_ids(&scope()).unwrap(),
         ["c1", "c2", "c3"],
@@ -123,7 +185,15 @@ fn deletion_needs_explicit_tombstone_or_declared_complete_coverage() {
     )
     .unwrap()
     .batch;
-    let r = import(&mut store, &scope(), &complete, None, || false).unwrap();
+    let r = import(
+        &mut store,
+        &scope(),
+        &complete,
+        Retention::KeepOriginal,
+        None,
+        || false,
+    )
+    .unwrap();
     assert_eq!(r.tombstoned, ["c1", "c3"]);
     let rec = store.record(&scope(), "c1").unwrap().unwrap();
     assert!(
@@ -131,7 +201,15 @@ fn deletion_needs_explicit_tombstone_or_declared_complete_coverage() {
         "bytes survive a tombstone"
     );
 
-    let back = import(&mut store, &scope(), &full, None, || false).unwrap();
+    let back = import(
+        &mut store,
+        &scope(),
+        &full,
+        Retention::KeepOriginal,
+        None,
+        || false,
+    )
+    .unwrap();
     assert!(back
         .outcomes
         .contains(&("c1".to_string(), DocumentOutcome::Restored)));
@@ -212,7 +290,14 @@ fn malformed_large_and_wrong_scope_inputs_fail_explicitly() {
     )
     .unwrap();
     assert_eq!(
-        import(&mut store, &wrong, &md, None, || false),
+        import(
+            &mut store,
+            &wrong,
+            &md,
+            Retention::KeepOriginal,
+            None,
+            || false
+        ),
         Err(ImportError::WrongScopeKind)
     );
 }
@@ -232,10 +317,17 @@ fn large_message_is_chunked_not_rejected() {
 fn checkpoint_is_bound_to_scope_and_sequence() {
     let mut store = MemoryKnowledgeStore::default();
     let batch = parse(EXPORT, Coverage::Unknown).unwrap().batch;
-    let cp = import(&mut store, &scope(), &batch, None, || true)
-        .unwrap()
-        .cancelled_at
-        .unwrap();
+    let cp = import(
+        &mut store,
+        &scope(),
+        &batch,
+        Retention::KeepOriginal,
+        None,
+        || true,
+    )
+    .unwrap()
+    .cancelled_at
+    .unwrap();
     // Same bytes under another scope: the checkpoint must not carry over.
     let other = SourceScope {
         source: SourceKind::ConversationExport,
@@ -246,7 +338,14 @@ fn checkpoint_is_bound_to_scope_and_sequence() {
             .unwrap()
             .batch;
     assert_eq!(
-        import(&mut store, &other, &moved, Some(&cp), || false),
+        import(
+            &mut store,
+            &other,
+            &moved,
+            Retention::KeepOriginal,
+            Some(&cp),
+            || false
+        ),
         Err(ImportError::StaleCheckpoint)
     );
     // A forged count past the end is refused before anything is written.
@@ -255,7 +354,14 @@ fn checkpoint_is_bound_to_scope_and_sequence() {
         ..cp.clone()
     };
     assert_eq!(
-        import(&mut store, &scope(), &batch, Some(&forged), || false),
+        import(
+            &mut store,
+            &scope(),
+            &batch,
+            Retention::KeepOriginal,
+            Some(&forged),
+            || false
+        ),
         Err(ImportError::StaleCheckpoint)
     );
     assert!(store.active_ids(&scope()).unwrap().is_empty());
@@ -265,12 +371,35 @@ fn checkpoint_is_bound_to_scope_and_sequence() {
 fn present_but_textless_conversation_is_not_tombstoned_and_keeps_bytes() {
     let mut store = MemoryKnowledgeStore::default();
     let first = parse(EXPORT, Coverage::Unknown).unwrap().batch;
-    import(&mut store, &scope(), &first, None, || false).unwrap();
+    import(
+        &mut store,
+        &scope(),
+        &first,
+        Retention::KeepOriginal,
+        None,
+        || false,
+    )
+    .unwrap();
     let complete = parse(EXPORT, Coverage::Complete).unwrap().batch;
-    let r = import(&mut store, &scope(), &complete, None, || false).unwrap();
+    let r = import(
+        &mut store,
+        &scope(),
+        &complete,
+        Retention::KeepOriginal,
+        None,
+        || false,
+    )
+    .unwrap();
     assert!(r.tombstoned.is_empty());
     let c3 = store.record(&scope(), "c3").unwrap().unwrap();
-    assert!(!c3.tombstoned && c3.revisions[0].original.starts_with(b"{\"id\":\"c3\""));
+    assert!(
+        !c3.tombstoned
+            && c3.revisions[0]
+                .original
+                .as_deref()
+                .unwrap()
+                .starts_with(b"{\"id\":\"c3\"")
+    );
 }
 
 #[test]

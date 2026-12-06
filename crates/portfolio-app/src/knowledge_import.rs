@@ -5,16 +5,17 @@
 //! asserts `Coverage::Complete`; an export of unknown coverage never deletes anything (no assumption
 //! of complete history).
 use portfolio_domain::knowledge::{
-    sha256_hex, Coverage, ImportBatch, ImportError, KnowledgeDocument,
+    sha256_hex, Coverage, ImportBatch, ImportError, KnowledgeDocument, Retention,
 };
 use portfolio_domain::source::SourceScope;
 use std::collections::BTreeMap;
 
-/// One stored revision: the parsed document and its exact original bytes.
+/// One stored revision: the parsed document (which carries the source digest) and, only when the
+/// operator opted in (`Retention::KeepOriginal`), its exact original bytes.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Revision {
     pub document: KnowledgeDocument,
-    pub original: Vec<u8>,
+    pub original: Option<Vec<u8>>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -104,8 +105,8 @@ pub struct Checkpoint {
     pub done: usize,
 }
 
-fn identity(scope: &SourceScope, batch: &ImportBatch) -> String {
-    let mut text = format!("{}\n{}", scope.id, batch.artifact_sha256);
+fn identity(scope: &SourceScope, batch: &ImportBatch, retention: Retention) -> String {
+    let mut text = format!("{}\n{}\n{retention:?}", scope.id, batch.artifact_sha256);
     for (doc, _) in &batch.documents {
         text.push_str(&format!("\n{}\n{}", doc.source_id, doc.sha256));
     }
@@ -127,11 +128,12 @@ pub fn import(
     store: &mut impl KnowledgeStore,
     scope: &SourceScope,
     batch: &ImportBatch,
+    retention: Retention,
     resume: Option<&Checkpoint>,
     cancel: impl Fn() -> bool,
 ) -> Result<ImportReport, ImportError> {
     portfolio_domain::knowledge::check_scope(scope)?;
-    let id = identity(scope, batch);
+    let id = identity(scope, batch, retention);
     let start = match resume {
         Some(c) if c.identity == id && c.done <= batch.documents.len() => c.done,
         Some(_) => return Err(ImportError::StaleCheckpoint),
@@ -160,7 +162,7 @@ pub fn import(
             });
             return Ok(report);
         }
-        let outcome = apply(store, doc, original)?;
+        let outcome = apply(store, doc, original, retention)?;
         report.outcomes.push((doc.source_id.clone(), outcome));
     }
     if batch.coverage == Coverage::Complete {
@@ -178,6 +180,7 @@ fn apply(
     store: &mut impl KnowledgeStore,
     doc: &KnowledgeDocument,
     original: &[u8],
+    retention: Retention,
 ) -> Result<DocumentOutcome, ImportError> {
     let existing = store.record(&doc.scope, &doc.source_id)?;
     let same = existing
@@ -196,7 +199,7 @@ fn apply(
     } else {
         store.put_revision(Revision {
             document: doc.clone(),
-            original: original.to_vec(),
+            original: (retention == Retention::KeepOriginal).then(|| original.to_vec()),
         })?;
     }
     Ok(outcome)

@@ -29,6 +29,18 @@ pub enum Coverage {
     Complete,
 }
 
+/// Whether the original export bytes are kept next to the extracted records.
+/// Records and the source digest are always stored; bytes only on explicit opt-in (D95).
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Retention {
+    /// Extracted records and the SHA-256 of the source only; no raw payload is stored.
+    #[default]
+    DigestOnly,
+    /// Also keep each document's original bytes, checked against the digest on read.
+    KeepOriginal,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ImportLimits {
     pub max_bytes: usize,
