@@ -24,7 +24,7 @@ state and gaps are scoped to the current grant: only repositories the caller can
 observed only in part, so a hidden repository can never change what is shown (D43). Unknown contracts, kinds, fields,
 repeated or reserved ids (`registry`), a missing or foreign file, an unsupported or mismatched derived file, or more
 than 32 sources refuse the whole command (exit 1, no page written). The output path is also refused, before anything
-is written, if it is or links to the manifest, any source or config file, POLICY_JSON or the registry database. A
+is written, if it is or links to the manifest, any source or config file the manifest names (whether or not this grant reads it, so a handoff database or a revoked source can never be overwritten), POLICY_JSON or the registry database. A
 source the manifest omits has no row and nothing is implied about it. The page embeds all authorized data in clear text
 and a copy cannot be recalled.
 `activity` holds the `get_activity_candidates` answer for that source (a `derived` entry's `config` also means a second

@@ -717,6 +717,43 @@ fn handoff_history_reaches_the_page_only_for_repositories_the_policy_lists_now()
         assert!(b["proposals"]["history"].is_null(), "{name}");
         assert_eq!(b["sources"].as_array().unwrap().len(), 1, "{name}");
     }
+    // The handoff database must never be the output, even where the grant would not read it: the page
+    // would overwrite the history. Refused before anything is written, database bytes unchanged.
+    let before = std::fs::read(&hdb).unwrap();
+    let policy_files: Vec<(&str, &str)> = vec![
+        ("granted", both),
+        (
+            "nolist",
+            r#"{"contract":"portfolio-read-policy-v2","sources":[]}"#,
+        ),
+        ("v1", "[]"),
+    ];
+    for (name, text) in policy_files {
+        let pol = dir.join(format!("alias-{name}.policy.json"));
+        std::fs::write(&pol, text).unwrap();
+        let o = cli(&[
+            "workbench".as_ref(),
+            db.as_os_str(),
+            "reg".as_ref(),
+            pol.as_os_str(),
+            hdb.as_os_str(),
+            "2026-11-12T00:00:00Z".as_ref(),
+            "2026-11-12T00:00:00Z".as_ref(),
+            "2026-11-01T00:00:00Z".as_ref(),
+            m.as_os_str(),
+        ]);
+        assert_eq!(
+            o.status.code(),
+            Some(1),
+            "{name}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+        assert_eq!(
+            std::fs::read(&hdb).unwrap(),
+            before,
+            "{name}: the handoff database was overwritten"
+        );
+    }
     // A missing or foreign database, or a second handoff source, is refused with no page.
     std::fs::write(dir.join("junk.sqlite"), b"not a handoff history").unwrap();
     for (name, entries) in [
