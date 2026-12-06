@@ -60,7 +60,7 @@ fn scenario_subjects(s: &Scenario) -> Vec<&str> {
 
 /// The report and one comparison (or an error entry) per scenario, cut to `visible` when given.
 pub fn build(input: &Input, visible: Option<&BTreeSet<String>>) -> Value {
-    let sees = |id: &str| visible.map_or(true, |v| v.contains(id));
+    let sees = |id: &str| visible.is_none_or(|v| v.contains(id));
     let assessments: Vec<Assessment> = input
         .assessments
         .iter()
