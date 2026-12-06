@@ -30,6 +30,7 @@ fn read_policy(path: &str) -> Result<LocalReadPolicy> {
     )?)?))
 }
 use serde_json::json;
+mod handoff;
 mod knowledge;
 mod live;
 use std::path::Path;
@@ -59,7 +60,7 @@ fn run() -> Result<i32> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.is_empty() || args == ["--help"] {
         println!(
-            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | agent-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON [CONFIG_JSON DERIVED_JSON] | mcp-serve DATABASE REGISTRY_ID POLICY_JSON [KNOWLEDGE EFFECTIVE STALE_BEFORE] | workbench DATABASE REGISTRY_ID POLICY_JSON OUTPUT_HTML [KNOWLEDGE EFFECTIVE STALE_BEFORE] | plan-preview DATABASE REGISTRY_ID POLICY_JSON SELECTION_JSON BOARD_JSON | extract CONFIG_JSON OUTPUT_JSON | policy CONFIG_JSON SYNC_DATABASE EXTRACTION_JSON DRAFT_JSON | publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE | activity CONFIG_JSON DATABASE OUTPUT_JSON | development CONFIG_JSON DATABASE OUTPUT_JSON [HISTORY_DATABASE] | derive CONFIG_JSON DEVELOPMENT_JSON REGISTRY_DATABASE REGISTRY_ID POLICY_JSON OUTPUT_JSON [--window-days N] [--now RFC3339] | city CONFIG_JSON DATABASE [ACTIVITY_JSON] | resume INPUT_JSON | knowledge-import DATABASE SCOPE_ID FORMAT INPUT [--source-id ID] [--coverage unknown|complete] [--tombstone ID]... [--retain-original]"
+            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | agent-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON [CONFIG_JSON DERIVED_JSON] | mcp-serve DATABASE REGISTRY_ID POLICY_JSON [KNOWLEDGE EFFECTIVE STALE_BEFORE] | workbench DATABASE REGISTRY_ID POLICY_JSON OUTPUT_HTML [KNOWLEDGE EFFECTIVE STALE_BEFORE] | plan-preview DATABASE REGISTRY_ID POLICY_JSON SELECTION_JSON BOARD_JSON | extract CONFIG_JSON OUTPUT_JSON | policy CONFIG_JSON SYNC_DATABASE EXTRACTION_JSON DRAFT_JSON | publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE | activity CONFIG_JSON DATABASE OUTPUT_JSON | development CONFIG_JSON DATABASE OUTPUT_JSON [HISTORY_DATABASE] | derive CONFIG_JSON DEVELOPMENT_JSON REGISTRY_DATABASE REGISTRY_ID POLICY_JSON OUTPUT_JSON [--window-days N] [--now RFC3339] | city CONFIG_JSON DATABASE [ACTIVITY_JSON] | recommend CANDIDATES_JSON FACTS_JSON DECISIONS_JSON POLICY_JSON CONTRACT_A CONTRACT_B | propose CANDIDATES_JSON FACTS_JSON DECISIONS_JSON POLICY_JSON CONTRACT_A CONTRACT_B OWNER_SYSTEM HANDOFF_DATABASE | proposals HANDOFF_DATABASE POLICY_JSON | resume INPUT_JSON | knowledge-import DATABASE SCOPE_ID FORMAT INPUT [--source-id ID] [--coverage unknown|complete] [--tombstone ID]... [--retain-original]"
         );
         return Ok(0);
     }
@@ -228,6 +229,17 @@ fn run() -> Result<i32> {
             Path::new(&args[2]),
             args.get(3).map(Path::new),
         )?,
+        "recommend" if args.len() == 7 => {
+            let (report, status) = handoff::recommend(&args[1..])?;
+            code = status;
+            report
+        }
+        "propose" if args.len() == 9 => {
+            let (report, status) = handoff::propose(&args[1..])?;
+            code = status;
+            report
+        }
+        "proposals" if args.len() == 3 => handoff::proposals(&args[1..])?,
         "knowledge-import" if args.len() >= 5 => knowledge::run(&args[1..])?,
         "resume" if args.len() == 2 => {
             let input: portfolio_domain::continuity::ResumeInput =
