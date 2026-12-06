@@ -19,3 +19,27 @@ jobs:
       - name: Test bounded offline capture
         run: python3 -B -m unittest discover -s scripts -p 'test_capture_github.py' -v
       - run: git diff --check
+  # Browser checks of the generated workbench page (D128, D132). Playwright is CI-only tooling installed
+  # outside the repository: no package.json or lockfile is committed and the page has no build step (D62).
+  workbench-browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Rust
+        run: rustup show active-toolchain
+      - name: Generate the workbench page
+        run: WORKBENCH_OUT="$RUNNER_TEMP/wb.html" cargo test -p portfolio-cli --test workbench --locked
+      - name: Install pinned Playwright outside the repository
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw"
+          cd "$RUNNER_TEMP/pw"
+          npm install --no-save --no-package-lock playwright@1.65.2
+          npx playwright install --with-deps chromium
+      - name: Run the browser scripts
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/pw/node_modules"
+          for f in scripts/test_workbench*.js; do
+            echo "== $f"
+            node "$f" "$RUNNER_TEMP/wb.html"
+          done
+
