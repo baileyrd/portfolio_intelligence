@@ -303,3 +303,7 @@ PR #96 review follow-up (owner): `scripts/m2_scale_pilot.sh run` no longer delet
 ## M5 gaps / #1040, #1041 — CLI and persistence — December 5, 2026
 
 Owner direction "Work the gaps" (D81, D84); defaults in [D97](handoff/DECISIONS.md). Adds `portfolio-cli recommend`, `propose` and `proposals` and a separate append-only SQLite handoff history that keeps proposals and refusals as evidence ([contract](../contracts/v2/HANDOFF.md)). The open-and-verify logic is shared with the development history (`sqlite_guard`). No new contract version, dependency or change to existing stores. Inputs are caller-supplied files; no extractor produces them yet. Pending independent exact-head review and CI; no self-approval, merge or Done.
+
+## #1697 — PI-local Ledger evidence store — December 6, 2026
+
+Per D100/D101: `EvidenceSqliteStore` (separate append-only SQLite file, own application ID, D90 guard), fed by `parse_export` under [`ledger-evidence-export-v1`](../contracts/v1/LEDGER-EVIDENCE.md); layout in contracts/v2/PERSISTENCE.md. `EvidenceRef`/`EvidenceSet` unchanged. No live Ledger transport, no private reads; `ledger_status` stays `disabled` and #1035 stays open. Pending independent review and exact-head CI.
