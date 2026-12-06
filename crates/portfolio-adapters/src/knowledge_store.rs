@@ -1,4 +1,4 @@
-//! Persistent knowledge store in its own SQLite file (D94). Never the sync, registry or
+//! Persistent knowledge store in its own SQLite file (D95). Never the sync, registry or
 //! development-history database. Revisions are append-only (triggers refuse UPDATE and DELETE);
 //! only the tombstone flag changes. A foreign, future or altered file is refused before any write.
 use portfolio_app::knowledge_import::{KnowledgeStore, Record, Revision};

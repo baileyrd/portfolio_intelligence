@@ -1,4 +1,4 @@
-//! `knowledge-import`: import one authorized export into the local knowledge store (D95).
+//! `knowledge-import`: import one authorized export into the local knowledge store (D96).
 use portfolio_adapters::{knowledge, knowledge_store::KnowledgeSqliteStore};
 use portfolio_app::knowledge_import::{import, tombstone};
 use portfolio_domain::knowledge::{Coverage, ImportBatch, ImportLimits};
@@ -67,7 +67,7 @@ pub fn run(args: &[String]) -> Result<Value> {
     };
     let mut store = KnowledgeSqliteStore::open(Path::new(database))
         .map_err(|e| format!("cannot open knowledge store: {e:?}"))?;
-    // Nothing cancels a command-line import; cancellation stays a library property (D95).
+    // Nothing cancels a command-line import; cancellation stays a library property (D96).
     let report = import(&mut store, &scope, &batch, None, || false)
         .map_err(|e| format!("cannot import: {e:?}"))?;
     let mut tombstoned = report.tombstoned;

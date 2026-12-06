@@ -20,7 +20,23 @@ Cohort: five synthetic fixture repositories read from the working tree under one
 
 Reused from this repository: `ContentReadPort` (grant rechecked per read), the shared `read_file` classification (factored out of the docs extractor in #1029), the `Gap`/`GapKind` vocabulary (no new kinds, so the v2 extraction schema is unchanged), `Excerpt` provenance, and `bound_gaps`. All three new modules call the same port and none opens a second read path. No dependency was added (D14): the TOML subset reader is hand-written.
 
-**Not assessed:** Rusty Mill extraction conventions and Converge analyzer contracts. Their interfaces were not available to this thread, so the card's comparison against them is open and the "reuse decision" in the contract text covers only this repository's seams.
+## Rusty Mill and Converge comparison
+
+Added 2026-12-05 as docs-only evidence (no code, fixture or contract change; `cargo` checks are inapplicable, link and diff checks apply). Pinned to the revisions the [reuse assessment](discovery/ASSESSMENT.md) inspected. Planned and observed are kept apart (D10).
+
+**Rusty Mill, observed.** Revision [`79c7b48`](https://github.com/Rusty-Mill/rusty_mill/tree/79c7b4876399cc8bc50415a9d924c6d1843525b9) (public; two files read: [`generate_workspace_map.py`](https://github.com/Rusty-Mill/rusty_mill/blob/79c7b4876399cc8bc50415a9d924c6d1843525b9/.github/scripts/generate_workspace_map.py), [`check_workspace_layers.py`](https://github.com/Rusty-Mill/rusty_mill/blob/79c7b4876399cc8bc50415a9d924c6d1843525b9/.github/scripts/check_workspace_layers.py)). Nothing was executed.
+
+| Concern | Rusty Mill helper | This repository (#1029-#1031) | Decision |
+| --- | --- | --- | --- |
+| Input | `cargo metadata --format-version=1 --all-features --locked` JSON for one workspace (command in the helper's generated header; no `--filter-platform`), generated separately | Raw `Cargo.toml` text per repository through the content-read port, no `cargo` run | Keep ours. The helper does not need a build, but its input comes from running `cargo` on the repository, which discovery must not do. |
+| Edge set | `workspace_edges`: the resolved graph collapsed to distinct (caller, target) pairs among workspace members, dev and build included | Edges carry kind, `cfg`, `optional`, commit, path, line and a basis (`observed` path, `name_match`, `external`, `missing`) | Comparable at the pair level only. The sets are selected differently (resolved graph vs manifest-declared edges) and are not equivalent; ours carries more provenance. |
+| Resolution | Cargo's resolver with all features enabled; no platform filter, so edges are not narrowed to one target and platform `cfg` is not settled to a single platform | Unresolved: optional edges kept, no `cfg`, `[patch]` or feature analysis | Gap, below. A trusted captured `cargo metadata` could later supply resolved edges as a separately labelled, pinned input; not built. |
+| Scope | One workspace; crate-to-layer/family map for architecture checks | Many repositories; cross-repository `name_match` as possible dependents; `unknown_repositories` | No equivalent in the helper; no reuse. |
+| Output | Markdown map and per-crate dependents counts, no provenance or gaps | Typed graph, shortest edge chain, explicit unknowns | No reuse. The helper's rule that counts are printed on demand, not committed, is consistent with our in-memory graph. |
+
+Reuse verdict: no code reuse. Pair-level edges are comparable but selected differently, and the helper is a possible later *source* of resolved edges, not an implementation to adopt. Repository layout conventions (`rusty_mill.layer` metadata, `crates/<family>`) are Rusty Mill's own and are not assumed for other repositories.
+
+**Converge Continuum, planned only.** Not assessed beyond the recorded assessment: the repository is private and this session has no grant for it, so no file was read. The assessment (private main `dfefa90`, README plus `converge-1`/`converge-2` artifacts) records an implemented Git numstat baseline CLI and a *planned* dependency and change intelligence graph (Mill Board #873). No dependency-impact interface exists to compare, so nothing is claimed as reuse. When #873 produces a contract, compare its node identity (repository-scoped, as ours is), edge provenance and unknown handling against the graph above. Access to a current Converge revision is the owner's call; until then this part stays open.
 
 ## Semantic coverage gaps (explicit)
 

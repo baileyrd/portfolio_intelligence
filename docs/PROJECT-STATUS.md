@@ -237,13 +237,13 @@ Stacked on #1030. Adds the additive [capability evidence contract](../contracts/
 
 ## M3.5 / #1032 — capability inventory acceptance evidence — November 30, 2026
 
-Stacked on the #1031 residual. Adds an end-to-end cohort test (five pinned fixture repositories through inventory, graph, evidence and impact queries, with golden counts and false-overlap checks) and the [acceptance report](M3-CAPABILITY-ACCEPTANCE.md) with reuse seams and explicit semantic-coverage gaps. The Rusty Mill/Converge comparison is **not** done (interfaces unavailable). **No independent acceptance is recorded; #1032 stays open (D6, D41).**
+Stacked on the #1031 residual. Adds an end-to-end cohort test (five pinned fixture repositories through inventory, graph, evidence and impact queries, with golden counts and false-overlap checks) and the [acceptance report](M3-CAPABILITY-ACCEPTANCE.md) with reuse seams and explicit semantic-coverage gaps. The Rusty Mill comparison is now recorded (2026-12-05, docs only, pinned `79c7b48`: no code reuse, possible later source of resolved edges); the Converge part stays open (private repository, no grant; its dependency graph is only planned, Board #873). **No independent acceptance is recorded; #1032 stays open (D6, D41).**
 
 ## M4.1 / #1033 — conversation/Markdown export import — November 30, 2026
 
 Offline import only; it takes no position on the #1026/#1027 deferrals or the #1425 gate, and no decision row is recorded here. Domain `knowledge`, app `knowledge_import` (port, in-memory store, idempotent/cancellable import, tombstones), adapter parser for Markdown and ChatGPT `conversations.json`, fixture `fixtures/knowledge/conversations.json`. See [KNOWLEDGE-IMPORT.md](KNOWLEDGE-IMPORT.md). Not built: any other format.
 
-Follow-up (D94, D95, December 5, 2026): persistent SQLite `KnowledgeSqliteStore` in its own file and `portfolio-cli knowledge-import`; the port became fallible. Tests in `portfolio-adapters/tests/knowledge_store.rs` and `portfolio-cli/tests/knowledge_import.rs`. Pending independent review and exact-head CI.
+Follow-up (D95, D96, December 5, 2026): persistent SQLite `KnowledgeSqliteStore` in its own file and `portfolio-cli knowledge-import`; the port became fallible. Tests in `portfolio-adapters/tests/knowledge_store.rs` and `portfolio-cli/tests/knowledge_import.rs`. Pending independent review and exact-head CI.
 
 ## M4.2 / #1034 — RemindMe retrieval and provenance — November 30, 2026
 
@@ -259,7 +259,9 @@ Stacked on M4.3. Domain `initiative`, app `knowledge_candidates::extract`, annot
 
 ## M4.5 / #1037 — resumption context — November 30, 2026
 
-Stacked on M4.4. Domain `continuity`, app `continuity::from_candidates`, CLI `resume`, golden fixtures under `fixtures/continuity/`. See [RESUMPTION-CONTEXT.md](RESUMPTION-CONTEXT.md). The #1026 dormancy piece it needs is an advisory hint inside this context; link inference and commit/release observations are not built. Pending independent review and exact-head CI.
+Stacked on M4.4. Domain `continuity`, app `continuity::from_candidates`, CLI `resume`, golden fixtures under `fixtures/continuity/`. See [RESUMPTION-CONTEXT.md](RESUMPTION-CONTEXT.md). The #1026 dormancy piece it needs is an advisory hint inside this context; commit/release observations are not built. Pending independent review and exact-head CI.
+
+Link inference increment ([D94](handoff/DECISIONS.md)): app `continuity::from_links` maps derive name-match candidates (`inferred`, `uncertain`), grant-visible registry relations and caller-supplied Board card links (`observed`) into cited `dependencies` observations; no new matching, field, contract or dependency. README/doc cross-references and live reads are not built. **#1037 not Done.** Pending independent review and exact-head CI.
 
 ## M2.4a / #1026 residuals, first increment — December 4, 2026
 
