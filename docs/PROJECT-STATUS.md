@@ -257,7 +257,9 @@ Stacked on M4.3. Domain `initiative`, app `knowledge_candidates::extract`, annot
 
 ## M4.5 / #1037 — resumption context — November 30, 2026
 
-Stacked on M4.4. Domain `continuity`, app `continuity::from_candidates`, CLI `resume`, golden fixtures under `fixtures/continuity/`. See [RESUMPTION-CONTEXT.md](RESUMPTION-CONTEXT.md). The #1026 dormancy piece it needs is an advisory hint inside this context; link inference and commit/release observations are not built. Pending independent review and exact-head CI.
+Stacked on M4.4. Domain `continuity`, app `continuity::from_candidates`, CLI `resume`, golden fixtures under `fixtures/continuity/`. See [RESUMPTION-CONTEXT.md](RESUMPTION-CONTEXT.md). The #1026 dormancy piece it needs is an advisory hint inside this context; commit/release observations are not built. Pending independent review and exact-head CI.
+
+Link inference increment ([D94](handoff/DECISIONS.md)): app `continuity::from_links` maps derive name-match candidates (`inferred`, `uncertain`), grant-visible registry relations and caller-supplied Board card links (`observed`) into cited `dependencies` observations; no new matching, field, contract or dependency. README/doc cross-references and live reads are not built. **#1037 not Done.** Pending independent review and exact-head CI.
 
 ## M2.4a / #1026 residuals, first increment — December 4, 2026
 
