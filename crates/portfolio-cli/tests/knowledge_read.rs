@@ -187,8 +187,14 @@ fn denied_absent_and_empty_scopes_and_memories_give_identical_responses() {
     let denied = cli(&["knowledge-read", &db, &p, "hidden"]);
     let ghost = cli(&["knowledge-read", &db, &p, "ghost"]);
     let none = cli(&["knowledge-read", &db, &p, "nowhere"]);
-    assert_eq!(denied.stdout, ghost.stdout);
-    assert_eq!(denied.stdout, none.stdout);
+    // `observed_at` is the wall clock, so two calls can straddle a second; everything else must match.
+    let same = |o: &std::process::Output| {
+        let mut v = json(o);
+        v["observed_at"] = Value::Null;
+        v
+    };
+    assert_eq!(same(&denied), same(&ghost));
+    assert_eq!(same(&denied), same(&none));
     // Memories: a granted label whose search file is empty vs a label that is not granted.
     let empty = put("empty-search", r#"{"memories":[]}"#);
     let granted = cli(&["memory-read", &p, &empty, "blank"]);
@@ -196,6 +202,7 @@ fn denied_absent_and_empty_scopes_and_memories_give_identical_responses() {
     let (g, u) = (json(&granted), json(&ungranted));
     let strip = |mut v: Value| {
         v["scope"] = Value::Null;
+        v["observed_at"] = Value::Null; // the wall clock, which may differ by a second between calls
         v
     };
     assert_eq!(
