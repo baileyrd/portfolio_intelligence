@@ -89,7 +89,7 @@ Order by value; each card is read-only, additive and ends in one reviewable PR. 
 | U4 | Proposals view (rows 16-17): `recommend` output, proposal and refusal history, owner-decision note. Grant check settled (D119, D120): a new `SOURCES_JSON` source kind reads the handoff DATABASE at build time and a reviewed `handoff_repositories` list in `portfolio-read-policy-v2` re-checks the grant (D43). Row 16 (`recommend` output, not persisted) and the owner-decision note stay shown as unavailable | U1 |
 | U5 | Resume and link-inference view (rows 10-11). **Approved**, D121. Optional v2 section and a new `SOURCES_JSON` source kind (D122); grant check: visible entities derived from the policy `sources` list, resume input for a non-visible project dropped with no trace (D123, Q42); families with no read path show as unavailable | U1, U2 |
 | U6 | Evidence view (row 18): needs a read-only store query first; may need its own small card | U1 |
-| U7 | Priorities what-if (row 15): needs the query-contract decision (D52, D77) and a version bump of `agent-query` | owner decision |
+| U7 | Priorities what-if (row 15): needs a new additive report contract and read-only command (D126, D52, D77); no `agent-query` bump | Approved D124; contract settled D126 (new additive contract, no `agent-query` bump) |
 | U8 | Plain-language empty and error copy, accessibility pass (contrast, keyboard, reduced motion), browser tests added to CI if the owner wants Chromium there (today they run by hand) | U1-U6 |
 | U9 (optional) | Loopback read-only server behind the data seam | owner approves a server |
 
@@ -102,7 +102,7 @@ City view: paused (D103); nothing deleted, nothing extended. Any write path, app
 ## 7. Open points for the owner
 
 1. Shape: **decided**, D105 (extend the workbench, server later). Listed only so the four separate approvals stay visible.
-2. **Approved**, D107: `portfolio-workbench-v2` and a `SOURCES_JSON` manifest; card U1 may start. **Approved**, D108: theme B on the real page and card U2. **Approved**, D109: card U3 (Knowledge view, rows 12-14; rows with no read path wait on U3a, D112). **Approved**, D117: card U4 (Proposals view, rows 16-17; grant check settled, D119 and D120). **Approved**, D121: card U5 (Resume and link-inference view, rows 10-11; optional v2 section per D122, grant check open, Q42). U6-U8 remain unapproved.
+2. **Approved**, D107: `portfolio-workbench-v2` and a `SOURCES_JSON` manifest; card U1 may start. **Approved**, D108: theme B on the real page and card U2. **Approved**, D109: card U3 (Knowledge view, rows 12-14; rows with no read path wait on U3a, D112). **Approved**, D117: card U4 (Proposals view, rows 16-17; grant check settled, D119 and D120). **Approved**, D121: card U5 (Resume and link-inference view, rows 10-11; optional v2 section per D122, grant check open, Q42). **Approved**, D124: cards U6, U7 and U8 (each read-only; U6 grant: `evidence_scopes` list and `evidence-read`, D125; U7 contract: new additive report command, no `agent-query` bump, D126; browser tests in CI still open, Q45).
 3. Whether row 15 (priority what-if) should get a query now (U7) or wait.
 4. Whether browser tests should run in CI (U8).
 5. Audience and sensitivity of each embedded source, and who may receive a snapshot (see Option A).

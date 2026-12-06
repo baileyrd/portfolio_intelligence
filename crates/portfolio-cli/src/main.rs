@@ -24,6 +24,7 @@ struct LocalReadPolicy {
     knowledge_scopes: Vec<String>,
     memory_scopes: Vec<String>,
     handoff_repositories: Vec<String>,
+    evidence_scopes: Vec<String>,
 }
 impl RegistryAccess for LocalReadPolicy {
     fn can_read(&self, source: &SourceRef) -> bool {
@@ -41,6 +42,8 @@ struct PolicyV2 {
     memory_scopes: Vec<String>,
     #[serde(default)]
     handoff_repositories: Vec<String>,
+    #[serde(default)]
+    evidence_scopes: Vec<String>,
 }
 /// Parse a policy: a bare array (v1) or a `portfolio-read-policy-v2` object. Any other contract
 /// version, unknown field or shape is refused (D21).
@@ -52,6 +55,7 @@ fn parse_policy(bytes: &[u8]) -> Result<LocalReadPolicy> {
             knowledge_scopes: Vec::new(),
             memory_scopes: Vec::new(),
             handoff_repositories: Vec::new(),
+            evidence_scopes: Vec::new(),
         });
     }
     let v2: PolicyV2 = serde_json::from_value(value)?;
@@ -63,6 +67,7 @@ fn parse_policy(bytes: &[u8]) -> Result<LocalReadPolicy> {
         knowledge_scopes: v2.knowledge_scopes,
         memory_scopes: v2.memory_scopes,
         handoff_repositories: v2.handoff_repositories,
+        evidence_scopes: v2.evidence_scopes,
     })
 }
 /// Read an approved POLICY_JSON. A `*.draft.json` file from `policy` is refused: saving the
@@ -242,6 +247,7 @@ fn run() -> Result<i32> {
                             knowledge: &policy.knowledge_scopes,
                             memory: &policy.memory_scopes,
                             handoff: &policy.handoff_repositories,
+                            evidence: &policy.evidence_scopes,
                         },
                         &|path| handoff::list(&base.join(path), &policy.handoff_repositories),
                     )?
@@ -353,6 +359,13 @@ fn run() -> Result<i32> {
             &args[1],
             &read_policy(&args[2])?.knowledge_scopes,
             args.get(3),
+            &utc_now(),
+        )?,
+        "evidence-read" if matches!(args.len(), 4 | 5) => knowledge::read_evidence(
+            &args[1],
+            &args[3],
+            &read_policy(&args[2])?.evidence_scopes,
+            args.get(4),
             &utc_now(),
         )?,
         "memory-read" if args.len() == 4 => knowledge::read_memory(

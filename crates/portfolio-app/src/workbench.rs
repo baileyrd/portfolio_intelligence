@@ -4,6 +4,7 @@
 use crate::activity_derive::DerivedDocument;
 use crate::agent_query::{self as aq, Defaults, Query, WireRequest};
 use crate::continuity::from_links;
+use crate::evidence_read::{EvidenceListing, ScopeRefs};
 use crate::knowledge_candidates::KnownEntity;
 use crate::knowledge_read::{KnowledgeListing, MemoryListing, ScopeListing};
 use crate::publication::repository_entity_id;
@@ -71,6 +72,7 @@ pub struct LoadedSource {
     knowledge: Option<Vec<ScopeListing>>,
     memories: Option<MemoryListing>,
     handoff: Option<Vec<Json>>,
+    evidence: Option<Vec<ScopeRefs>>,
 }
 
 /// The reviewed scope lists of the read policy (D113). Knowledge and memory sources are cut to
@@ -81,6 +83,8 @@ pub struct ScopeGrants<'a> {
     pub memory: &'a [String],
     /// Repositories whose handoff records may be read (D43, U4).
     pub handoff: &'a [String],
+    /// Evidence scopes the policy lists (U6, D43).
+    pub evidence: &'a [String],
 }
 
 /// Read the operator manifest. `read` loads a source file by its manifest path and `binding` gives the
@@ -117,6 +121,16 @@ pub fn sources_from_manifest(
                 }
                 handoff_source(&e, handoff(&e.path)?)
             }
+            "evidence" => {
+                if out.iter().any(|s| s.evidence.is_some()) {
+                    return Err("sources manifest names more than one evidence source".into());
+                }
+                match evidence_source(&e, &read(&e.path)?, grants)? {
+                    Some(l) => l,
+                    // Nothing in the file is granted now: no row, no section, no error (D43).
+                    None => continue,
+                }
+            }
             "knowledge" | "memory" => {
                 let one = |s: &LoadedSource| {
                     if e.kind == "knowledge" {
@@ -147,6 +161,57 @@ pub fn sources_from_manifest(
         out.push(loaded);
     }
     Ok(out)
+}
+
+/// A saved `evidence-read` file, cut to the scopes the policy lists now. `None` when nothing is left.
+fn evidence_source(e: &Entry, bytes: &[u8], grants: &ScopeGrants) -> Result<Option<LoadedSource>> {
+    let l: EvidenceListing = serde_json::from_slice(bytes)
+        .map_err(|err| format!("source {:?} is not an evidence listing: {err}", e.id))?;
+    if l.contract != crate::evidence_read::CONTRACT {
+        return Err(format!(
+            "source {:?} is not a {} file",
+            e.id,
+            crate::evidence_read::CONTRACT
+        )
+        .into());
+    }
+    let scopes: Vec<ScopeRefs> = l
+        .scopes
+        .into_iter()
+        .filter(|s| grants.evidence.contains(&s.scope))
+        .collect();
+    if scopes.is_empty() {
+        return Ok(None);
+    }
+    let cut = scopes.iter().filter(|s| s.truncated).count();
+    let gaps = if cut > 0 {
+        vec![format!(
+            "{cut} scopes hold more refs than the {} listed",
+            crate::evidence_read::MAX_REFS
+        )]
+    } else {
+        Vec::new()
+    };
+    Ok(Some(LoadedSource {
+        status: SourceStatus {
+            id: e.id.clone(),
+            label: e.label.clone(),
+            kind: e.kind.clone(),
+            observed_at: Some(l.observed_at),
+            cutoff: None,
+            state: if gaps.is_empty() {
+                SourceState::Complete
+            } else {
+                SourceState::Partial
+            },
+            gaps,
+        },
+        derived: None,
+        knowledge: None,
+        memories: None,
+        handoff: None,
+        evidence: Some(scopes),
+    }))
 }
 
 /// A saved `knowledge-read` or `memory-read` file, cut to the scopes the policy lists now. `None`
@@ -218,6 +283,7 @@ fn granted_source(e: &Entry, bytes: &[u8], grants: &ScopeGrants) -> Result<Optio
         knowledge,
         memories,
         handoff: None,
+        evidence: None,
     }))
 }
 
@@ -250,6 +316,7 @@ fn handoff_source(e: &Entry, records: Vec<Json>) -> LoadedSource {
         knowledge: None,
         memories: None,
         handoff: Some(records),
+        evidence: None,
     }
 }
 
@@ -292,6 +359,7 @@ fn derived_source(
         knowledge: None,
         memories: None,
         handoff: None,
+        evidence: None,
     })
 }
 
@@ -418,6 +486,7 @@ pub fn bundle(
     out["sources"] = json!(sources(d, partial, truncated, extra_sources, &visible));
     out["activity"] = activity(model, d, extra_sources, access, auth)?;
     out["knowledge"] = knowledge(extra_sources);
+    out["evidence"] = evidence(extra_sources);
     let known: Vec<KnownEntity> = view
         .entities
         .iter()
@@ -554,6 +623,15 @@ fn proposals(extra: &[LoadedSource]) -> Json {
         "recommendations": null,
         "owner_decisions": null,
     })
+}
+
+/// Evidence refs from the granted scopes: ids, times, digests and the opaque access scope only. The two
+/// times are kept apart and unknown stays null. No source named or granted is `null`, shown as unavailable.
+fn evidence(extra: &[LoadedSource]) -> Json {
+    match extra.iter().find(|s| s.evidence.is_some()) {
+        Some(s) => json!({"source": s.status.id, "scopes": s.evidence}),
+        None => Json::Null,
+    }
 }
 
 /// Imported knowledge and memories from the granted, named sources. Document text is never here.

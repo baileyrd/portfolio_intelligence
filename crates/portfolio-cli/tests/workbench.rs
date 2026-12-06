@@ -1011,3 +1011,114 @@ fn resume_rows_come_from_visible_links_and_name_what_was_not_gathered() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn evidence_reaches_the_page_only_for_scopes_the_policy_lists_now() {
+    use portfolio_adapters::{evidence_store::EvidenceSqliteStore, ledger_export::parse_export};
+    use portfolio_domain::source::{SourceKind, SourceScope};
+    let dir = std::env::temp_dir().join(format!("wb-ev-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (db, _) = publish(&dir, true);
+    let edb = dir.join("e.sqlite");
+    let bytes = include_bytes!("../../../fixtures/ledger/export.json");
+    {
+        let mut store = EvidenceSqliteStore::open(&edb).unwrap();
+        for scope in ["open", "zz-secret-scope"] {
+            let set = parse_export(
+                bytes,
+                &SourceScope {
+                    source: SourceKind::Ledger,
+                    id: "evidence-1".into(),
+                },
+            )
+            .unwrap();
+            let mut set = set;
+            set.scope.id = scope.into();
+            store.append(&set, "bind").unwrap();
+        }
+    }
+    let wide = dir.join("wide.policy.json");
+    std::fs::write(&wide, r#"{"contract":"portfolio-read-policy-v2","sources":[],"evidence_scopes":["open","zz-secret-scope"]}"#).unwrap();
+    let read = |binding: &str| {
+        cli(&[
+            "evidence-read".as_ref(),
+            edb.as_os_str(),
+            wide.as_os_str(),
+            binding.as_ref(),
+        ])
+    };
+    let ok = read("bind");
+    assert!(
+        ok.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    std::fs::write(dir.join("e.json"), &ok.stdout).unwrap();
+    // Another binding sees none of it, and answers in the same shape.
+    let other: Value = serde_json::from_slice(&read("other").stdout).unwrap();
+    assert_eq!(other["scopes"], json!([]));
+    // A missing store is refused and nothing is created.
+    let missing = dir.join("nope.sqlite");
+    let o = cli(&[
+        "evidence-read".as_ref(),
+        missing.as_os_str(),
+        wide.as_os_str(),
+        "bind".as_ref(),
+    ]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(!missing.exists());
+    let m = manifest(
+        &dir,
+        "ev",
+        json!([{"id": "ev", "label": "Evidence </script><b>", "kind": "evidence", "path": "e.json"}]),
+    );
+    let narrow =
+        r#"{"contract":"portfolio-read-policy-v2","sources":[],"evidence_scopes":["open"]}"#;
+    let (o, page) = build_policy(&dir, &db, narrow, "narrow", Some(&m));
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(
+        !page.contains("zz-secret-scope"),
+        "an ungranted scope leaves no trace"
+    );
+    assert!(!page.contains("</script><b>"));
+    let b = bundle(&page);
+    let scopes = b["evidence"]["scopes"].as_array().unwrap();
+    assert_eq!(scopes.len(), 1);
+    assert_eq!(scopes[0]["scope"], "open");
+    // Both times stay apart and an unknown time stays null.
+    assert_eq!(scopes[0]["refs"][1]["occurred_at"], Value::Null);
+    assert_eq!(scopes[0]["refs"][1]["recorded_at"], "2026-11-02T00:00:00Z");
+    assert_eq!(b["sources"].as_array().unwrap().len(), 2);
+    // A v1 policy, or none listed, grants nothing: no section, no row, no error.
+    for p in [
+        "[]",
+        r#"{"contract":"portfolio-read-policy-v2","sources":[]}"#,
+    ] {
+        let (o, page) = build_policy(&dir, &db, p, "none", Some(&m));
+        assert_eq!(o.status.code(), Some(0));
+        let b = bundle(&page);
+        assert!(b["evidence"].is_null());
+        assert_eq!(b["sources"].as_array().unwrap().len(), 1);
+        assert!(!page.contains("ev-0001"));
+    }
+    // A wrong contract is refused with no page.
+    put(
+        &dir,
+        "bad.json",
+        &json!({"contract": "portfolio-evidence-read-v9", "observed_at": "t", "scopes": []}),
+    );
+    let bad = manifest(
+        &dir,
+        "bad",
+        json!([{"id": "ev", "label": "E", "kind": "evidence", "path": "bad.json"}]),
+    );
+    let (o, page) = build_policy(&dir, &db, narrow, "bad", Some(&bad));
+    assert_eq!(o.status.code(), Some(1));
+    assert!(page.is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}

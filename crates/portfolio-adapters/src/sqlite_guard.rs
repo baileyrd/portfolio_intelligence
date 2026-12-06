@@ -28,6 +28,14 @@ fn expected_objects(schema: &str) -> Result<Vec<(String, String, Option<String>)
     objects(&c)
 }
 
+/// Refuse a connection whose schema objects are not exactly `schema`'s. Used by read-only openers.
+pub(crate) fn check_schema(c: &Connection, schema: &str) -> Result<()> {
+    if objects(c)? != expected_objects(schema)? {
+        return Err(SourceReadError::Unavailable);
+    }
+    Ok(())
+}
+
 /// Create `schema` in an empty file, or open an existing file only if it is exactly that schema.
 pub(crate) fn open_exact(
     path: &Path,

@@ -18,6 +18,7 @@ const bundle = {
     { id: "mem", label: "Memories", kind: "memory", observed_at: "2026-12-06T09:01:00Z", state: "partial", gaps: ["2 memories did not fit the search budget"] },
   ],
   activity: { source: null, items: [], truncated: false },
+  evidence: null,
   resume: { source: null, projects: [], without_links: 0 },
   proposals: { history: null, recommendations: null, owner_decisions: null },
   knowledge: {

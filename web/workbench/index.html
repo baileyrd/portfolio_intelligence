@@ -55,8 +55,8 @@ const B = JSON.parse(document.getElementById("data").textContent);
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
 const detailsById = new Map(), nameById = new Map();
-const TABS = ["Overview", "Projects", "Capabilities", "Duplicates", "Priorities", "Activity", "Knowledge", "Proposals", "Resume", "Sources"];
-const PLAIN = new Set(["Overview", "Activity", "Knowledge", "Proposals", "Resume", "Sources"]); // views with no item list
+const TABS = ["Overview", "Projects", "Capabilities", "Duplicates", "Priorities", "Activity", "Knowledge", "Proposals", "Resume", "Evidence", "Sources"];
+const PLAIN = new Set(["Overview", "Activity", "Knowledge", "Proposals", "Resume", "Evidence", "Sources"]); // views with no item list
 const state = { tab: 0, sel: 0, filter: "", stack: [] };
 const tabName = () => TABS[state.tab];
 // The one place views read data from. Today it is the embedded bundle; a later loopback server (U9, not approved)
@@ -269,6 +269,26 @@ function renderResume(box) {
   });
   if (r.without_links) box.append(el("p", `${r.without_links} visible project(s) have no linked repository in this source and are not listed.`, "dim"));
 }
+function renderEvidence(box) {
+  const ev = read("evidence"), sources = read("sources");
+  box.replaceChildren(el("h2", "Evidence"));
+  box.append(el("p", "Evidence references kept from Ledger: an id, when the event occurred, when it was recorded, a digest and an access label. The evidence itself is not shown. A reference is a pointer, not proof that anything is true.", "dim"));
+  if (!ev) { box.append(el("p", "No evidence source was named in the sources manifest, or none is granted by the policy, so nothing is shown. That is not the same as there being no evidence.", "empty")); return; }
+  const src = sources.find((x) => x.id === ev.source);
+  box.append(el("p", "Read " + (src && src.observed_at ? src.observed_at : "at an unknown time") + ". Times below are Ledger's, not this page's.", "dim"));
+  if (src) src.gaps.forEach((g) => box.append(el("p", "Missing: " + g + ".", "dim")));
+  ev.scopes.forEach((sc) => {
+    box.append(el("h3", "Scope " + sc.scope));
+    if (sc.truncated) box.append(el("p", "More references exist than are listed here.", "dim"));
+    sc.refs.forEach((r) => {
+      const row = el("div", undefined, "row");
+      row.append(badge("observed"), el("strong", " " + r.id));
+      row.append(el("div", `Occurred ${r.occurred_at || "unknown"} · recorded ${r.recorded_at || "unknown"}`, "dim"));
+      row.append(el("div", `Digest ${r.sha256 || "not supplied"} · access label ${r.access_scope || "none given"}`, "dim"));
+      box.append(row);
+    });
+  });
+}
 function renderSources(box) {
   box.replaceChildren(el("h2", "Sources"), el("p", "Where each view's data came from, when that source was observed, and what is missing. Copies of this file cannot be recalled.", "dim"));
   read("sources").forEach((s) => box.append(sourceRow(s)));
@@ -281,6 +301,7 @@ function renderDetail() {
   if (name === "Knowledge") { renderKnowledge(box); return; }
   if (name === "Proposals") { renderProposals(box); return; }
   if (name === "Resume") { renderResume(box); return; }
+  if (name === "Evidence") { renderEvidence(box); return; }
   if (name === "Sources") { renderSources(box); return; }
   const rows = visible(), row = rows[state.sel];
   if (!row) { box.replaceChildren(el("p", name === "Priorities" && !read("priorities").length ? "No objectives are claimed in the registry, so there are no priorities to show." : "Nothing to show.", "empty")); return; }

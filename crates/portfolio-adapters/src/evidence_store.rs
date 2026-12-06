@@ -4,7 +4,7 @@
 use crate::sqlite_guard::open_exact;
 use portfolio_domain::ledger::{EvidenceRef, EvidenceSet};
 use portfolio_domain::source::{SourceKind, SourceReadError};
-use rusqlite::{params, Connection, TransactionBehavior};
+use rusqlite::{params, Connection, OpenFlags, TransactionBehavior};
 use std::path::Path;
 
 /// "PIEV". Distinct from the sync, registry, handoff (`PIHS`) and development (`PIDS`) IDs.
@@ -39,6 +39,27 @@ impl EvidenceSqliteStore {
         Ok(Self {
             connection: open_exact(path, APPLICATION_ID, VERSION, SCHEMA)?,
         })
+    }
+
+    /// Open an existing, initialized store through a read-only connection. A missing, empty or
+    /// foreign file, a future version or a changed schema is refused, and nothing is created or written.
+    pub fn open_existing(path: &Path) -> Result<Self> {
+        if !path.is_file() {
+            return Err(SourceReadError::Unavailable);
+        }
+        let c = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(unavailable)?;
+        let version: i64 = c
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .map_err(unavailable)?;
+        let app: i64 = c
+            .pragma_query_value(None, "application_id", |r| r.get(0))
+            .map_err(unavailable)?;
+        if version != VERSION || app != APPLICATION_ID {
+            return Err(SourceReadError::Unavailable);
+        }
+        crate::sqlite_guard::check_schema(&c, SCHEMA)?;
+        Ok(Self { connection: c })
     }
 
     /// Append every ref of a `ledger` export under `binding` (the current scope and grant), all or

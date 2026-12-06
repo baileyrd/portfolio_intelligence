@@ -54,10 +54,13 @@ const assert = require("assert");
   assert((await page.locator("#tabs [aria-selected=true]").innerText()) === "Resume");
   assert((await text("#detail")).includes("No activity source was named"), "resume without a source says so");
   await page.keyboard.press("]");
+  assert((await page.locator("#tabs [aria-selected=true]").innerText()) === "Evidence");
+  assert((await text("#detail")).includes("not the same as there being no evidence"), "evidence without a source says so");
+  await page.keyboard.press("]");
   assert((await page.locator("#tabs [aria-selected=true]").innerText()) === "Sources");
   assert((await page.locator("#list").isHidden()), "sources has no item list");
   assert((await text("#detail")).includes("Copies of this file cannot be recalled"), "sources states the copy limit");
-  for (let i = 0; i < 8; i++) await page.keyboard.press("[");
+  for (let i = 0; i < 9; i++) await page.keyboard.press("[");
   assert((await page.locator("#tabs [aria-selected=true]").innerText()) === "Projects");
   // Filter: "/" focuses, no match shows the empty state, Escape returns to the list.
   await page.keyboard.press("/");

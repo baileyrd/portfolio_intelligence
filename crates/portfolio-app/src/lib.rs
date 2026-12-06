@@ -11,6 +11,7 @@ pub mod content;
 pub mod continuity;
 pub mod depgraph;
 pub mod dossier;
+pub mod evidence_read;
 pub mod github;
 pub mod handoff;
 pub mod knowledge_candidates;
