@@ -13,16 +13,22 @@ or registry change.
 
 Sources (D107): `sources` is the freshness table, one row per source with its own `observed_at`, `state`
 (`complete` or `partial`) and `gaps`. The registry is always first, observed at the knowledge time. Extra sources
-come from `SOURCES_JSON`, an operator manifest `{"contract":"portfolio-workbench-sources-v1","sources":[{"id","label","kind","path"}]}`
+come from `SOURCES_JSON`, an operator manifest `{"contract":"portfolio-workbench-sources-v1","sources":[{"id","label","kind","path","config"}]}`
 whose paths resolve beside the manifest. U1 knows one kind, `derived` (a `portfolio-development-derived-v1`
 file: observed time is its snapshot time, partial when the run stopped early or repositories were not
 observed). Unknown contracts, kinds, fields, repeated or reserved ids (`registry`), a missing or foreign file, or
-more than 32 sources refuse the whole command (exit 1, no page written). U1 reads freshness only; the derived
-file's binding is checked where its data is shown (D93). A source the manifest omits has no row and nothing is
+more than 32 sources refuse the whole command (exit 1, no page written). A `derived` entry also names a `config`
+(the GitHub configuration, beside the manifest) and its `source_binding` must equal that configuration's binding,
+checked without a token (D93); another binding, a missing `config`, or a second derived source refuses the
+command ("run development and derive again"), never an empty or partial Activity view (D108, card U2).
+`activity` holds the `get_activity_candidates` answer for that source: `{source, items, truncated}`, or
+`{source: null, items: [], truncated: false}` when none is named. It is read through the registry view, so hidden
+repositories leave no trace; every item is advisory with `decision_required`. A source the manifest omits has no row and nothing is
 implied about it. The page embeds all authorized data in clear text and a copy cannot be recalled.
 
 Views: Overview (counts, "needs a person" grouped by kind in a fixed order and never ranked, freshness table),
 Projects (context, relationships, similar, advisory next steps; relationship links navigate),
+Activity (dormancy candidates, link candidates as name matches only, observations; no action buttons),
 Capabilities, Duplicates (candidates, with consolidation tradeoffs and the owner-decision note),
 Priorities (claimed objectives only), Sources (freshness, completeness, gaps). Overview and Sources have no item
 list. Views read data through one `read(section)` seam so a later loopback server (U9, not approved) changes no view. States: loading, empty (no data, no match, no objectives),

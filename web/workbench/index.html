@@ -6,26 +6,37 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>Portfolio workbench</title>
 <style>
-  :root { --bg:#0e1117; --panel:#161b22; --line:#2a313c; --text:#e6edf3; --dim:#8b949e; --ok:#45d48f; --warn:#f2b53c; --bad:#ff5a52; --link:#58a6ff;
+  /* Theme B, "Contact Map" (D106, D108): light ground, teal bar, and provenance drawn as the line style
+     beside a statement: solid observed, dashed inferred, dotted planned, double approved, red conflict.
+     The word is always shown, so the line is never the only signal. */
+  :root { --bg:#f3f5f1; --panel:#e6ebe4; --line:#c5cdc3; --text:#1c2321; --dim:#4b5a55; --bar:#0f5e5a; --barline:#0b4a47; --barfg:#ffffff; --bardim:#cfe8e4; --link:#0b6b66; --bad:#c0281c; --badtext:#a01f15;
           font:14px/1.45 system-ui,"Segoe UI",sans-serif; color:var(--text); }
   * { box-sizing:border-box; } body { margin:0; background:var(--bg); }
-  header { padding:10px 16px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
-  h1 { font-size:16px; margin:0; } h2 { font-size:15px; margin:0 0 4px; overflow-wrap:anywhere; } h3 { font-size:13px; margin:16px 0 4px; color:var(--dim); text-transform:uppercase; letter-spacing:.04em; }
+  header { padding:10px 16px; background:var(--bar); color:var(--barfg); display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
+  header .dim { color:var(--bardim); }
+  h1 { font-size:16px; margin:0; } h2 { font-size:20px; margin:0 0 4px; overflow-wrap:anywhere; } h3 { font-size:15px; margin:18px 0 4px; }
   .dim { color:var(--dim); font-size:12px; } #scope { margin-left:auto; }
-  .banner { margin:0; padding:6px 16px; background:#2b2410; color:var(--warn); border-bottom:1px solid var(--line); }
-  nav { display:flex; gap:4px; padding:8px 16px 0; border-bottom:1px solid var(--line); }
-  nav button { border-bottom-left-radius:0; border-bottom-right-radius:0; border-bottom:0; }
-  nav button[aria-selected=true] { background:var(--panel); border-color:var(--link); }
-  button, input { font:inherit; color:var(--text); background:#21262d; border:1px solid var(--line); border-radius:6px; padding:5px 10px; }
+  .banner { margin:0; padding:6px 16px; background:#fbefd0; color:#6b4300; border-bottom:1px solid var(--line); }
+  nav { display:flex; gap:2px; padding:0 16px 8px; background:var(--bar); border-bottom:1px solid var(--barline); }
+  nav button { background:transparent; color:var(--barfg); border:0; border-radius:4px; padding:6px 12px; }
+  nav button[aria-selected=true] { background:#fff; color:var(--bar); font-weight:600; }
+  button, input { font:inherit; color:var(--text); background:#fff; border:1px solid var(--line); border-radius:6px; padding:5px 10px; }
   button { cursor:pointer; } button:focus-visible, input:focus-visible, li:focus-visible, a:focus-visible { outline:2px solid var(--link); outline-offset:1px; }
-  main { display:grid; grid-template-columns:minmax(240px,320px) 1fr; height:calc(100vh - 100px); } main.single { grid-template-columns:1fr; }
+  nav button:focus-visible { outline-color:#fff; }
+  main { display:grid; grid-template-columns:minmax(240px,320px) 1fr; height:calc(100vh - 120px); } main.single { grid-template-columns:1fr; }
   #list { border-right:1px solid var(--line); overflow:auto; background:var(--panel); } #filter { width:calc(100% - 16px); margin:8px; }
-  ul { list-style:none; margin:0; padding:0; } li[role=option] { padding:7px 12px; border-bottom:1px solid var(--line); cursor:pointer; overflow-wrap:anywhere; }
-  li[aria-selected=true] { background:#1f2a3a; border-left:3px solid var(--link); }
-  #detail { padding:16px 24px; overflow:auto; } .badge { font-size:11px; padding:1px 6px; border-radius:10px; border:1px solid var(--line); margin-left:4px; }
-  .planned,.stale,.uncertain,.possibly_superseded,.inferred { color:var(--warn); } .conflict,.conflicting { color:var(--bad); } .observed,.complete { color:var(--ok); } .partial { color:var(--warn); }
-  a { color:var(--link); cursor:pointer; } .empty { color:var(--dim); font-style:italic; } code { font-size:12px; color:var(--dim); }
-  .row { padding:6px 0; border-bottom:1px solid var(--line); }
+  ul { list-style:none; margin:0; padding:0; } li[role=option] { padding:8px 14px; border-bottom:1px solid var(--line); cursor:pointer; overflow-wrap:anywhere; }
+  li[aria-selected=true] { background:#fff; font-weight:600; }
+  #detail { padding:20px 32px; overflow:auto; max-width:1000px; }
+  .badge { font-size:12px; margin-left:8px; white-space:nowrap; }
+  .badge.observed::before,.badge.inferred::before,.badge.planned::before,.badge.approved::before,.badge.conflict::before,.badge.conflicting::before,.badge.partial::before,.badge.uncertain::before,.badge.complete::before
+    { content:""; display:inline-block; width:18px; border-top:2px solid currentColor; margin-right:5px; vertical-align:middle; }
+  .badge.inferred::before,.badge.partial::before,.badge.uncertain::before { border-top-style:dashed; }
+  .badge.planned::before { border-top-style:dotted; } .badge.approved::before { border-top-style:double; border-top-width:4px; }
+  .badge.conflict::before,.badge.conflicting::before { border-top-width:3px; border-top-color:var(--bad); }
+  .conflict,.conflicting { color:var(--badtext); }
+  a { color:var(--link); cursor:pointer; text-decoration:underline; } .empty { color:var(--dim); font-style:italic; } code { font-size:12px; color:var(--dim); }
+  .row { padding:8px 0; border-bottom:1px solid var(--line); }
 </style>
 </head>
 <body>
@@ -44,8 +55,8 @@ const B = JSON.parse(document.getElementById("data").textContent);
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
 const detailsById = new Map(), nameById = new Map();
-const TABS = ["Overview", "Projects", "Capabilities", "Duplicates", "Priorities", "Sources"];
-const PLAIN = new Set(["Overview", "Sources"]); // views with no item list
+const TABS = ["Overview", "Projects", "Capabilities", "Duplicates", "Priorities", "Activity", "Sources"];
+const PLAIN = new Set(["Overview", "Activity", "Sources"]); // views with no item list
 const state = { tab: 0, sel: 0, filter: "", stack: [] };
 const tabName = () => TABS[state.tab];
 // The one place views read data from. Today it is the embedded bundle; a later loopback server (U9, not approved)
@@ -117,18 +128,45 @@ function sourceRow(s) {
   const r = el("div", undefined, "row"); r.append(el("strong", s.label), el("span", ` observed ${s.observed_at} `, "dim"), badge(s.state));
   s.gaps.forEach((g) => r.append(el("div", "Missing: " + g, "dim"))); return r;
 }
+const KIND_ORDER = ["conflict", "planned", "inferred", "observed"]; // fixed by kind, never by importance
+function activityItems(kind) { return read("activity").items.filter((i) => i.kind === kind); }
+function nameOf(id) { return nameById.get(id) || id; }
 function renderOverview(box) {
   const projects = read("projects"), sources = read("sources");
   box.replaceChildren(el("h2", "Overview"), el("p", `${projects.length} projects and repositories in this snapshot. Open a view to see the evidence behind each line.`, "dim"));
   const conflicts = read("details").filter((d) => d.next_actions.some((n) => n.kind === "resolve_conflict")).length;
-  const notes = [];
-  if (conflicts) notes.push({ kind: "conflicting", text: `${conflicts} project(s) have sources that disagree.`, to: "Projects" });
+  const links = activityItems("link_candidate").length, dormant = activityItems("dormancy_candidate").length;
   const partial = sources.filter((s) => s.state !== "complete");
-  if (partial.length) notes.push({ kind: "partial", text: `${partial.length} source(s) are incomplete: ${partial.map((s) => s.label).join(", ")}.`, to: "Sources" });
+  const notes = [];
+  if (conflicts) notes.push({ kind: "conflict", text: `${conflicts} project(s) have sources that disagree.`, to: "Projects" });
+  if (links) notes.push({ kind: "inferred", text: `${links} repository link candidate(s). Name matches only; nothing is linked.`, to: "Activity" });
+  if (dormant) notes.push({ kind: "observed", text: `${dormant} repositor${dormant === 1 ? "y has" : "ies have"} had no work inside the window. Whether that means dormant is your call.`, to: "Activity" });
+  if (partial.length) notes.push({ kind: "observed", text: `${partial.length} source(s) are incomplete: ${partial.map((s) => s.label).join(", ")}.`, to: "Sources" });
+  notes.sort((x, y) => KIND_ORDER.indexOf(x.kind) - KIND_ORDER.indexOf(y.kind));
   box.append(el("h3", "Needs a person"), el("p", "Grouped by kind in a fixed order. Not ranked by importance.", "dim"));
   if (notes.length === 0) box.append(el("p", "Nothing here needs a person in this snapshot.", "empty"));
   notes.forEach((n) => { const r = el("div", undefined, "row"); r.append(badge(n.kind), el("span", " " + n.text + " ")); const a = el("a", n.to); a.tabIndex = 0; a.onclick = () => go(n.to); a.onkeydown = (e) => { if (e.key === "Enter") go(n.to); }; r.append(a); box.append(r); });
   box.append(el("h3", "Sources")); sources.forEach((s) => box.append(sourceRow(s)));
+}
+function activityRow(i) {
+  const d = i.detail, r = el("div", undefined, "row");
+  r.append(badge(i.basis));
+  if (i.kind === "dormancy_candidate") r.append(el("span", ` ${nameOf(d.repository)} last had work on ${d.last_work_at}, ${d.idle_days} days ago (window ${d.window_days} days).`));
+  else if (i.kind === "link_candidate") r.append(el("span", ` ${nameOf(d.repository)} may belong to ${nameOf(d.project)}.`));
+  else r.append(el("span", ` ${nameOf(d.repository)}: ${d.activity_kind.replace(/_/g, " ")}${d.occurred_at ? " at " + d.occurred_at : ""}. ${d.description}`), d.complete ? el("span") : badge("partly read", "partial"));
+  if (d.note) r.append(el("div", d.note, "dim"));
+  if (d.flags.length) r.append(el("div", "Flags: " + d.flags.map((f) => f.replace(/_/g, " ")).join(", "), "dim"));
+  r.append(el("div", "Needs your decision. Nothing has been changed.", "dim")); return r;
+}
+function renderActivity(box) {
+  const act = read("activity"), src = read("sources").find((s) => s.id === act.source);
+  box.replaceChildren(el("h2", "Activity"));
+  if (!src) { box.append(el("p", "No activity source was named in the sources manifest, so there is nothing to show here. Name a derived source to include one.", "empty")); return; }
+  box.append(el("p", `From ${src.label}, observed ${src.observed_at}. Every line is advisory: observed inactivity is not abandonment, and the lifecycle decision is yours.`, "dim"));
+  src.gaps.forEach((g) => box.append(el("p", "Missing: " + g + ". Counts may be low.", "dim")));
+  if (act.truncated) box.append(el("p", "Truncated: more rows exist than this snapshot holds.", "dim"));
+  [["Dormancy candidates", "dormancy_candidate", "No repository is past the window."], ["Link candidates", "link_candidate", "No repository name matched a project."], ["Activity observations", "activity_observation", "No observations in this source."]]
+    .forEach(([title, kind, none]) => box.append(section(title, activityItems(kind).map(activityRow), none)));
 }
 function renderSources(box) {
   box.replaceChildren(el("h2", "Sources"), el("p", "Where each view's data came from, when that source was observed, and what is missing. Copies of this file cannot be recalled.", "dim"));
@@ -138,6 +176,7 @@ function renderSources(box) {
 function renderDetail() {
   const box = $("detail"), name = tabName();
   if (name === "Overview") { renderOverview(box); return; }
+  if (name === "Activity") { renderActivity(box); return; }
   if (name === "Sources") { renderSources(box); return; }
   const rows = visible(), row = rows[state.sel];
   if (!row) { box.replaceChildren(el("p", name === "Priorities" && !read("priorities").length ? "No objectives are claimed in the registry, so there are no priorities to show." : "Nothing to show.", "empty")); return; }

@@ -152,9 +152,11 @@ fn run() -> Result<i32> {
             let extra = match args.get(8) {
                 Some(manifest) => {
                     let base = Path::new(manifest).parent().unwrap_or(Path::new("."));
-                    workbench::sources_from_manifest(&std::fs::read(manifest)?, &|p| {
-                        Ok(std::fs::read(base.join(p))?)
-                    })?
+                    workbench::sources_from_manifest(
+                        &std::fs::read(manifest)?,
+                        &|p| Ok(std::fs::read(base.join(p))?),
+                        &|p| live::binding(&base.join(p)),
+                    )?
                 }
                 None => Vec::new(),
             };

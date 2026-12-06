@@ -20,6 +20,7 @@ const bundle = {
     pursued_by: [claim("repo-uncertain", "uncertain", true), claim("repo-certain", "certain", false)],
   }],
   partial: false, truncated: false,
+  activity: { source: null, items: [], truncated: false },
   sources: [{ id: "registry", label: "Registry", kind: "registry", observed_at: "k", state: "complete", gaps: [] }],
 };
 

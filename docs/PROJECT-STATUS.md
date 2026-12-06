@@ -311,3 +311,13 @@ Per D100/D101: `EvidenceSqliteStore` (separate append-only SQLite file, own appl
 ## U1 — workbench v2 bundle, Overview and Sources — December 6, 2026
 
 Card U1 of [UI-PROPOSAL](UI-PROPOSAL.md), approved by D107 (bundle `portfolio-workbench-v2` and the `SOURCES_JSON` manifest only; U2-U8, a server, sharing and new dependencies are not approved). `portfolio-cli workbench` takes an optional trailing `SOURCES_JSON`; the bundle gains `sources` (the freshness table); the page gains Overview and Sources views and a single `read(section)` data seam. U1 reads freshness only and knows one source kind (`derived`); later cards add the views that show each source's data. Implementer evidence only, pending independent review and exact-head CI: `crates/portfolio-cli/tests/workbench.rs` (5), `e2e_m7` (3) and both Chromium scripts (run by hand, passed). The page keeps the existing dark styling; direction B (D106) is mock-only and not applied here.
+
+## U2 — theme B and the Activity view — December 6, 2026
+
+Approved by D108 (theme B on the real page; card U2 only). `SOURCES_JSON` derived entries now name a `config`; the
+derived file's `source_binding` is checked against it token-free (D93) before anything is shown, and a mismatch
+refuses the command. The bundle gains `activity` (the `get_activity_candidates` answer, read through the registry
+view so hidden repositories leave no trace); the page gains an Activity view and the Overview links to it. Styling
+moved to direction B (light ground, teal bar, provenance as line style plus the word). No agent-query contract change.
+Not approved: U3-U8, a server, sharing, new dependencies, browser tests in CI. The `portfolio-adapters` fixtures
+failure is pre-existing (identical on a clean checkout).

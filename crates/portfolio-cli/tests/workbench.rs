@@ -164,13 +164,46 @@ fn page_is_self_contained_and_holds_the_query_answers() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-fn derived(complete: bool, unavailable: &[u64]) -> Value {
+/// The binding `portfolio-cli` computes for `config()` (D93): same formula, no token needed.
+fn binding(revision: &str) -> String {
+    use portfolio_adapters::github::{sync_binding, GitHubPolicy};
+    use portfolio_domain::source::{SourceKind, SourceScope};
+    sync_binding(
+        &GitHubPolicy {
+            scope: SourceScope {
+                source: SourceKind::GitHub,
+                id: "s".into(),
+            },
+            organizations: ["acme".to_string()].into(),
+            public_users: Default::default(),
+            allowed_owners: ["acme".to_string()].into(),
+            repository_ids: [1u64].into(),
+            repositories: Default::default(),
+        },
+        revision,
+    )
+}
+fn config(dir: &std::path::Path, revision: &str) -> String {
+    let name = format!("cfg{revision}.json");
+    let body = format!(
+        r#"{{"scope_id":"s","grant_revision":"{revision}","token_env":"X","organizations":["acme"],"allowed_owners":["acme"],"repository_ids":[1]}}"#
+    );
+    std::fs::write(dir.join(&name), body).unwrap();
+    name
+}
+/// A derived document for repositories 1 (dormant, with a link candidate) and 2 (active).
+fn derived(complete: bool, unavailable: &[u64], bound_to: &str) -> Value {
+    let obs = |repo: u64| {
+        json!({"repo_id": repo, "kind": "meaningful_work", "occurred_at": "2026-06-02T00:00:00Z",
+        "description": "last merged pull request", "complete": true, "flags": []})
+    };
     json!({
         "schema_version": 1, "contract": "portfolio-development-derived-v1", "analyzer": "test",
         "advisory": true, "now": "2026-12-05T00:00:00Z", "window_days": 180,
-        "snapshot_generated_at": "2026-12-04T09:30:00Z", "source_binding": "b1",
+        "snapshot_generated_at": "2026-12-04T09:30:00Z", "source_binding": bound_to,
         "snapshot_sha256": "0".repeat(64), "complete": complete, "unavailable": unavailable,
-        "observations": [], "links": [], "dormancy": []
+        "observations": [obs(1), obs(2)], "links": [],
+        "dormancy": [{"repo_id": 1, "last_work_at": "2026-06-02T00:00:00Z", "idle_days": 187, "window_days": 180, "flags": []}]
     })
 }
 fn manifest(dir: &std::path::Path, name: &str, entries: Value) -> std::path::PathBuf {
@@ -181,28 +214,20 @@ fn manifest(dir: &std::path::Path, name: &str, entries: Value) -> std::path::Pat
 }
 
 #[test]
-fn the_manifest_adds_sources_with_their_own_observation_time_and_gaps() {
+fn a_verified_derived_source_feeds_the_activity_section_and_the_freshness_table() {
     let dir = std::env::temp_dir().join(format!("wb-m-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let (db, sources) = publish(&dir, true);
-    std::fs::write(
-        dir.join("whole.json"),
-        serde_json::to_vec(&derived(true, &[])).unwrap(),
-    )
-    .unwrap();
-    std::fs::write(
-        dir.join("cut.json"),
-        serde_json::to_vec(&derived(false, &[7, 9])).unwrap(),
-    )
-    .unwrap();
+    let cfg = config(&dir, "1");
+    let put = |name: &str, v: &Value| {
+        std::fs::write(dir.join(name), serde_json::to_vec(v).unwrap()).unwrap()
+    };
+    put("whole.json", &derived(true, &[], &binding("1")));
     // A label with markup must neither close the script nor be read as HTML.
     let m = manifest(
         &dir,
         "ok",
-        json!([
-            {"id": "activity", "label": "Activity </script><b>", "kind": "derived", "path": "whole.json"},
-            {"id": "activity-cut", "label": "Activity (cut)", "kind": "derived", "path": "cut.json"}
-        ]),
+        json!([{"id": "activity", "label": "Activity </script><b>", "kind": "derived", "path": "whole.json", "config": cfg}]),
     );
     let (o, page) = build_with(&dir, &db, &sources, "m", Some(&m));
     assert_eq!(
@@ -214,15 +239,62 @@ fn the_manifest_adds_sources_with_their_own_observation_time_and_gaps() {
     assert!(!page.contains("</script><b>"));
     let b = bundle(&page);
     let s = b["sources"].as_array().unwrap();
-    assert_eq!(s.len(), 3, "registry first, then manifest order");
+    assert_eq!(s.len(), 2, "registry first, then manifest order");
     assert_eq!(s[1]["label"], "Activity </script><b>");
     assert_eq!(
         s[1]["observed_at"], "2026-12-04T09:30:00Z",
         "the source's own time, not the snapshot's"
     );
     assert_eq!(s[1]["state"], "complete");
-    assert_eq!(s[2]["state"], "partial");
-    assert_eq!(s[2]["gaps"].as_array().unwrap().len(), 2);
+    // The Activity section is the get_activity_candidates answer: advisory, decision required.
+    assert_eq!(b["activity"]["source"], "activity");
+    let items = b["activity"]["items"].as_array().unwrap();
+    let kinds: Vec<_> = items.iter().map(|i| i["kind"].as_str().unwrap()).collect();
+    assert_eq!(
+        kinds
+            .iter()
+            .filter(|k| **k == "activity_observation")
+            .count(),
+        2
+    );
+    assert_eq!(
+        kinds.iter().filter(|k| **k == "dormancy_candidate").count(),
+        1
+    );
+    assert!(items
+        .iter()
+        .all(|i| i["advisory"] == true && i["decision_required"] == true));
+    // A hidden repository leaves no trace in the activity items either (D43).
+    let kept: Vec<_> = sources
+        .iter()
+        .filter(|s| s.record_id != "2" && !s.record_id.starts_with("docs/r2.md"))
+        .cloned()
+        .collect();
+    let (_, hidden) = build_with(&dir, &db, &kept, "m2", Some(&m));
+    assert!(!hidden.contains("repo-gh-2"));
+    let h = bundle(&hidden);
+    assert_eq!(
+        h["activity"]["items"].as_array().unwrap().len(),
+        2,
+        "one observation and the dormancy row remain"
+    );
+    // A derived file that is partial says so in the freshness row.
+    put("cut.json", &derived(false, &[7, 9], &binding("1")));
+    let cut = manifest(
+        &dir,
+        "cut",
+        json!([{"id": "a", "label": "A", "kind": "derived", "path": "cut.json", "config": config(&dir, "1")}]),
+    );
+    let (_, page) = build_with(&dir, &db, &sources, "cut", Some(&cut));
+    let b = bundle(&page);
+    assert_eq!(b["sources"][1]["state"], "partial");
+    assert_eq!(b["sources"][1]["gaps"].as_array().unwrap().len(), 2);
+    // No manifest: the section exists and says there is no source.
+    let (_, plain) = build(&dir, &db, &sources, "plain");
+    assert_eq!(
+        bundle(&plain)["activity"],
+        json!({"source": null, "items": [], "truncated": false})
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -231,40 +303,65 @@ fn a_bad_manifest_is_refused_and_writes_no_page() {
     let dir = std::env::temp_dir().join(format!("wb-bad-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let (db, sources) = publish(&dir, true);
-    std::fs::write(
-        dir.join("whole.json"),
-        serde_json::to_vec(&derived(true, &[])).unwrap(),
-    )
-    .unwrap();
-    let mut foreign = derived(true, &[]);
+    let cfg = config(&dir, "1");
+    let other_cfg = config(&dir, "2");
+    let put = |name: &str, v: &Value| {
+        std::fs::write(dir.join(name), serde_json::to_vec(v).unwrap()).unwrap()
+    };
+    put("whole.json", &derived(true, &[], &binding("1")));
+    let mut foreign = derived(true, &[], &binding("1"));
     foreign["contract"] = json!("portfolio-development-derived-v9");
-    std::fs::write(
-        dir.join("foreign.json"),
-        serde_json::to_vec(&foreign).unwrap(),
-    )
-    .unwrap();
-    let ok = json!({"id": "a", "label": "A", "kind": "derived", "path": "whole.json"});
+    put("foreign.json", &foreign);
+    let entry = |id: &str, path: &str, config: Option<&str>| {
+        let mut e = json!({"id": id, "label": "A", "kind": "derived", "path": path});
+        if let Some(c) = config {
+            e["config"] = json!(c);
+        }
+        e
+    };
     let cases = [
         (
             "unknown kind",
             json!([{"id": "a", "label": "A", "kind": "knowledge", "path": "whole.json"}]),
         ),
-        (
-            "missing file",
-            json!([{"id": "a", "label": "A", "kind": "derived", "path": "nope.json"}]),
-        ),
+        ("missing file", json!([entry("a", "nope.json", Some(&cfg))])),
         (
             "foreign contract",
-            json!([{"id": "a", "label": "A", "kind": "derived", "path": "foreign.json"}]),
+            json!([entry("a", "foreign.json", Some(&cfg))]),
         ),
-        ("repeated id", json!([ok.clone(), ok.clone()])),
+        (
+            "no config to check the binding",
+            json!([entry("a", "whole.json", None)]),
+        ),
+        (
+            "another grant revision",
+            json!([entry("a", "whole.json", Some(&other_cfg))]),
+        ),
+        (
+            "missing config file",
+            json!([entry("a", "whole.json", Some("nope.cfg.json"))]),
+        ),
+        (
+            "repeated id",
+            json!([
+                entry("a", "whole.json", Some(&cfg)),
+                entry("a", "whole.json", Some(&cfg))
+            ]),
+        ),
+        (
+            "two derived sources",
+            json!([
+                entry("a", "whole.json", Some(&cfg)),
+                entry("b", "whole.json", Some(&cfg))
+            ]),
+        ),
         (
             "reserved id",
-            json!([{"id": "registry", "label": "R", "kind": "derived", "path": "whole.json"}]),
+            json!([entry("registry", "whole.json", Some(&cfg))]),
         ),
         (
             "extra field",
-            json!([{"id": "a", "label": "A", "kind": "derived", "path": "whole.json", "x": 1}]),
+            json!([{"id": "a", "label": "A", "kind": "derived", "path": "whole.json", "config": cfg, "x": 1}]),
         ),
     ];
     for (name, entries) in cases {

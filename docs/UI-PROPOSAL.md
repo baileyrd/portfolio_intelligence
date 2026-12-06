@@ -1,6 +1,6 @@
 # UI proposal: one UI for all derived data and insights
 
-Status: **proposal; shape chosen (D105), theme B chosen (D106), `portfolio-workbench-v2` bundle and `SOURCES_JSON` approved so U1 may start (D107); nothing else approved.** The owner's choice of shape (option A/C below: extend the workbench snapshot, server later) is recorded as D105 (relayed Hearth card tap, 2026-12-06). Four things stay separate and are **not** decided by it: (1) shape (decided, D105); (2) approval of a `portfolio-workbench-v2` bundle version (D21); (3) implementation of any card; (4) deployment, sharing or hosting. No UI code is built from this document until the owner approves the cards.
+Status: **proposal; shape chosen (D105), theme B chosen (D106), `portfolio-workbench-v2` bundle and `SOURCES_JSON` approved so U1 may start (D107); theme B applied to the real page and U2 approved (D108); nothing else approved.** The owner's choice of shape (option A/C below: extend the workbench snapshot, server later) is recorded as D105 (relayed Hearth card tap, 2026-12-06). Four things stay separate and are **not** decided by it: (1) shape (decided, D105); (2) approval of a `portfolio-workbench-v2` bundle version (D21); (3) implementation of any card; (4) deployment, sharing or hosting. No UI code is built from this document until the owner approves the cards.
 
 Trigger: the owner paused the city view (D103) and asked for "a UI that provides all the data and insights derived."
 
@@ -101,7 +101,7 @@ City view: paused (D103); nothing deleted, nothing extended. Any write path, app
 ## 7. Open points for the owner
 
 1. Shape: **decided**, D105 (extend the workbench, server later). Listed only so the four separate approvals stay visible.
-2. **Approved**, D107: `portfolio-workbench-v2` and a `SOURCES_JSON` manifest; card U1 may start. U2-U8 remain unapproved.
+2. **Approved**, D107: `portfolio-workbench-v2` and a `SOURCES_JSON` manifest; card U1 may start. **Approved**, D108: theme B on the real page and card U2. U3-U8 remain unapproved.
 3. Whether row 15 (priority what-if) should get a query now (U7) or wait.
 4. Whether browser tests should run in CI (U8).
 5. Audience and sensitivity of each embedded source, and who may receive a snapshot (see Option A).

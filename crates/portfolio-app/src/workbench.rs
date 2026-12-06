@@ -1,6 +1,7 @@
 //! Data for the local workbench (#1048): the agent queries run once under one grant and gathered
 //! into a static bundle. The page ranks and decides nothing; every row is an `agent_query` or
 //! `registry_query` answer, so the workbench is a view over the query layer, not a second registry.
+use crate::activity_derive::DerivedDocument;
 use crate::agent_query::{self as aq, Defaults, Query, WireRequest};
 use crate::registry::{DecisionAuthority, RegistryAccess, RegistryModel};
 use crate::registry_query as rq;
@@ -44,15 +45,27 @@ struct Entry {
     label: String,
     kind: String,
     path: String,
+    /// The configuration the derived file must have been derived under (D93). Required for `derived`.
+    config: Option<String>,
 }
 
-/// Read the operator manifest. `read` loads a source file by its manifest path; the caller owns I/O.
-/// Unknown contracts, kinds, fields and duplicate ids are refused, never skipped (D21). U1 reads
-/// freshness only: the derived file's binding is checked where its data is shown (D93).
+/// A manifest source after its checks: the freshness row and, for a derived file, the document the
+/// Activity view reads. Only `sources_from_manifest` builds one, and only after the binding matched.
+#[derive(Clone, Debug)]
+pub struct LoadedSource {
+    pub status: SourceStatus,
+    derived: Option<DerivedDocument>,
+}
+
+/// Read the operator manifest. `read` loads a source file by its manifest path and `binding` gives the
+/// token-free source binding of a configuration file (D93); the caller owns all I/O. Unknown contracts,
+/// kinds, fields, repeated ids, a second derived source, or a derived file whose binding is not the
+/// configuration's are refused, never skipped or shown (D21, D93).
 pub fn sources_from_manifest(
     manifest: &[u8],
     read: &dyn Fn(&str) -> Result<Vec<u8>>,
-) -> Result<Vec<SourceStatus>> {
+    binding: &dyn Fn(&str) -> Result<String>,
+) -> Result<Vec<LoadedSource>> {
     let m: Manifest = serde_json::from_slice(manifest)?;
     if m.contract != SOURCES_CONTRACT {
         return Err(format!("sources manifest must declare contract {SOURCES_CONTRACT}").into());
@@ -60,25 +73,54 @@ pub fn sources_from_manifest(
     if m.sources.len() > MAX_SOURCES {
         return Err(format!("sources manifest holds more than {MAX_SOURCES} sources").into());
     }
-    let mut out: Vec<SourceStatus> = Vec::new();
+    let mut out: Vec<LoadedSource> = Vec::new();
     for e in m.sources {
-        if e.id == "registry" || out.iter().any(|s| s.id == e.id) {
+        if e.id == "registry" || out.iter().any(|s| s.status.id == e.id) {
             return Err(format!("sources manifest repeats the id {:?}", e.id).into());
         }
-        let status = match e.kind.as_str() {
-            "derived" => derived_status(&e, &read(&e.path)?)?,
+        let loaded = match e.kind.as_str() {
+            "derived" => {
+                if out.iter().any(|s| s.derived.is_some()) {
+                    return Err("sources manifest names more than one derived source".into());
+                }
+                derived_source(&e, &read(&e.path)?, binding)?
+            }
             other => return Err(format!("unknown source kind {other:?} for {:?}", e.id).into()),
         };
-        out.push(status);
+        out.push(loaded);
     }
     Ok(out)
 }
 
-fn derived_status(e: &Entry, bytes: &[u8]) -> Result<SourceStatus> {
-    let d: crate::activity_derive::DerivedDocument = serde_json::from_slice(bytes)
+fn derived_source(
+    e: &Entry,
+    bytes: &[u8],
+    binding: &dyn Fn(&str) -> Result<String>,
+) -> Result<LoadedSource> {
+    let d: DerivedDocument = serde_json::from_slice(bytes)
         .map_err(|err| format!("source {:?} is not a derived document: {err}", e.id))?;
-    if d.contract != crate::activity_derive::DERIVED_CONTRACT {
-        return Err(format!("source {:?} has an unknown derived contract", e.id).into());
+    if d.contract != crate::activity_derive::DERIVED_CONTRACT
+        || d.schema_version != 1
+        || !d.advisory
+    {
+        return Err(format!(
+            "source {:?} is not a portfolio-development-derived-v1 document",
+            e.id
+        )
+        .into());
+    }
+    let config = e.config.as_deref().ok_or_else(|| {
+        format!(
+            "derived source {:?} needs a config to check its binding",
+            e.id
+        )
+    })?;
+    if d.source_binding != binding(config)? {
+        return Err(format!(
+            "derived source {:?} is for another scope or grant; run development and derive again",
+            e.id
+        )
+        .into());
     }
     let mut gaps = Vec::new();
     if !d.complete {
@@ -90,17 +132,20 @@ fn derived_status(e: &Entry, bytes: &[u8]) -> Result<SourceStatus> {
             d.unavailable.len()
         ));
     }
-    Ok(SourceStatus {
-        id: e.id.clone(),
-        label: e.label.clone(),
-        kind: e.kind.clone(),
-        observed_at: d.snapshot_generated_at,
-        state: if gaps.is_empty() {
-            SourceState::Complete
-        } else {
-            SourceState::Partial
+    Ok(LoadedSource {
+        status: SourceStatus {
+            id: e.id.clone(),
+            label: e.label.clone(),
+            kind: e.kind.clone(),
+            observed_at: d.snapshot_generated_at.clone(),
+            state: if gaps.is_empty() {
+                SourceState::Complete
+            } else {
+                SourceState::Partial
+            },
+            gaps,
         },
-        gaps,
+        derived: Some(d),
     })
 }
 
@@ -117,12 +162,13 @@ fn all(
     model: &RegistryModel,
     d: &Defaults,
     q: Query,
+    activity: Option<&DerivedDocument>,
     access: &impl RegistryAccess,
     auth: &impl DecisionAuthority,
 ) -> Result<(Vec<Json>, bool, bool)> {
     let (mut items, mut cursor, mut partial, mut cut) = (Vec::new(), None, false, false);
     for page in 0..=MAX_PAGES {
-        let r = aq::query(
+        let r = aq::query_with(
             model,
             &WireRequest {
                 contract: aq::CONTRACT.into(),
@@ -135,6 +181,7 @@ fn all(
             },
             access,
             auth,
+            activity,
         )?;
         partial |= r.partial;
         items.extend(r.items);
@@ -153,13 +200,13 @@ pub fn bundle(
     model: &RegistryModel,
     d: &Defaults,
     scope_sources: usize,
-    extra_sources: &[SourceStatus],
+    extra_sources: &[LoadedSource],
     access: &impl RegistryAccess,
     auth: &impl DecisionAuthority,
 ) -> Result<Json> {
     let flags = std::cell::Cell::new((false, false));
     let run = |q: Query| -> Result<Vec<Json>> {
-        let (items, p, t) = all(model, d, q, access, auth)?;
+        let (items, p, t) = all(model, d, q, None, access, auth)?;
         let (a, b) = flags.get();
         flags.set((a | p, b | t));
         Ok(items)
@@ -216,7 +263,32 @@ pub fn bundle(
     out["partial"] = json!(partial);
     out["truncated"] = json!(truncated);
     out["sources"] = json!(sources(d, partial, truncated, extra_sources));
+    out["activity"] = activity(model, d, extra_sources, access, auth)?;
     Ok(out)
+}
+
+/// Advisory activity candidates from the verified derived source, read through the same
+/// `get_activity_candidates` query as the CLI and MCP, so the grant is rechecked and hidden
+/// repositories leave no trace. With no derived source the section says so and holds no items.
+fn activity(
+    model: &RegistryModel,
+    d: &Defaults,
+    extra: &[LoadedSource],
+    access: &impl RegistryAccess,
+    auth: &impl DecisionAuthority,
+) -> Result<Json> {
+    let Some(source) = extra.iter().find(|s| s.derived.is_some()) else {
+        return Ok(json!({"source": null, "items": [], "truncated": false}));
+    };
+    let (items, _, truncated) = all(
+        model,
+        d,
+        Query::GetActivityCandidates { project: None },
+        source.derived.as_ref(),
+        access,
+        auth,
+    )?;
+    Ok(json!({"source": source.status.id, "items": items, "truncated": truncated}))
 }
 
 /// The freshness table: the registry first, then the operator's sources in manifest order.
@@ -224,7 +296,7 @@ fn sources(
     d: &Defaults,
     partial: bool,
     truncated: bool,
-    extra: &[SourceStatus],
+    extra: &[LoadedSource],
 ) -> Vec<SourceStatus> {
     let mut gaps = Vec::new();
     if partial {
@@ -246,7 +318,7 @@ fn sources(
         gaps,
     };
     std::iter::once(registry)
-        .chain(extra.iter().cloned())
+        .chain(extra.iter().map(|s| s.status.clone()))
         .collect()
 }
 
