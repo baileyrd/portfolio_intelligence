@@ -7,6 +7,7 @@ Status: **design reference for card U0** (docs/UI-PROPOSAL.md section 5). Three 
 - **Primary: the owner, as operator.** One person who holds the grant, runs `portfolio-cli workbench` locally and reads the page offline.
 - **Secondary: an agent's human reviewer** looking at what PI would tell an agent. Same page, same data.
 - Not users: anyone outside the grant. A snapshot embeds authorized data in clear text, so sharing one is a separate owner decision per audience.
+- The mocks show no count, name or row for anything the grant hides (D43). Where coverage is partial they say so generically ("coverage may be incomplete"), so a reader cannot tell whether one hidden repository exists or ten, or none.
 
 ## Purpose
 
