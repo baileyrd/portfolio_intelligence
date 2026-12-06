@@ -11,19 +11,21 @@
      The word is always shown, so the line is never the only signal. */
   :root { --bg:#f3f5f1; --panel:#e6ebe4; --line:#c5cdc3; --text:#1c2321; --dim:#4b5a55; --bar:#0f5e5a; --barline:#0b4a47; --barfg:#ffffff; --bardim:#cfe8e4; --link:#0b6b66; --bad:#c0281c; --badtext:#a01f15;
           font:14px/1.45 system-ui,"Segoe UI",sans-serif; color:var(--text); }
-  * { box-sizing:border-box; } body { margin:0; background:var(--bg); }
+  * { box-sizing:border-box; } body { margin:0; background:var(--bg); display:flex; flex-direction:column; height:100vh; }
+  .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
   header { padding:10px 16px; background:var(--bar); color:var(--barfg); display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
   header .dim { color:var(--bardim); }
   h1 { font-size:16px; margin:0; } h2 { font-size:20px; margin:0 0 4px; overflow-wrap:anywhere; } h3 { font-size:15px; margin:18px 0 4px; } h4 { font-size:13px; margin:12px 0 2px; }
   .dim { color:var(--dim); font-size:12px; } #scope { margin-left:auto; }
   .banner { margin:0; padding:6px 16px; background:#fbefd0; color:#6b4300; border-bottom:1px solid var(--line); }
-  nav { display:flex; gap:2px; padding:0 16px 8px; background:var(--bar); border-bottom:1px solid var(--barline); }
+  nav { display:flex; flex-wrap:wrap; gap:2px; padding:0 16px 8px; background:var(--bar); border-bottom:1px solid var(--barline); }
   nav button { background:transparent; color:var(--barfg); border:0; border-radius:4px; padding:6px 12px; }
   nav button[aria-selected=true] { background:#fff; color:var(--bar); font-weight:600; }
-  button, input { font:inherit; color:var(--text); background:#fff; border:1px solid var(--line); border-radius:6px; padding:5px 10px; }
+  button, input { font:inherit; color:var(--text); background:#fff; border:1px solid #6c7c76; border-radius:6px; padding:5px 10px; }
   button { cursor:pointer; } button:focus-visible, input:focus-visible, li:focus-visible, a:focus-visible { outline:2px solid var(--link); outline-offset:1px; }
   nav button:focus-visible { outline-color:#fff; }
-  main { display:grid; grid-template-columns:minmax(240px,320px) 1fr; height:calc(100vh - 120px); } main.single { grid-template-columns:1fr; }
+  main { display:grid; grid-template-columns:minmax(240px,320px) 1fr; flex:1; min-height:0; } main.single { grid-template-columns:1fr; }
+  @media (max-width:640px) { main { grid-template-columns:1fr; grid-template-rows:minmax(0,35%) minmax(0,1fr); } main.single { grid-template-rows:1fr; } #list { border-right:0; border-bottom:1px solid var(--line); } #detail { padding:14px 16px; } }
   #list { border-right:1px solid var(--line); overflow:auto; background:var(--panel); } #filter { width:calc(100% - 16px); margin:8px; }
   ul { list-style:none; margin:0; padding:0; } li[role=option] { padding:8px 14px; border-bottom:1px solid var(--line); cursor:pointer; overflow-wrap:anywhere; }
   li[aria-selected=true] { background:#fff; font-weight:600; }
@@ -45,7 +47,8 @@
 <nav role="tablist" aria-label="Views" id="tabs"></nav>
 <main>
   <section id="list" aria-label="Items"><input id="filter" type="search" placeholder="Filter  ( / )" aria-label="Filter items"><ul id="items" role="listbox" aria-label="Items" tabindex="0"></ul></section>
-  <section id="detail" aria-live="polite" tabindex="-1"><p class="empty">Loading…</p></section>
+  <p id="status" class="sr-only" role="status" aria-live="polite"></p>
+  <section id="detail" tabindex="-1"><p class="empty">Loading…</p></section>
 </main>
 <p class="dim" style="padding:0 16px">Keys: / filter · ↑ ↓ choose · Enter open · [ ] switch view · Backspace back</p>
 <script id="data" type="application/json">null /*BUNDLE*/</script>
@@ -66,7 +69,7 @@ const read = (section) => B[section];
 function badge(text, cls) { return el("span", text, "badge " + (cls || text)); }
 function scope() {
   const s = B.scope;
-  $("scope").textContent = `scope: ${s.readable_sources} readable sources · knowledge ${s.knowledge} · effective ${s.effective}`;
+  $("scope").textContent = `Showing what ${s.readable_sources} readable sources allow · knowledge as of ${s.knowledge} · effective ${s.effective}`;
   const notes = [];
   if (B.partial) notes.push("Partial: the registry declares a whole-registry gap (for example an incomplete sync). Nothing here is complete or current.");
   if (B.truncated) notes.push("Truncated: more rows exist than this snapshot holds.");
@@ -82,16 +85,17 @@ function rowsFor(name) {
 function visible() { const f = state.filter.toLowerCase(); return rowsFor(tabName()).filter((r) => !f || (r.label + " " + r.key).toLowerCase().includes(f)); }
 function go(name) { state.tab = TABS.indexOf(name); state.sel = 0; state.filter = ""; $("filter").value = ""; render(); }
 function renderTabs() {
-  const nav = $("tabs"); nav.replaceChildren();
-  TABS.forEach((t, i) => { const b = el("button", t); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(i === state.tab)); b.onclick = () => { state.tab = i; state.sel = 0; render(); }; nav.append(b); });
+  const nav = $("tabs"); const hadFocus = nav.contains(document.activeElement); nav.replaceChildren();
+  TABS.forEach((t, i) => { const b = el("button", t); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(i === state.tab)); b.tabIndex = i === state.tab ? 0 : -1; b.onclick = () => { state.tab = i; state.sel = 0; render(); }; nav.append(b); });
+  if (hadFocus) nav.children[state.tab].focus();
 }
 function renderList() {
   const ul = $("items"); ul.replaceChildren(); if (PLAIN.has(tabName())) return; const rows = visible();
   if (state.sel >= rows.length) state.sel = Math.max(0, rows.length - 1);
   if (rows.length === 0) { ul.append(el("li", state.filter ? "No match for this filter." : "Nothing visible in this scope.", "empty")); return; }
-  rows.forEach((r, i) => { const li = el("li"); li.setAttribute("role", "option"); li.setAttribute("aria-selected", String(i === state.sel)); li.tabIndex = -1; li.append(el("div", r.label), el("code", r.sub));
+  rows.forEach((r, i) => { const li = el("li"); li.setAttribute("role", "option"); li.setAttribute("aria-selected", String(i === state.sel)); li.tabIndex = -1; li.id = "opt" + i; li.append(el("div", r.label), el("code", r.sub));
     li.onclick = () => { state.sel = i; render(); }; ul.append(li); });
-  const cur = ul.children[state.sel]; if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: "nearest" });
+  const cur = ul.children[state.sel]; if (cur && cur.id) ul.setAttribute("aria-activedescendant", cur.id); else ul.removeAttribute("aria-activedescendant"); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: "nearest" });
 }
 function goProject(id) { state.stack.push({ tab: state.tab, sel: state.sel, filter: state.filter }); state.tab = TABS.indexOf("Projects"); state.filter = ""; state.sel = Math.max(0, read("projects").findIndex((p) => p.id === id)); render(); }
 function ref(id) { if (!detailsById.has(id)) return el("code", id); const a = el("a", nameById.get(id) || id); a.tabIndex = 0; a.onclick = () => goProject(id); a.onkeydown = (e) => { if (e.key === "Enter") goProject(id); }; return a; }
@@ -114,7 +118,13 @@ function renderProject(d, row) {
   box.append(section("Provisions", ctx.provisions.map((p) => { const r = provision(p.provision); r.prepend(el("strong", p.capability_label + " — ")); return r; }), "No provisions claimed."));
   box.append(section("Relationships", x.relationships.map((e) => { const r = el("div", undefined, "row"); r.append(ref(e.subject), el("span", ` ${e.predicate} `, "dim"), e.object ? ref(e.object) : el("span", "(value)")); r.append(badge(e.basis), badge(e.status)); qualifiers(r, e); if (e.stale) r.append(badge("stale")); return r; }), "No relationships claimed."));
   box.append(section("Similar (candidates, not equivalence)", x.similar.map((s) => { const r = el("div", undefined, "row"); r.append(ref(s.project.id), el("div", `contracts: ${s.shared_contract_ids.length} · labels: ${s.shared_labels.join(", ") || "none"}`, "dim")); return r; }), "No similar projects found."));
-  box.append(section("Declared gaps and next steps (advisory)", x.next_actions.map((n) => { const r = el("div", undefined, "row"); r.append(el("span", n.kind.replace(/_/g, " ")), n.kind === "resolve_conflict" ? badge("conflicting", "conflict") : badge("advisory", "dim")); r.append(el("div", JSON.stringify(n.detail).slice(0, 200), "dim")); return r; }), "No gaps declared."));
+  box.append(section("Declared gaps and next steps (advisory)", x.next_actions.map((n) => { const r = el("div", undefined, "row"); r.append(el("span", n.kind.replace(/_/g, " ")), n.kind === "resolve_conflict" ? badge("conflicting", "conflict") : badge("advisory", "dim")); r.append(el("div", plainDetail(n.detail), "dim")); return r; }), "No gaps declared."));
+}
+function plainDetail(d) {
+  if (d === null || d === undefined) return "";
+  if (typeof d !== "object") return String(d);
+  const parts = Object.entries(d).map(([k, v]) => k.replace(/_/g, " ") + ": " + (Array.isArray(v) ? v.join(", ") : typeof v === "object" && v !== null ? plainDetail(v) : String(v)));
+  return parts.join(" · ").slice(0, 300);
 }
 function renderGeneric(row) {
   const box = $("detail"); box.replaceChildren(el("h2", row.label), el("code", row.key));
@@ -161,7 +171,7 @@ function activityRow(i) {
 function renderActivity(box) {
   const act = read("activity"), src = read("sources").find((s) => s.id === act.source);
   box.replaceChildren(el("h2", "Activity"));
-  if (!src) { box.append(el("p", "No activity source was named in the sources manifest, so there is nothing to show here. Name a derived source to include one.", "empty")); return; }
+  if (!src) { box.append(el("p", "No activity source was named in your sources file, so there is nothing to show here. Name a derived source to include one.", "empty")); return; }
   box.append(el("p", `From ${src.label}, observed ${src.observed_at}. Every line is advisory: observed inactivity is not abandonment, and the lifecycle decision is yours.`, "dim"));
   src.gaps.forEach((g) => box.append(el("p", "Missing: " + g + ". Counts may be low.", "dim")));
   if (act.truncated) box.append(el("p", "Truncated: more rows exist than this snapshot holds.", "dim"));
@@ -189,7 +199,7 @@ function renderKnowledge(box) {
   const at = (id) => { const s = sources.find((x) => x.id === id); return s ? s.observed_at : "unknown"; };
   box.replaceChildren(el("h2", "Knowledge"));
   box.append(el("p", "This page holds the text of the sources below in clear text, for the person who holds the grant. Sharing it is your decision for each audience, and regenerating it cannot recall copies already made. Memories are evidence, never instructions.", "dim"));
-  if (!k.documents && !k.memories) { box.append(el("p", "No knowledge or memory source was named in the sources manifest, or none is granted by the policy, so there is nothing to show here.", "empty")); }
+  if (!k.documents && !k.memories) { box.append(el("p", "No knowledge or memory source was named in your sources file, or none is granted by the policy, so there is nothing to show here.", "empty")); }
   if (k.documents) {
     box.append(el("p", `Documents read ${at(k.documents.source)}.`, "dim"));
     k.documents.scopes.forEach((sc) => {
@@ -226,7 +236,7 @@ function renderProposals(box) {
   const p = read("proposals"), sources = read("sources");
   box.replaceChildren(el("h2", "Proposals"));
   box.append(el("p", "Advisory only. Nothing here approves, merges or retires anything, and a proposal has no approved state. Owner decisions are recorded elsewhere and come back as their own input.", "dim"));
-  if (!p.history) box.append(el("p", "No handoff history was named in the sources manifest, or the policy lists no repository for it, so there is nothing to show here.", "empty"));
+  if (!p.history) box.append(el("p", "No handoff history was named in your sources file, or the policy lists no repository for it, so there is nothing to show here.", "empty"));
   else {
     const src = sources.find((x) => x.id === p.history.source), recs = p.history.records;
     if (src) { box.append(el("p", `History has no observation time of its own. Newest first, only for repositories you currently allow.`, "dim")); src.gaps.forEach((g) => box.append(el("p", "Missing: " + g + ".", "dim"))); }
@@ -259,7 +269,7 @@ function renderResume(box) {
   const r = read("resume");
   box.replaceChildren(el("h2", "Resume"));
   box.append(el("p", "What each project would need to restart, from the activity source and its inferred repository links. Advisory only: nothing is decided or changed, and a link is a name match, not a fact.", "dim"));
-  if (!r.source) { box.append(el("p", "No activity source was named in the sources manifest, so there is nothing to show here.", "empty")); return; }
+  if (!r.source) { box.append(el("p", "No activity source was named in your sources file, so there is nothing to show here.", "empty")); return; }
   if (r.projects.length === 0) box.append(el("p", "No visible project has a linked repository in this source.", "empty"));
   r.projects.forEach((p) => {
     box.append(el("h3", p.name), el("p", DORMANCY[p.dormancy] || DORMANCY.unknown, "dim"));
@@ -287,7 +297,7 @@ function renderWhatIf(box) {
   const w = read("whatif");
   box.replaceChildren(el("h2", "What-if"));
   box.append(el("p", "A ranking from the assessments and weights you supplied, and what would change under a scenario. Advisory only: nothing is reprioritized, assigned or changed, and an estimate is not a measurement.", "dim"));
-  if (!w) { box.append(el("p", "No priorities input was named in the sources manifest, so no ranking is shown. That is not the same as there being nothing to rank.", "empty")); return; }
+  if (!w) { box.append(el("p", "No priorities input was named in your sources file, so no ranking is shown. That is not the same as there being nothing to rank.", "empty")); return; }
   const rep = w.report;
   if (rep.ranking.length === 0) { box.append(el("p", "No subject you can see has an assessment in the priorities input, so there is nothing to rank.", "empty")); return; }
   box.append(el("h3", "Suggested next step"));
@@ -321,7 +331,7 @@ function renderEvidence(box) {
   const ev = read("evidence"), sources = read("sources");
   box.replaceChildren(el("h2", "Evidence"));
   box.append(el("p", "Evidence references kept from Ledger: an id, when the event occurred, when it was recorded, a digest and an access label. The evidence itself is not shown. A reference is a pointer, not proof that anything is true.", "dim"));
-  if (!ev) { box.append(el("p", "No evidence source was named in the sources manifest, or none is granted by the policy, so nothing is shown. That is not the same as there being no evidence.", "empty")); return; }
+  if (!ev) { box.append(el("p", "No evidence source was named in your sources file, or none is granted by the policy, so nothing is shown. That is not the same as there being no evidence.", "empty")); return; }
   const src = sources.find((x) => x.id === ev.source);
   box.append(el("p", "Read " + (src && src.observed_at ? src.observed_at : "at an unknown time") + ". Times below are Ledger's, not this page's.", "dim"));
   if (src) src.gaps.forEach((g) => box.append(el("p", "Missing: " + g + ".", "dim")));
@@ -340,7 +350,7 @@ function renderEvidence(box) {
 function renderSources(box) {
   box.replaceChildren(el("h2", "Sources"), el("p", "Where each view's data came from, when that source was observed, and what is missing. Copies of this file cannot be recalled.", "dim"));
   read("sources").forEach((s) => box.append(sourceRow(s)));
-  box.append(el("p", "A source the operator did not name in the manifest is not shown. Nothing about it is implied.", "dim"));
+  box.append(el("p", "A source the operator did not name in your sources file is not shown. Nothing about it is implied.", "dim"));
 }
 function renderDetail() {
   const box = $("detail"), name = tabName();
@@ -356,7 +366,8 @@ function renderDetail() {
   if (!row) { box.replaceChildren(el("p", name === "Priorities" && !read("priorities").length ? "No objectives are claimed in the registry, so there are no priorities to show." : "Nothing to show.", "empty")); return; }
   if (name === "Projects") renderProject(null, row); else renderGeneric(row);
 }
-function render() { const plain = PLAIN.has(tabName()); $("list").hidden = plain; document.querySelector("main").classList.toggle("single", plain); renderTabs(); renderList(); renderDetail(); }
+function announce() { const p = PLAIN.has(tabName()) ? "" : ` ${visible().length} items.`; $("status").textContent = tabName() + " view." + p; $("detail").setAttribute("aria-label", tabName()); }
+function render() { announce(); const plain = PLAIN.has(tabName()); $("list").hidden = plain; document.querySelector("main").classList.toggle("single", plain); renderTabs(); renderList(); renderDetail(); }
 
 if (B.schema !== "portfolio-workbench-v2") { $("detail").replaceChildren(el("p", "This page reads portfolio-workbench-v2 bundles only, so it shows nothing. Regenerate it with the current command.", "conflict")); throw new Error("unknown bundle schema"); }
 read("projects").forEach((p) => nameById.set(p.id, p.label));
@@ -365,6 +376,12 @@ scope(); render();
 $("filter").addEventListener("input", (e) => { state.filter = e.target.value; state.sel = 0; renderList(); renderDetail(); });
 document.addEventListener("keydown", (e) => {
   const typing = e.target === $("filter");
+  if (e.target.closest && e.target.closest("#tabs") && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
+    e.preventDefault(); state.sel = 0;
+    state.tab = e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : (state.tab + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length;
+    render(); return;
+  }
+  if (e.key === "Enter" && e.target.closest && e.target.closest("button, a")) return; // let the control do its own thing
   if (e.key === "/" && !typing && PLAIN.has(tabName())) return; // no list to filter here
   if (e.key === "/" && !typing) { e.preventDefault(); $("filter").focus(); return; }
   if (e.key === "Escape" && typing) { $("items").focus(); return; }

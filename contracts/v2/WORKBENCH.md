@@ -53,7 +53,7 @@ Capabilities, Duplicates (candidates, with consolidation tradeoffs and the owner
 Priorities (claimed objectives only), What-if (ranking, next step, alternatives, factor coverage and scenarios; unavailable when no input is named), Sources (freshness, completeness, gaps). Overview and Sources have no item
 list. Views read data through one `read(section)` seam so a later loopback server (U9, not approved) changes no view. States: loading, empty (no data, no match, no objectives),
 unavailable (no detail in scope), partial/truncated banners, conflicting (unresolved conflicts).
-Keys: `/` filter, arrows choose, Enter focuses detail, `[` `]` switch views, Backspace back.
+Keys: `/` filter, arrows choose, Enter focuses detail, `[` `]` switch views, Backspace back. On the tab bar only the selected tab is a tab stop; Left, Right, Home and End move between views and keep focus there (U8).
 
 Stack: plain HTML, CSS and JS; no dependency, no build step, no network (CSP `default-src 'none'`),
 text set via `textContent` only. Existing ecosystem reuse was compared: a UI framework or a second
@@ -63,4 +63,4 @@ vendored library would add a dependency (D14) for no behaviour the page needs. T
 Tests: `crates/portfolio-cli/tests/workbench.rs` (self-contained page, bundle content, revocation,
 partial exit, hostile `</script>`); `scripts/test_workbench.js` drives the real page in Chromium for
 keyboard navigation, view switching, filter and empty states, relationship navigation and no network
-(needs Playwright, which is not a repo dependency; see the script header). Browser coverage includes the Overview and Sources views and that the arrow and `/` keys do nothing on them. `scripts/test_workbench_qualifiers.js` does the same on a synthetic bundle to show that Priorities keeps an uncertain or stale claim's qualifiers and leaves a certain, fresh one plain. Both browser scripts are run by hand, not in CI.
+(needs Playwright, which is not a repo dependency; see the script header). Browser coverage includes the Overview and Sources views and that the arrow and `/` keys do nothing on them. `scripts/test_workbench_qualifiers.js` does the same on a synthetic bundle to show that Priorities keeps an uncertain or stale claim's qualifiers and leaves a certain, fresh one plain. `scripts/test_workbench_proposals.js`, `_resume.js`, `_evidence.js` and `_whatif.js` check each later view on a synthetic bundle, including hostile text and that unavailable is worded differently from none. `scripts/test_workbench_a11y.js` checks tab-bar keyboard behaviour, the named listbox option and status line, the filter border, no animation, and no page-wide horizontal scroll at 1100, 800, 480 and 320 px (the tab bar wraps). All browser scripts are run by hand, not in CI (Q45 is open).
