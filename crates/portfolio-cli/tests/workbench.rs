@@ -1248,3 +1248,151 @@ fn the_priority_report_ranks_only_subjects_the_registry_grant_can_see() {
     assert_eq!(out["report"]["ranking"].as_array().unwrap().len(), 2);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// One raw HTTP request to the loopback server; returns the whole response.
+fn http(port: u16, request: &str) -> String {
+    use std::io::{Read, Write};
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    s.set_read_timeout(Some(std::time::Duration::from_secs(10)))
+        .unwrap();
+    s.write_all(request.as_bytes()).unwrap();
+    let mut out = Vec::new();
+    let _ = s.read_to_end(&mut out);
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+#[test]
+fn the_loopback_server_is_read_only_checks_host_and_origin_and_rereads_the_policy_each_request() {
+    use std::io::BufRead;
+    let dir = std::env::temp_dir().join(format!("wb-srv-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (db, sources) = publish(&dir, true);
+    let policy = dir.join("srv.policy.json");
+    std::fs::write(&policy, serde_json::to_string(&sources).unwrap()).unwrap();
+    // Not a number, or a host:port that would bind elsewhere, is refused before anything listens.
+    for bad in ["0.0.0.0:80", "http", "70000"] {
+        let o = Command::new(env!("CARGO_BIN_EXE_portfolio-cli"))
+            .args([
+                "workbench-serve".as_ref(),
+                db.as_os_str(),
+                "reg".as_ref(),
+                policy.as_os_str(),
+                bad.as_ref(),
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(o.status.code(), Some(1), "{bad}");
+    }
+    let mut child = Command::new(env!("CARGO_BIN_EXE_portfolio-cli"))
+        .args([
+            "workbench-serve".as_ref(),
+            db.as_os_str(),
+            "reg".as_ref(),
+            policy.as_os_str(),
+            "0".as_ref(),
+        ])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    std::io::BufReader::new(child.stdout.as_mut().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    let hello: Value = serde_json::from_str(&line).unwrap();
+    let url = hello["listening"].as_str().unwrap();
+    assert!(url.starts_with("http://127.0.0.1:"), "{url}");
+    let port: u16 = url
+        .trim_start_matches("http://127.0.0.1:")
+        .trim_end_matches('/')
+        .parse()
+        .unwrap();
+    let get = |extra: &str| {
+        http(
+            port,
+            &format!("GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{extra}\r\n"),
+        )
+    };
+    let ok = get("");
+    assert!(ok.starts_with("HTTP/1.1 200 OK"), "{ok:.200}");
+    assert!(
+        ok.contains("Cache-Control: no-store") && ok.contains("X-Content-Type-Options: nosniff")
+    );
+    assert!(
+        !ok.to_lowercase().contains("access-control-"),
+        "no CORS headers"
+    );
+    assert!(ok.contains("default-src 'none'") && !ok.contains("/*BUNDLE*/"));
+    let wide = bundle(&ok);
+    assert_eq!(wide["projects"].as_array().unwrap().len(), 2);
+    // The local names a browser may use are accepted; a foreign Host or Origin, or none, is refused.
+    let named = http(
+        port,
+        &format!("GET /index.html HTTP/1.1\r\nHost: localhost:{port}\r\n\r\n"),
+    );
+    assert!(named.starts_with("HTTP/1.1 200"));
+    for (what, req) in [
+        (
+            "foreign host",
+            "GET / HTTP/1.1\r\nHost: evil.example\r\n\r\n".to_string(),
+        ),
+        ("no host", "GET / HTTP/1.1\r\n\r\n".to_string()),
+        (
+            "rebound name with the right port",
+            format!("GET / HTTP/1.1\r\nHost: evil.example:{port}\r\n\r\n"),
+        ),
+        (
+            "two hosts",
+            format!("GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nHost: evil.example\r\n\r\n"),
+        ),
+        (
+            "foreign origin",
+            format!(
+                "GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://evil.example\r\n\r\n"
+            ),
+        ),
+    ] {
+        let r = http(port, &req);
+        assert!(r.starts_with("HTTP/1.1 403"), "{what}: {r:.80}");
+        assert!(!r.contains("Portfolio workbench"), "{what} got the page");
+    }
+    // Read only: any method but GET is refused, and only the page path exists.
+    for method in ["POST", "PUT", "DELETE", "PATCH"] {
+        let r = http(
+            port,
+            &format!("{method} / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: 0\r\n\r\n"),
+        );
+        assert!(
+            r.starts_with("HTTP/1.1 405") && r.contains("Allow: GET"),
+            "{method}"
+        );
+    }
+    let r = http(
+        port,
+        &format!("GET /../etc/passwd HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n"),
+    );
+    assert!(r.starts_with("HTTP/1.1 404"));
+    let r = http(
+        port,
+        &format!("GET /?x=1 HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n"),
+    );
+    assert!(r.starts_with("HTTP/1.1 404"));
+    assert!(http(port, "garbage\r\n\r\n").starts_with("HTTP/1.1 400"));
+    // The policy is read again on every request: narrow it and the very next answer shrinks, with
+    // no trace of what was removed.
+    let narrow = without_repo_two(&sources);
+    std::fs::write(&policy, serde_json::to_string(&narrow).unwrap()).unwrap();
+    let after = get("");
+    assert!(after.starts_with("HTTP/1.1 200"));
+    assert_eq!(bundle(&after)["projects"].as_array().unwrap().len(), 1);
+    assert!(!after.contains("repo-gh-2"));
+    // A policy that no longer parses is an error response that leaks nothing, not a stale page.
+    std::fs::write(&policy, "not json").unwrap();
+    let broken = get("");
+    assert!(broken.starts_with("HTTP/1.1 500"), "{broken:.80}");
+    assert!(
+        !broken.contains("repo-gh-1") && !broken.contains(&policy.to_string_lossy().to_string())
+    );
+    child.kill().unwrap();
+    let _ = child.wait();
+    let _ = std::fs::remove_dir_all(&dir);
+}
