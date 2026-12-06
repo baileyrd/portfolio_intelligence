@@ -306,4 +306,4 @@ Owner direction "Work the gaps" (D81, D84); defaults in [D97](handoff/DECISIONS.
 
 ## #1697 — PI-local Ledger evidence store — December 6, 2026
 
-Per D100/D101: `EvidenceSqliteStore` (separate append-only SQLite file, own application ID, D90 guard), fed by `parse_export` under [`ledger-evidence-export-v1`](../contracts/v1/LEDGER-EVIDENCE.md); layout in contracts/v2/PERSISTENCE.md. `EvidenceRef`/`EvidenceSet` unchanged. No live Ledger transport, no private reads; `ledger_status` stays `disabled` and #1035 stays open. Pending independent review and exact-head CI.
+Per D100/D101: `EvidenceSqliteStore` (separate append-only SQLite file, own application ID, D90 guard), fed by `parse_export_v1` under [`ledger-evidence-export-v1`](../contracts/v1/LEDGER-EVIDENCE.md); layout in contracts/v2/PERSISTENCE.md. `EvidenceRef`/`EvidenceSet` unchanged. No live Ledger transport, no private reads; `ledger_status` stays `disabled` and #1035 stays open. Pending independent review and exact-head CI.

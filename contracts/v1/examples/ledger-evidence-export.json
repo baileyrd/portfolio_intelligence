@@ -1,4 +1,24 @@
-{"scope":{"source":"ledger","id":"evidence-1"},"exported_at":"2026-11-20T00:00:00Z","evidence":[
- {"id":"ev-0001","occurred_at":"2026-11-01T09:00:00Z","recorded_at":"2026-11-01T09:05:00Z","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","access_scope":"project-x"},
- {"id":"ev-0002","occurred_at":null,"recorded_at":"2026-11-02T00:00:00Z","sha256":null,"access_scope":null}
-]}
+{
+ "contract": "ledger-evidence-export-v1",
+ "scope": {
+  "source": "ledger",
+  "id": "evidence-1"
+ },
+ "exported_at": "2026-11-20T00:00:00Z",
+ "evidence": [
+  {
+   "id": "ev-0001",
+   "occurred_at": "2026-11-01T09:00:00Z",
+   "recorded_at": "2026-11-01T09:05:00Z",
+   "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "access_scope": "project-x"
+  },
+  {
+   "id": "ev-0002",
+   "occurred_at": null,
+   "recorded_at": "2026-11-02T00:00:00Z",
+   "sha256": null,
+   "access_scope": null
+  }
+ ]
+}

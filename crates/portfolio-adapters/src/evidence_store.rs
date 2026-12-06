@@ -1,6 +1,6 @@
 //! Local, append-only store of Ledger-style evidence refs in its own SQLite file (D100/D101).
 //! PI-internal: Ledger stays the external authority and nothing here writes to it. Fed only by
-//! validated exports (`ledger_export::parse_export`); no live transport (D99).
+//! validated v1 exports (`ledger_export::parse_export_v1`); no live transport (D99).
 use crate::sqlite_guard::open_exact;
 use portfolio_domain::ledger::{EvidenceRef, EvidenceSet};
 use portfolio_domain::source::{SourceKind, SourceReadError};

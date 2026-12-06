@@ -1,7 +1,7 @@
 use portfolio_adapters::{
     development_store::DevelopmentSqliteStore,
     evidence_store::{Appended, EvidenceSqliteStore},
-    ledger_export::parse_export,
+    ledger_export::{parse_export, parse_export_v1, ExportError},
 };
 use portfolio_domain::ledger::{EvidenceRef, EvidenceSet};
 use portfolio_domain::source::{SourceKind, SourceReadError, SourceScope};
@@ -60,17 +60,22 @@ fn reappending_is_idempotent_and_changed_content_is_refused_all_or_nothing() {
     );
     let mut changed = set.clone();
     changed.evidence[1].recorded_at = Some("2030-01-01T00:00:00Z".into());
-    changed.evidence.push(EvidenceRef {
-        id: "ev-new".into(),
-        occurred_at: None,
-        recorded_at: None,
-        sha256: None,
-        access_scope: None,
-    });
+    // The new ref comes first, so it is inserted before the conflict is found.
+    changed.evidence.insert(
+        0,
+        EvidenceRef {
+            id: "ev-new".into(),
+            occurred_at: None,
+            recorded_at: None,
+            sha256: None,
+            access_scope: None,
+        },
+    );
     assert_eq!(
         store.append(&changed, "g1"),
         Err(SourceReadError::Unavailable)
     );
+    // Rolled back: the row inserted before the conflict is not visible.
     assert_eq!(store.list("g1", "evidence-1").unwrap(), set.evidence);
 }
 
@@ -135,7 +140,7 @@ fn refuses_foreign_future_occupied_and_altered_files() {
 #[test]
 fn published_schema_and_example_agree_with_the_parser() {
     let example = include_bytes!("../../../contracts/v1/examples/ledger-evidence-export.json");
-    assert_eq!(parse_export(example, &scope()).unwrap(), exported());
+    assert_eq!(parse_export_v1(example, &scope()).unwrap(), exported());
     let schema: serde_json::Value = serde_json::from_slice(include_bytes!(
         "../../../contracts/v1/ledger-evidence-export.schema.json"
     ))
@@ -156,4 +161,44 @@ fn published_schema_and_example_agree_with_the_parser() {
     fields.sort();
     assert_eq!(keys(item), fields);
     assert_eq!(item["required"].as_array().unwrap().len(), fields.len());
+}
+
+#[test]
+fn versioned_export_refuses_unknown_missing_and_extra_and_keeps_the_old_path() {
+    let good = include_str!("../../../contracts/v1/examples/ledger-evidence-export.json");
+    let with = |from: &str, to: &str| good.replace(from, to);
+    let v1 = |s: &str| parse_export_v1(s.as_bytes(), &scope());
+    assert_eq!(
+        v1(&with(
+            "ledger-evidence-export-v1",
+            "ledger-evidence-export-v2"
+        )),
+        Err(ExportError::UnsupportedVersion)
+    );
+    assert_eq!(
+        v1(&with("\"contract\"", "\"kontract\"")),
+        Err(ExportError::Malformed)
+    );
+    assert_eq!(
+        v1(&with("\"evidence\"", "\"extra\":1,\"evidence\"")),
+        Err(ExportError::Malformed)
+    );
+    // The unversioned fixture is not a v1 export, and v1 input is not an unversioned export.
+    let old = include_bytes!("../../../fixtures/ledger/export.json");
+    assert_eq!(parse_export_v1(old, &scope()), Err(ExportError::Malformed));
+    assert_eq!(
+        parse_export(good.as_bytes(), &scope()),
+        Err(ExportError::Malformed)
+    );
+    assert!(parse_export(old, &scope()).is_ok());
+}
+
+#[test]
+fn a_refused_version_stores_nothing() {
+    let mut store = EvidenceSqliteStore::open(&dir("ver").join("e.sqlite")).unwrap();
+    let bad = include_str!("../../../contracts/v1/examples/ledger-evidence-export.json")
+        .replace("export-v1", "export-v9");
+    assert!(parse_export_v1(bad.as_bytes(), &scope()).is_err());
+    assert!(store.list("g1", "evidence-1").unwrap().is_empty());
+    store.append(&exported(), "g1").unwrap();
 }
