@@ -4,7 +4,7 @@
 use portfolio_app::knowledge_import::{KnowledgeStore, Record, Revision};
 use portfolio_domain::knowledge::ImportError;
 use portfolio_domain::source::SourceScope;
-use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 use std::path::Path;
 
 /// "PIKS". Distinct from the sync, registry and development-history application IDs.
@@ -45,12 +45,30 @@ pub struct KnowledgeSqliteStore {
 }
 
 impl KnowledgeSqliteStore {
-    /// Open an existing store for reading only: a missing file is an error, never created.
+    /// Open an existing, already initialized store through a read-only connection. A missing file, an
+    /// empty or uninitialized one, another application's file, a future version or a changed schema is
+    /// refused, and nothing is ever written or created.
     pub fn open_existing(path: &Path) -> Result<Self> {
         if !path.is_file() {
             return Err(ImportError::Store);
         }
-        Self::open(path)
+        let c = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(store_error)?;
+        let version: i64 = c
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .map_err(store_error)?;
+        let app: i64 = c
+            .pragma_query_value(None, "application_id", |r| r.get(0))
+            .map_err(store_error)?;
+        if version != VERSION || app != APPLICATION_ID {
+            return Err(ImportError::Store);
+        }
+        let expected = Connection::open_in_memory().map_err(store_error)?;
+        expected.execute_batch(SCHEMA).map_err(store_error)?;
+        if objects(&c)? != objects(&expected)? {
+            return Err(ImportError::Store);
+        }
+        Ok(Self { connection: c })
     }
 
     /// Create or open the store. Future versions, other application IDs, occupied unversioned

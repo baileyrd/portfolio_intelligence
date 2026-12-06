@@ -7,7 +7,7 @@
 //! or assigns work. Similarity and duplicate rows are labelled candidates; next actions are the
 //! gaps the evidence itself declares. A hidden project, a denied one and a missing one all give
 //! the same empty answer.
-use crate::activity_derive::{DerivedDocument, Flag, LinkCandidate, DERIVED_CONTRACT};
+use crate::activity_derive::{DerivedDocument, Flag, LinkCandidate};
 use crate::publication::repository_entity_id;
 use crate::registry::{
     ClaimView, ConflictState, DecisionAuthority, RegistryAccess, RegistryModel, RegistryView,
@@ -255,9 +255,7 @@ fn activity_rows(c: &Ctx, project: &Option<String>) -> Result<(Rows, &'static st
     let Some(doc) = c.activity else {
         return Ok(NONE);
     };
-    if doc.contract != DERIVED_CONTRACT || doc.schema_version != 1 || !doc.advisory {
-        return Err("unsupported derived activity document".into());
-    }
+    doc.check_supported()?;
     let mine = match project {
         Some(p) => match c.repos(p) {
             Some(r) => Some(r),

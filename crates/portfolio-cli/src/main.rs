@@ -72,7 +72,35 @@ use serde_json::json;
 mod handoff;
 mod knowledge;
 mod live;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+/// Refuse an output path that is, or links to, any file the command read: a read-only command must not
+/// overwrite its manifest, registry, policy or source artifacts. Checked after reading and before writing.
+fn refuse_aliased_output(output: &Path, inputs: &[PathBuf]) -> Result<()> {
+    let resolve = |p: &Path| -> Option<PathBuf> {
+        match std::fs::canonicalize(p) {
+            Ok(c) => Some(c),
+            Err(_) => {
+                let name = p.file_name()?;
+                let dir = p
+                    .parent()
+                    .filter(|d| !d.as_os_str().is_empty())
+                    .unwrap_or(Path::new("."));
+                Some(std::fs::canonicalize(dir).ok()?.join(name))
+            }
+        }
+    };
+    let Some(out) = resolve(output) else {
+        return Ok(());
+    };
+    if inputs.iter().filter_map(|i| resolve(i)).any(|i| i == out) {
+        return Err(format!(
+            "{} is also an input of this command; choose another output path",
+            output.display()
+        )
+        .into());
+    }
+    Ok(())
+}
 /// Current UTC time as RFC 3339, from the system clock (civil-from-days, no dependency).
 fn utc_now() -> String {
     let secs = std::time::SystemTime::now()
@@ -188,13 +216,23 @@ fn run() -> Result<i32> {
             let model = RegistrySqliteStore::open_read_only(Path::new(&args[1]))?
                 .query_snapshot(&args[2])?;
             // Sources named by the operator manifest resolve relative to its folder (D107).
+            // Every file the build reads, so the output can be checked against all of them.
+            let inputs =
+                std::cell::RefCell::new(vec![PathBuf::from(&args[1]), PathBuf::from(&args[3])]);
+            inputs.borrow_mut().extend(args.get(8).map(PathBuf::from));
             let extra = match args.get(8) {
                 Some(manifest) => {
                     let base = Path::new(manifest).parent().unwrap_or(Path::new("."));
                     workbench::sources_from_manifest(
                         &std::fs::read(manifest)?,
-                        &|p| Ok(std::fs::read(base.join(p))?),
-                        &|p| live::binding(&base.join(p)),
+                        &|p| {
+                            inputs.borrow_mut().push(base.join(p));
+                            Ok(std::fs::read(base.join(p))?)
+                        },
+                        &|p| {
+                            inputs.borrow_mut().push(base.join(p));
+                            live::binding(&base.join(p))
+                        },
                         &workbench::ScopeGrants {
                             knowledge: &policy.knowledge_scopes,
                             memory: &policy.memory_scopes,
@@ -213,6 +251,7 @@ fn run() -> Result<i32> {
             )?;
             let page =
                 workbench::render(include_str!("../../../web/workbench/index.html"), &bundle)?;
+            refuse_aliased_output(Path::new(&args[4]), &inputs.borrow())?;
             std::fs::write(&args[4], page)?;
             code = if bundle["partial"] == true { 2 } else { 0 };
             json!({"schema_version":1,"output":args[4],"projects":bundle["projects"].as_array().map_or(0,Vec::len),"partial":bundle["partial"],"truncated":bundle["truncated"]})

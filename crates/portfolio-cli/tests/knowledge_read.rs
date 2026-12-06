@@ -177,3 +177,65 @@ fn memories_are_read_only_for_a_granted_scope_label() {
         Some(1)
     );
 }
+
+#[test]
+fn denied_absent_and_empty_scopes_and_memories_give_identical_responses() {
+    let db = store("same");
+    let p = policy(r#"["s1","ghost"]"#, r#"["notes","blank"]"#);
+    // Named: not granted ("hidden" exists in the store), granted but absent ("ghost"), and a
+    // scope that does not exist at all: the whole response is the same for all three.
+    let denied = cli(&["knowledge-read", &db, &p, "hidden"]);
+    let ghost = cli(&["knowledge-read", &db, &p, "ghost"]);
+    let none = cli(&["knowledge-read", &db, &p, "nowhere"]);
+    assert_eq!(denied.stdout, ghost.stdout);
+    assert_eq!(denied.stdout, none.stdout);
+    // Memories: a granted label whose search file is empty vs a label that is not granted.
+    let empty = put("empty-search", r#"{"memories":[]}"#);
+    let granted = cli(&["memory-read", &p, &empty, "blank"]);
+    let ungranted = cli(&["memory-read", &p, &empty, "other"]);
+    let (g, u) = (json(&granted), json(&ungranted));
+    let strip = |mut v: Value| {
+        v["scope"] = Value::Null;
+        v
+    };
+    assert_eq!(
+        strip(g),
+        strip(u),
+        "same keys and values apart from the label the caller supplied"
+    );
+    let _ = std::fs::remove_file(&db);
+}
+
+#[test]
+fn reading_never_initializes_or_modifies_an_empty_or_foreign_file() {
+    let empty = tmp("emptyfile");
+    std::fs::write(&empty, b"").unwrap();
+    let granted = policy(r#"["s1"]"#, "[]");
+    let o = cli(&["knowledge-read", empty.to_str().unwrap(), &granted]);
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(
+        std::fs::metadata(&empty).unwrap().len(),
+        0,
+        "an empty file stays empty"
+    );
+    // Even a v1 policy that grants nothing must not touch it.
+    let v1 = put("v1empty", "[]");
+    assert_eq!(
+        cli(&["knowledge-read", empty.to_str().unwrap(), &v1])
+            .status
+            .code(),
+        Some(1)
+    );
+    assert_eq!(std::fs::metadata(&empty).unwrap().len(), 0);
+    // A file that is not a knowledge store is refused and unchanged.
+    let foreign = tmp("foreign");
+    std::fs::write(&foreign, b"not a knowledge store").unwrap();
+    let before = std::fs::read(&foreign).unwrap();
+    assert_eq!(
+        cli(&["knowledge-read", foreign.to_str().unwrap(), &granted])
+            .status
+            .code(),
+        Some(1)
+    );
+    assert_eq!(std::fs::read(&foreign).unwrap(), before);
+}

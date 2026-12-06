@@ -322,6 +322,8 @@ moved to direction B (light ground, teal bar, provenance as line style plus the 
 Not approved: U3-U8, a server, sharing, new dependencies, browser tests in CI. The `portfolio-adapters` fixtures
 failure is pre-existing (identical on a clean checkout).
 
+U1 review fixes (PR #103): derived freshness is scoped to the current grant and counts visible repositories read only in part; the derived file's binding is checked in U1 itself (entries name a `config`) and its version and advisory marker use the shared check; the registry row shows `observed_at: null` plus a labelled `cutoff` instead of passing the query cutoff off as an observation; an output path that aliases any input is refused before writing.
+
 ## U3a — read-only knowledge and memory readers, versioned policy — December 6, 2026
 
 Approved by D114 under the D113 grant mapping and D115 version bump. `POLICY_JSON` may now be a `portfolio-read-policy-v2` object with `knowledge_scopes` and `memory_scopes`; the bare array still reads as v1 and grants no knowledge (D116). New `knowledge-read` (metadata only, tombstones and revisions, tombstones listed through a new `KnowledgeStore::all_ids`) and `memory-read` commands; unlisted scopes leave no trace. Not in U3a: the Knowledge view (U3), candidates reader, stored coverage. Not approved: U4-U8, a server, new dependencies.
