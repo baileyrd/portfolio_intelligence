@@ -16,6 +16,7 @@ const bundle = {
   activity: { source: null, items: [], truncated: false },
   knowledge: { documents: null, memories: null, candidates: null },
   proposals: { history: null, recommendations: null, owner_decisions: null },
+  whatif: null,
   evidence: null,
   evidence: { source: "ev", scopes: [{ scope: "open", truncated: true, refs: [
     { id: "ev-<img src=x onerror=alert(1)>", occurred_at: "2026-11-01T09:00:00Z", recorded_at: "2026-11-01T09:05:00Z", sha256: "aa", access_scope: "project-x" },

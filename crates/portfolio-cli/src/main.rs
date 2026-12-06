@@ -368,6 +368,10 @@ fn run() -> Result<i32> {
             args.get(4),
             &utc_now(),
         )?,
+        "priorities-report" if args.len() == 2 => {
+            let input = portfolio_app::priorities_report::Input::parse(&std::fs::read(&args[1])?)?;
+            portfolio_app::priorities_report::build(&input, None)
+        }
         "memory-read" if args.len() == 4 => knowledge::read_memory(
             &args[2],
             &args[3],

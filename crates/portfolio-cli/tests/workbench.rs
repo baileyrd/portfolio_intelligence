@@ -1122,3 +1122,129 @@ fn evidence_reaches_the_page_only_for_scopes_the_policy_lists_now() {
     assert!(page.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn assessment(subject: &str) -> Value {
+    let mut a: Value = serde_json::from_str(include_str!(
+        "../../../contracts/v1/examples/prioritization-assessment.json"
+    ))
+    .unwrap();
+    a["subject"] = json!(subject);
+    a
+}
+fn priorities_input(subjects: &[&str], scenarios: Value) -> Value {
+    let config: Value = serde_json::from_str(include_str!(
+        "../../../contracts/v1/examples/prioritization-config.json"
+    ))
+    .unwrap();
+    json!({
+        "contract": "portfolio-priorities-input-v1",
+        "assessments": subjects.iter().map(|s| assessment(s)).collect::<Vec<_>>(),
+        "config": config,
+        "graph": {"prerequisites": {"repo-gh-1": ["zz-hidden"]}, "resolved": []},
+        "scenarios": scenarios,
+        "stale_subjects": ["zz-hidden"],
+    })
+}
+
+#[test]
+fn the_priority_report_ranks_only_subjects_the_registry_grant_can_see() {
+    let dir = std::env::temp_dir().join(format!("wb-pri-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (db, sources) = publish(&dir, true);
+    let scenarios = json!([
+        {"id": "s1", "subject": "repo-gh-1", "action": {"kind": "archive"}, "overrides": []},
+        {"id": "s-hidden", "subject": "zz-hidden", "action": {"kind": "archive"}, "overrides": []},
+        {"id": "s-into", "subject": "repo-gh-1", "action": {"kind": "consolidate", "into": "zz-hidden"}, "overrides": []}
+    ]);
+    let page_for = |name: &str, input: Value, grant: &[SourceRef]| {
+        put(&dir, &format!("{name}.json"), &input);
+        let m = manifest(
+            &dir,
+            name,
+            json!([{"id": "pri", "label": "Priorities </script><b>", "kind": "priorities", "path": format!("{name}.json")}]),
+        );
+        let (o, page) = build_with(&dir, &db, grant, name, Some(&m));
+        assert_eq!(
+            o.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+        page
+    };
+    let page = page_for(
+        "a",
+        priorities_input(&["repo-gh-1", "repo-gh-2", "zz-hidden"], scenarios.clone()),
+        &sources,
+    );
+    let b = bundle(&page);
+    let w = &b["whatif"];
+    assert_eq!(w["source"], "pri");
+    let ranked: Vec<_> = w["report"]["ranking"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["score"]["subject"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(ranked.len(), 2, "{ranked:?}");
+    assert!(
+        !page.contains("zz-hidden"),
+        "a subject outside the grant leaves no trace"
+    );
+    assert!(!page.contains("</script><b>"));
+    let c = w["comparisons"].as_array().unwrap();
+    assert_eq!(
+        c.len(),
+        1,
+        "scenarios touching a hidden subject are dropped"
+    );
+    assert_eq!(c[0]["scenario"], "s1");
+    // A hidden-only change cannot move anything the page shows.
+    let page2 = page_for(
+        "b",
+        priorities_input(&["repo-gh-1", "repo-gh-2"], scenarios),
+        &sources,
+    );
+    assert_eq!(bundle(&page2)["whatif"], *w);
+    // A narrower registry grant narrows the ranking too.
+    let narrow = without_repo_two(&sources);
+    let page3 = page_for(
+        "c",
+        priorities_input(&["repo-gh-1", "repo-gh-2", "zz-hidden"], json!([])),
+        &narrow,
+    );
+    let b3 = bundle(&page3);
+    assert_eq!(
+        b3["whatif"]["report"]["ranking"].as_array().unwrap().len(),
+        1
+    );
+    assert!(!page3.contains("repo-gh-2"));
+    // No priorities source: unavailable, never an empty ranking.
+    let (_, plain) = build(&dir, &db, &sources, "none");
+    assert!(bundle(&plain)["whatif"].is_null());
+    // A foreign contract or unknown field is refused with no page.
+    let mut bad = priorities_input(&["repo-gh-1"], json!([]));
+    bad["contract"] = json!("portfolio-priorities-input-v9");
+    put(&dir, "bad.json", &bad);
+    let m = manifest(
+        &dir,
+        "bad",
+        json!([{"id": "pri", "label": "P", "kind": "priorities", "path": "bad.json"}]),
+    );
+    let (o, page) = build_with(&dir, &db, &sources, "bad", Some(&m));
+    assert_eq!(o.status.code(), Some(1));
+    assert!(page.is_empty());
+    // The standalone command prints the whole report, with nothing hidden because nothing is granted.
+    put(
+        &dir,
+        "cli.json",
+        &priorities_input(&["repo-gh-1", "zz-hidden"], json!([])),
+    );
+    let p = dir.join("cli.json");
+    let o = cli(&["priorities-report".as_ref(), p.as_os_str()]);
+    assert!(o.status.success());
+    let out: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(out["contract"], "portfolio-priorities-report-v1");
+    assert_eq!(out["report"]["ranking"].as_array().unwrap().len(), 2);
+    let _ = std::fs::remove_dir_all(&dir);
+}

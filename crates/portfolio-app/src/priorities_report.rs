@@ -1,0 +1,105 @@
+//! Read-only priority report and what-if comparisons over one operator-supplied input file (U7, D126).
+//!
+//! Advisory and offline: it ranks nothing in Mill Board and changes nothing (D1, D9). When a visible
+//! set is given (the workbench passes the registry grant's entities, D123), every assessment,
+//! prerequisite, scenario and stale mark that touches another subject is dropped *before* ranking, so
+//! a hidden subject can change neither a position nor a count and leaves no trace (D43).
+use crate::priority_report::report;
+use crate::whatif::{compare, Action, Graph, Scenario};
+use portfolio_domain::prioritization::{Assessment, PriorityConfig};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub const INPUT_CONTRACT: &str = "portfolio-priorities-input-v1";
+pub const REPORT_CONTRACT: &str = "portfolio-priorities-report-v1";
+pub const MAX_ASSESSMENTS: usize = 500;
+pub const MAX_SCENARIOS: usize = 50;
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Input {
+    pub contract: String,
+    pub assessments: Vec<Assessment>,
+    pub config: PriorityConfig,
+    #[serde(default)]
+    pub graph: Graph,
+    #[serde(default)]
+    pub scenarios: Vec<Scenario>,
+    /// Subjects whose evidence is stale; the caller's policy, stated here, never guessed.
+    #[serde(default)]
+    pub stale_subjects: BTreeSet<String>,
+}
+
+impl Input {
+    /// Parse and check the contract and size bounds.
+    pub fn parse(bytes: &[u8]) -> Result<Self, String> {
+        let i: Input = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+        if i.contract != INPUT_CONTRACT {
+            return Err(format!(
+                "priorities input must declare contract {INPUT_CONTRACT}"
+            ));
+        }
+        if i.assessments.len() > MAX_ASSESSMENTS || i.scenarios.len() > MAX_SCENARIOS {
+            return Err(format!(
+                "priorities input holds more than {MAX_ASSESSMENTS} assessments or {MAX_SCENARIOS} scenarios"
+            ));
+        }
+        Ok(i)
+    }
+}
+
+fn scenario_subjects(s: &Scenario) -> Vec<&str> {
+    let mut ids = vec![s.subject.as_str()];
+    if let Action::Consolidate { into } = &s.action {
+        ids.push(into);
+    }
+    ids.extend(s.overrides.iter().map(|(id, _, _)| id.as_str()));
+    ids
+}
+
+/// The report and one comparison (or an error entry) per scenario, cut to `visible` when given.
+pub fn build(input: &Input, visible: Option<&BTreeSet<String>>) -> Value {
+    let sees = |id: &str| visible.map_or(true, |v| v.contains(id));
+    let assessments: Vec<Assessment> = input
+        .assessments
+        .iter()
+        .filter(|a| sees(a.subject()))
+        .cloned()
+        .collect();
+    let graph = Graph {
+        prerequisites: input
+            .graph
+            .prerequisites
+            .iter()
+            .filter(|(k, _)| sees(k))
+            .map(|(k, v)| (k.clone(), v.iter().filter(|n| sees(n)).cloned().collect()))
+            .collect::<BTreeMap<_, _>>(),
+        resolved: input
+            .graph
+            .resolved
+            .iter()
+            .filter(|n| sees(n))
+            .cloned()
+            .collect(),
+    };
+    let stale: BTreeSet<&String> = input.stale_subjects.iter().filter(|s| sees(s)).collect();
+    let is_stale = |id: &str| stale.iter().any(|s| s.as_str() == id);
+    let comparisons: Vec<Value> = input
+        .scenarios
+        .iter()
+        .filter(|s| scenario_subjects(s).into_iter().all(sees))
+        .map(
+            |s| match compare(&assessments, &input.config, &graph, s, &is_stale) {
+                Ok(c) => json!({"scenario": s.id, "comparison": c}),
+                Err(e) => json!({"scenario": s.id, "error": e}),
+            },
+        )
+        .collect();
+    json!({
+        "contract": REPORT_CONTRACT,
+        "schema_version": 1,
+        "report": report(&assessments, &input.config, &graph, &is_stale),
+        "comparisons": comparisons,
+    })
+}

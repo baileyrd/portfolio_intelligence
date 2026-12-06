@@ -19,6 +19,7 @@ const bundle = {
   activity: { source: null, items: [], truncated: false },
   knowledge: { documents: null, memories: null, candidates: null },
   evidence: null,
+  whatif: null,
   resume: { source: null, projects: [], without_links: 0 },
   proposals: { recommendations: null, owner_decisions: null, history: { source: "hand", records: [
     { kind: "proposal", record: prop },

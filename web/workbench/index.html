@@ -55,8 +55,8 @@ const B = JSON.parse(document.getElementById("data").textContent);
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
 const detailsById = new Map(), nameById = new Map();
-const TABS = ["Overview", "Projects", "Capabilities", "Duplicates", "Priorities", "Activity", "Knowledge", "Proposals", "Resume", "Evidence", "Sources"];
-const PLAIN = new Set(["Overview", "Activity", "Knowledge", "Proposals", "Resume", "Evidence", "Sources"]); // views with no item list
+const TABS = ["Overview", "Projects", "Capabilities", "Duplicates", "Priorities", "What-if", "Activity", "Knowledge", "Proposals", "Resume", "Evidence", "Sources"];
+const PLAIN = new Set(["What-if", "Overview", "Activity", "Knowledge", "Proposals", "Resume", "Evidence", "Sources"]); // views with no item list
 const state = { tab: 0, sel: 0, filter: "", stack: [] };
 const tabName = () => TABS[state.tab];
 // The one place views read data from. Today it is the embedded bundle; a later loopback server (U9, not approved)
@@ -269,6 +269,54 @@ function renderResume(box) {
   });
   if (r.without_links) box.append(el("p", `${r.without_links} visible project(s) have no linked repository in this source and are not listed.`, "dim"));
 }
+function scoreText(s) { return s.score_milli == null ? "no score" : `${Math.floor(s.score_milli / 1000)}.${String(s.score_milli % 1000).padStart(3, "0")}`; }
+function feas(f) {
+  if (f.state === "no_known_blocker") return "Nothing known blocks it. That is an assumption, not a plan.";
+  if (f.state === "blocked") return "Blocked by: " + f.unresolved.join(", ") + ".";
+  if (f.state === "cyclic") return "Part of a cycle: " + f.cycle.join(" > ") + ".";
+  return "Cannot tell: " + f.reasons.join("; ") + ".";
+}
+function rankRow(r) {
+  const s = r.score, row = el("div", undefined, "row");
+  row.append(el("strong", `#${r.position} ${s.subject}`), badge("inferred"));
+  row.append(el("div", `Score ${scoreText(s)} over ${s.coverage_pct}% of the weight you configured${r.tied_with_previous ? " · tied with the one above" : ""}${s.low_confidence ? " · low confidence" : ""}`, "dim"));
+  if (s.unknown.length) row.append(el("div", "Unknown, left out of the score: " + s.unknown.join(", "), "dim"));
+  return row;
+}
+function renderWhatIf(box) {
+  const w = read("whatif");
+  box.replaceChildren(el("h2", "What-if"));
+  box.append(el("p", "A ranking from the assessments and weights you supplied, and what would change under a scenario. Advisory only: nothing is reprioritized, assigned or changed, and an estimate is not a measurement.", "dim"));
+  if (!w) { box.append(el("p", "No priorities input was named in the sources manifest, so no ranking is shown. That is not the same as there being nothing to rank.", "empty")); return; }
+  const rep = w.report;
+  if (rep.ranking.length === 0) { box.append(el("p", "No subject you can see has an assessment in the priorities input, so there is nothing to rank.", "empty")); return; }
+  box.append(el("h3", "Suggested next step"));
+  if (rep.next_action) {
+    const n = rep.next_action;
+    box.append(el("p", `Resume ${n.subject}.`));
+    n.why_now.forEach((t) => box.append(el("p", t, "dim")));
+    if (n.estimated_factors.length) box.append(el("p", "Rests on estimates, not measurements: " + n.estimated_factors.join(", ") + ".", "dim"));
+  } else box.append(el("p", rep.reason, "empty"));
+  if (rep.alternatives.length) {
+    box.append(el("h3", "Alternatives"));
+    rep.alternatives.forEach((a) => { const r = el("div", undefined, "row"); r.append(el("strong", `#${a.position} ${a.subject}`), el("div", feas(a.feasibility), "dim")); box.append(r); });
+  }
+  box.append(el("h3", "Ranking"));
+  rep.ranking.forEach((r) => box.append(rankRow(r)));
+  box.append(el("h3", "How much of each factor is known"));
+  rep.factor_coverage.forEach((f) => { const c = f.coverage; box.append(el("p", `${f.factor.replace(/_/g, " ")} (weight ${f.weight}): ${c.measured} measured, ${c.owner_estimate} owner estimate, ${c.inferred} inferred, ${c.unknown} unknown`, "dim")); });
+  box.append(el("h3", "Scenarios"));
+  if (w.comparisons.length === 0) box.append(el("p", "No scenario was supplied for the subjects you can see.", "empty"));
+  w.comparisons.forEach((c) => {
+    box.append(el("h4", c.scenario));
+    if (c.error) { box.append(el("p", "This scenario could not be compared: " + c.error, "empty")); return; }
+    const x = c.comparison;
+    box.append(el("p", feas(x.feasibility), "dim"));
+    if (x.rank_changes.length === 0) box.append(el("p", "No rank changes.", "dim")); else x.rank_changes.forEach((rc) => box.append(el("p", `${rc.subject}: #${rc.before} to #${rc.after}`)));
+    if (x.downstream.length) box.append(el("p", "Others that depend on it, with score impact unknown: " + x.downstream.map((d) => d.subject).join(", ") + ".", "dim"));
+    x.assumptions.forEach((a) => box.append(el("p", "Assumes: " + a, "dim")));
+  });
+}
 function renderEvidence(box) {
   const ev = read("evidence"), sources = read("sources");
   box.replaceChildren(el("h2", "Evidence"));
@@ -302,6 +350,7 @@ function renderDetail() {
   if (name === "Proposals") { renderProposals(box); return; }
   if (name === "Resume") { renderResume(box); return; }
   if (name === "Evidence") { renderEvidence(box); return; }
+  if (name === "What-if") { renderWhatIf(box); return; }
   if (name === "Sources") { renderSources(box); return; }
   const rows = visible(), row = rows[state.sel];
   if (!row) { box.replaceChildren(el("p", name === "Priorities" && !read("priorities").length ? "No objectives are claimed in the registry, so there are no priorities to show." : "Nothing to show.", "empty")); return; }

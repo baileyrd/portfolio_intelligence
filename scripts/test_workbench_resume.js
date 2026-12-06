@@ -17,6 +17,7 @@ const bundle = {
   knowledge: { documents: null, memories: null, candidates: null },
   proposals: { history: null, recommendations: null, owner_decisions: null },
   evidence: null,
+  whatif: null,
   resume: { source: "act", without_links: 2, projects: [{
     analyzer: "t", project_id: "p1", name: "Alpha <img src=x onerror=alert(1)>", as_of: "2026-12-06T00:00:00Z", dormancy: "dormant_with_open_intent", last_push: null,
     sources: { registry: "available", activity: "available", knowledge: "unavailable", memory: "unavailable", board: "unavailable" },

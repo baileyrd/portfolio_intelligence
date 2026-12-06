@@ -343,3 +343,7 @@ Card U5 (D121; D122 default optional v2 section; D123 grant from the policy `sou
 ## U6 — Evidence view — December 6, 2026
 
 Card U6 (D124; D125 grant). `evidence-read` command, an `evidence` source kind, an `evidence_scopes` list in `portfolio-read-policy-v2`, an optional `evidence` section of the v2 bundle (D122 reasoning; a version bump if v2 merges first) and an Evidence view. References only, no payload; unlisted scopes leave no trace; no source means unavailable, not none. No import command exists, so the store is populated through the library for now. Not approved: a Ledger live reader, CI browser tests, U9.
+
+## U7 — What-if view — December 6, 2026
+
+Card U7 (D124; D126 additive contract, no agent-query bump). `portfolio-priorities-input-v1` in, `portfolio-priorities-report-v1` out; `priorities-report INPUT_JSON` command; a `priorities` source kind; an optional `whatif` section of the v2 bundle (D122 reasoning) and a What-if view. The registry grant cuts the input before ranking, so hidden subjects change nothing. Unavailable, not empty, when no input is named. The contract and input names are `[default]` choices (D126) and may be renamed.

@@ -73,6 +73,7 @@ pub struct LoadedSource {
     memories: Option<MemoryListing>,
     handoff: Option<Vec<Json>>,
     evidence: Option<Vec<ScopeRefs>>,
+    priorities: Option<crate::priorities_report::Input>,
 }
 
 /// The reviewed scope lists of the read policy (D113). Knowledge and memory sources are cut to
@@ -121,6 +122,12 @@ pub fn sources_from_manifest(
                 }
                 handoff_source(&e, handoff(&e.path)?)
             }
+            "priorities" => {
+                if out.iter().any(|s| s.priorities.is_some()) {
+                    return Err("sources manifest names more than one priorities source".into());
+                }
+                priorities_source(&e, &read(&e.path)?)?
+            }
             "evidence" => {
                 if out.iter().any(|s| s.evidence.is_some()) {
                     return Err("sources manifest names more than one evidence source".into());
@@ -161,6 +168,30 @@ pub fn sources_from_manifest(
         out.push(loaded);
     }
     Ok(out)
+}
+
+/// The operator's priorities input (U7, D126). Parsed and checked here; it is cut to the registry grant
+/// and ranked only when the page is built, so a subject the caller cannot see moves nothing.
+fn priorities_source(e: &Entry, bytes: &[u8]) -> Result<LoadedSource> {
+    let input = crate::priorities_report::Input::parse(bytes)
+        .map_err(|err| format!("source {:?} is not a priorities input: {err}", e.id))?;
+    Ok(LoadedSource {
+        status: SourceStatus {
+            id: e.id.clone(),
+            label: e.label.clone(),
+            kind: e.kind.clone(),
+            observed_at: None,
+            cutoff: None,
+            state: SourceState::Complete,
+            gaps: Vec::new(),
+        },
+        derived: None,
+        knowledge: None,
+        memories: None,
+        handoff: None,
+        evidence: None,
+        priorities: Some(input),
+    })
 }
 
 /// A saved `evidence-read` file, cut to the scopes the policy lists now. `None` when nothing is left.
@@ -211,6 +242,7 @@ fn evidence_source(e: &Entry, bytes: &[u8], grants: &ScopeGrants) -> Result<Opti
         memories: None,
         handoff: None,
         evidence: Some(scopes),
+        priorities: None,
     }))
 }
 
@@ -284,6 +316,7 @@ fn granted_source(e: &Entry, bytes: &[u8], grants: &ScopeGrants) -> Result<Optio
         memories,
         handoff: None,
         evidence: None,
+        priorities: None,
     }))
 }
 
@@ -317,6 +350,7 @@ fn handoff_source(e: &Entry, records: Vec<Json>) -> LoadedSource {
         memories: None,
         handoff: Some(records),
         evidence: None,
+        priorities: None,
     }
 }
 
@@ -360,6 +394,7 @@ fn derived_source(
         memories: None,
         handoff: None,
         evidence: None,
+        priorities: None,
     })
 }
 
@@ -487,6 +522,8 @@ pub fn bundle(
     out["activity"] = activity(model, d, extra_sources, access, auth)?;
     out["knowledge"] = knowledge(extra_sources);
     out["evidence"] = evidence(extra_sources);
+    let entity_ids: BTreeSet<String> = view.entities.iter().map(|e| e.id.clone()).collect();
+    out["whatif"] = whatif(extra_sources, &entity_ids);
     let known: Vec<KnownEntity> = view
         .entities
         .iter()
@@ -623,6 +660,21 @@ fn proposals(extra: &[LoadedSource]) -> Json {
         "recommendations": null,
         "owner_decisions": null,
     })
+}
+
+/// The priority report and what-if comparisons, built from the operator's input after it is cut to the
+/// subjects the registry grant can see (D123). `null` when no priorities source is named: shown as
+/// unavailable, never as an empty ranking.
+fn whatif(extra: &[LoadedSource], visible: &BTreeSet<String>) -> Json {
+    let found = extra
+        .iter()
+        .find_map(|s| s.priorities.as_ref().map(|input| (&s.status.id, input)));
+    let Some((id, input)) = found else {
+        return Json::Null;
+    };
+    let mut v = crate::priorities_report::build(input, Some(visible));
+    v["source"] = json!(id);
+    v
 }
 
 /// Evidence refs from the granted scopes: ids, times, digests and the opaque access scope only. The two

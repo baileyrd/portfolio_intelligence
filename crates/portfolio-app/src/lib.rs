@@ -21,6 +21,7 @@ pub mod ledger;
 pub mod memory_retrieval;
 pub mod overlap;
 pub mod planning_preview;
+pub mod priorities_report;
 pub mod priority_report;
 pub mod publication;
 pub mod publish_coordinator;
