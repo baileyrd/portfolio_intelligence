@@ -1,13 +1,16 @@
 //! Data for the local workbench (#1048): the agent queries run once under one grant and gathered
 //! into a static bundle. The page ranks and decides nothing; every row is an `agent_query` or
 //! `registry_query` answer, so the workbench is a view over the query layer, not a second registry.
+use crate::activity_derive::DerivedDocument;
 use crate::agent_query::{self as aq, Defaults, Query, WireRequest};
+use crate::publication::repository_entity_id;
 use crate::registry::{DecisionAuthority, RegistryAccess, RegistryModel};
 use crate::registry_query as rq;
 use portfolio_domain::registry::EntityKind;
 use portfolio_domain::Result;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
+use std::collections::BTreeSet;
 
 /// How complete a source was when the snapshot was made.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -24,8 +27,12 @@ pub struct SourceStatus {
     pub id: String,
     pub label: String,
     pub kind: String,
-    /// The source's own observation time, never the time the snapshot was made.
-    pub observed_at: String,
+    /// The source's own observation time, never the time the snapshot was made. `None` is unknown.
+    pub observed_at: Option<String>,
+    /// For the registry only: the knowledge cutoff the queries ran at. It defaults to the clock, so it
+    /// says what the page asked for, never when the registry was observed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cutoff: Option<String>,
     pub state: SourceState,
     pub gaps: Vec<String>,
 }
@@ -44,15 +51,27 @@ struct Entry {
     label: String,
     kind: String,
     path: String,
+    /// The configuration a derived file must have been derived under (D93). Required for `derived`.
+    config: Option<String>,
 }
 
-/// Read the operator manifest. `read` loads a source file by its manifest path; the caller owns I/O.
-/// Unknown contracts, kinds, fields and duplicate ids are refused, never skipped (D21). U1 reads
-/// freshness only: the derived file's binding is checked where its data is shown (D93).
+/// A manifest source after its checks: the freshness row and, for a derived file, the document it
+/// came from. The derived row's completeness depends on the grant, so `bundle` fills it in (D43).
+#[derive(Clone, Debug)]
+pub struct LoadedSource {
+    pub status: SourceStatus,
+    derived: Option<DerivedDocument>,
+}
+
+/// Read the operator manifest. `read` loads a source file by its manifest path and `binding` gives the
+/// token-free source binding of a configuration file (D93); the caller owns all I/O. Unknown contracts,
+/// kinds, fields, repeated ids, an unsupported derived document, or a derived file whose binding is not
+/// the configuration's are refused, never skipped or shown (D21, D93).
 pub fn sources_from_manifest(
     manifest: &[u8],
     read: &dyn Fn(&str) -> Result<Vec<u8>>,
-) -> Result<Vec<SourceStatus>> {
+    binding: &dyn Fn(&str) -> Result<String>,
+) -> Result<Vec<LoadedSource>> {
     let m: Manifest = serde_json::from_slice(manifest)?;
     if m.contract != SOURCES_CONTRACT {
         return Err(format!("sources manifest must declare contract {SOURCES_CONTRACT}").into());
@@ -60,48 +79,86 @@ pub fn sources_from_manifest(
     if m.sources.len() > MAX_SOURCES {
         return Err(format!("sources manifest holds more than {MAX_SOURCES} sources").into());
     }
-    let mut out: Vec<SourceStatus> = Vec::new();
+    let mut out: Vec<LoadedSource> = Vec::new();
     for e in m.sources {
-        if e.id == "registry" || out.iter().any(|s| s.id == e.id) {
+        if e.id == "registry" || out.iter().any(|s| s.status.id == e.id) {
             return Err(format!("sources manifest repeats the id {:?}", e.id).into());
         }
-        let status = match e.kind.as_str() {
-            "derived" => derived_status(&e, &read(&e.path)?)?,
+        let loaded = match e.kind.as_str() {
+            "derived" => derived_source(&e, &read(&e.path)?, binding)?,
             other => return Err(format!("unknown source kind {other:?} for {:?}", e.id).into()),
         };
-        out.push(status);
+        out.push(loaded);
     }
     Ok(out)
 }
 
-fn derived_status(e: &Entry, bytes: &[u8]) -> Result<SourceStatus> {
-    let d: crate::activity_derive::DerivedDocument = serde_json::from_slice(bytes)
+fn derived_source(
+    e: &Entry,
+    bytes: &[u8],
+    binding: &dyn Fn(&str) -> Result<String>,
+) -> Result<LoadedSource> {
+    let d: DerivedDocument = serde_json::from_slice(bytes)
         .map_err(|err| format!("source {:?} is not a derived document: {err}", e.id))?;
-    if d.contract != crate::activity_derive::DERIVED_CONTRACT {
-        return Err(format!("source {:?} has an unknown derived contract", e.id).into());
+    d.check_supported()
+        .map_err(|err| format!("source {:?}: {err}", e.id))?;
+    let config = e.config.as_deref().ok_or_else(|| {
+        format!(
+            "derived source {:?} needs a config to check its binding",
+            e.id
+        )
+    })?;
+    if d.source_binding != binding(config)? {
+        return Err(format!(
+            "derived source {:?} is for another scope or grant; run development and derive again",
+            e.id
+        )
+        .into());
     }
-    let mut gaps = Vec::new();
-    if !d.complete {
-        gaps.push("the source run stopped early".to_string());
-    }
-    if !d.unavailable.is_empty() {
-        gaps.push(format!(
-            "{} repositories were not observed",
-            d.unavailable.len()
-        ));
-    }
-    Ok(SourceStatus {
-        id: e.id.clone(),
-        label: e.label.clone(),
-        kind: e.kind.clone(),
-        observed_at: d.snapshot_generated_at,
-        state: if gaps.is_empty() {
-            SourceState::Complete
-        } else {
-            SourceState::Partial
+    Ok(LoadedSource {
+        status: SourceStatus {
+            id: e.id.clone(),
+            label: e.label.clone(),
+            kind: e.kind.clone(),
+            observed_at: Some(d.snapshot_generated_at.clone()),
+            cutoff: None,
+            state: SourceState::Complete,
+            gaps: Vec::new(),
         },
-        gaps,
+        derived: Some(d),
     })
+}
+
+/// A derived source's completeness under the current grant: only repositories the caller can see
+/// count, so a hidden repository can never change what is shown (D43). Mirrors the agent query's
+/// `snapshot_complete`: a visible repository that was not observed, or observed only in part, is a gap.
+fn scoped_status(
+    mut status: SourceStatus,
+    d: &DerivedDocument,
+    visible: &BTreeSet<String>,
+) -> SourceStatus {
+    let seen = |id: u64| visible.contains(&repository_entity_id(id));
+    let unread = d.unavailable.iter().filter(|id| seen(**id)).count();
+    let partial = d
+        .derived
+        .observations
+        .iter()
+        .filter(|o| !o.complete && seen(o.repo_id))
+        .count();
+    let mut gaps = Vec::new();
+    if unread > 0 {
+        gaps.push(format!("{unread} repositories were not observed"));
+    }
+    if partial > 0 {
+        gaps.push(format!("{partial} repositories were observed only in part"));
+    }
+    status.state = if gaps.is_empty() {
+        SourceState::Complete
+    } else {
+        SourceState::Partial
+    };
+    status.gaps = gaps;
+    status
 }
 
 pub const SCHEMA: &str = "portfolio-workbench-v2";
@@ -153,7 +210,7 @@ pub fn bundle(
     model: &RegistryModel,
     d: &Defaults,
     scope_sources: usize,
-    extra_sources: &[SourceStatus],
+    extra_sources: &[LoadedSource],
     access: &impl RegistryAccess,
     auth: &impl DecisionAuthority,
 ) -> Result<Json> {
@@ -215,7 +272,14 @@ pub fn bundle(
     let (partial, truncated) = flags.get();
     out["partial"] = json!(partial);
     out["truncated"] = json!(truncated);
-    out["sources"] = json!(sources(d, partial, truncated, extra_sources));
+    let view = model.view(&d.knowledge, &d.effective, access, auth)?;
+    let visible: BTreeSet<String> = view
+        .entities
+        .iter()
+        .filter(|e| e.kind == EntityKind::Repository)
+        .map(|e| e.id.clone())
+        .collect();
+    out["sources"] = json!(sources(d, partial, truncated, extra_sources, &visible));
     Ok(out)
 }
 
@@ -224,7 +288,8 @@ fn sources(
     d: &Defaults,
     partial: bool,
     truncated: bool,
-    extra: &[SourceStatus],
+    extra: &[LoadedSource],
+    visible: &BTreeSet<String>,
 ) -> Vec<SourceStatus> {
     let mut gaps = Vec::new();
     if partial {
@@ -237,7 +302,8 @@ fn sources(
         id: "registry".into(),
         label: "Registry".into(),
         kind: "registry".into(),
-        observed_at: d.knowledge.clone(),
+        observed_at: None,
+        cutoff: Some(d.knowledge.clone()),
         state: if gaps.is_empty() {
             SourceState::Complete
         } else {
@@ -246,7 +312,10 @@ fn sources(
         gaps,
     };
     std::iter::once(registry)
-        .chain(extra.iter().cloned())
+        .chain(extra.iter().map(|s| match &s.derived {
+            Some(doc) => scoped_status(s.status.clone(), doc, visible),
+            None => s.status.clone(),
+        }))
         .collect()
 }
 

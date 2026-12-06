@@ -11,15 +11,22 @@ decided in the page. Hidden sources leave no trace; the header shows the grant s
 effective times on every view, so the access scope persists across views. Regenerate after any grant
 or registry change.
 
-Sources (D107): `sources` is the freshness table, one row per source with its own `observed_at`, `state`
-(`complete` or `partial`) and `gaps`. The registry is always first, observed at the knowledge time. Extra sources
-come from `SOURCES_JSON`, an operator manifest `{"contract":"portfolio-workbench-sources-v1","sources":[{"id","label","kind","path"}]}`
-whose paths resolve beside the manifest. U1 knows one kind, `derived` (a `portfolio-development-derived-v1`
-file: observed time is its snapshot time, partial when the run stopped early or repositories were not
-observed). Unknown contracts, kinds, fields, repeated or reserved ids (`registry`), a missing or foreign file, or
-more than 32 sources refuse the whole command (exit 1, no page written). U1 reads freshness only; the derived
-file's binding is checked where its data is shown (D93). A source the manifest omits has no row and nothing is
-implied about it. The page embeds all authorized data in clear text and a copy cannot be recalled.
+Sources (D107): `sources` is the freshness table, one row per source with its own `observed_at` (a time, or `null` when
+unknown), `state` (`complete` or `partial`) and `gaps`. The registry is always first. It has no reliable observation
+time, so its `observed_at` is `null`; `cutoff` is the knowledge cutoff the queries ran at, which defaults to the clock
+and says what the page asked for, never when the registry was observed. Extra sources come from `SOURCES_JSON`, an
+operator manifest `{"contract":"portfolio-workbench-sources-v1","sources":[{"id","label","kind","path","config"}]}`
+whose paths resolve beside the manifest. U1 knows one kind, `derived` (a `portfolio-development-derived-v1` file,
+checked with the same supported-version and advisory rule as the agent query). Its entry names a `config`, and the
+file's `source_binding` must equal that configuration's binding, computed without a token (D93), so a file from another
+scope or grant is never rendered as this registry's freshness. A derived row's `observed_at` is its snapshot time. Its
+state and gaps are scoped to the current grant: only repositories the caller can see count, whether not observed or
+observed only in part, so a hidden repository can never change what is shown (D43). Unknown contracts, kinds, fields,
+repeated or reserved ids (`registry`), a missing or foreign file, an unsupported or mismatched derived file, or more
+than 32 sources refuse the whole command (exit 1, no page written). The output path is also refused, before anything
+is written, if it is or links to the manifest, any source or config file, POLICY_JSON or the registry database. A
+source the manifest omits has no row and nothing is implied about it. The page embeds all authorized data in clear text
+and a copy cannot be recalled.
 
 Views: Overview (counts, "needs a person" grouped by kind in a fixed order and never ranked, freshness table),
 Projects (context, relationships, similar, advisory next steps; relationship links navigate),

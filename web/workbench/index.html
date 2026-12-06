@@ -114,7 +114,7 @@ function renderGeneric(row) {
   if (name === "Priorities") box.append(section("Pursued by", row.data.pursued_by.map((e) => { const r = el("div", undefined, "row"); r.append(ref(e.subject), badge(e.basis), badge(e.status)); qualifiers(r, e); if (e.stale) r.append(badge("stale")); return r; }), "Nothing claims to pursue this."));
 }
 function sourceRow(s) {
-  const r = el("div", undefined, "row"); r.append(el("strong", s.label), el("span", ` observed ${s.observed_at} `, "dim"), badge(s.state));
+  const r = el("div", undefined, "row"); r.append(el("strong", s.label), el("span", s.observed_at ? ` observed ${s.observed_at} ` : s.cutoff ? ` observation time unknown; asked as of ${s.cutoff} ` : " observation time unknown ", "dim"), badge(s.state));
   s.gaps.forEach((g) => r.append(el("div", "Missing: " + g, "dim"))); return r;
 }
 function renderOverview(box) {
