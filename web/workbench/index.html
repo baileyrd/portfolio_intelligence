@@ -22,6 +22,7 @@
   nav button { background:transparent; color:var(--barfg); border:0; border-radius:4px; padding:6px 12px; }
   nav button[aria-selected=true] { background:#fff; color:var(--bar); font-weight:600; }
   button, input { font:inherit; color:var(--text); background:#fff; border:1px solid #6c7c76; border-radius:6px; padding:5px 10px; }
+  #detail:focus-visible { outline:2px solid var(--link); outline-offset:-2px; }
   button { cursor:pointer; } button:focus-visible, input:focus-visible, li:focus-visible, a:focus-visible { outline:2px solid var(--link); outline-offset:1px; }
   nav button:focus-visible { outline-color:#fff; }
   main { display:grid; grid-template-columns:minmax(240px,320px) 1fr; flex:1; min-height:0; } main.single { grid-template-columns:1fr; }
@@ -366,14 +367,15 @@ function renderDetail() {
   if (!row) { box.replaceChildren(el("p", name === "Priorities" && !read("priorities").length ? "No objectives are claimed in the registry, so there are no priorities to show." : "Nothing to show.", "empty")); return; }
   if (name === "Projects") renderProject(null, row); else renderGeneric(row);
 }
-function announce() { const p = PLAIN.has(tabName()) ? "" : ` ${visible().length} items.`; $("status").textContent = tabName() + " view." + p; $("detail").setAttribute("aria-label", tabName()); }
-function render() { announce(); const plain = PLAIN.has(tabName()); $("list").hidden = plain; document.querySelector("main").classList.toggle("single", plain); renderTabs(); renderList(); renderDetail(); }
+function announce() { const n = visible().length; const p = PLAIN.has(tabName()) ? "" : n === 0 ? " No items match." : ` ${n} item${n === 1 ? "" : "s"}.`; $("status").textContent = tabName() + " view." + p; $("detail").setAttribute("aria-label", tabName()); }
+function render() { announce(); const plain = PLAIN.has(tabName()); $("list").hidden = plain; $("detail").tabIndex = plain ? 0 : -1; // a plain view has no list, so the panel itself is the keyboard stop that lets its scrolling content be reached
+  document.querySelector("main").classList.toggle("single", plain); renderTabs(); renderList(); renderDetail(); }
 
 if (B.schema !== "portfolio-workbench-v2") { $("detail").replaceChildren(el("p", "This page reads portfolio-workbench-v2 bundles only, so it shows nothing. Regenerate it with the current command.", "conflict")); throw new Error("unknown bundle schema"); }
 read("projects").forEach((p) => nameById.set(p.id, p.label));
 read("details").forEach((d) => detailsById.set(d.id, d));
 scope(); render();
-$("filter").addEventListener("input", (e) => { state.filter = e.target.value; state.sel = 0; renderList(); renderDetail(); });
+$("filter").addEventListener("input", (e) => { state.filter = e.target.value; state.sel = 0; renderList(); renderDetail(); announce(); });
 document.addEventListener("keydown", (e) => {
   const typing = e.target === $("filter");
   if (e.target.closest && e.target.closest("#tabs") && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
