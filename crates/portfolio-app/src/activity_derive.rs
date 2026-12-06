@@ -442,6 +442,16 @@ pub struct DerivedDocument {
     pub derived: Derived,
 }
 
+impl DerivedDocument {
+    /// The one check every reader of a derived file applies: this contract, schema 1, advisory.
+    pub fn check_supported(&self) -> std::result::Result<(), &'static str> {
+        if self.contract != DERIVED_CONTRACT || self.schema_version != 1 || !self.advisory {
+            return Err("unsupported derived activity document");
+        }
+        Ok(())
+    }
+}
+
 /// Visible projects and repositories as link targets. The caller supplies a view built under the
 /// current grant, so nothing hidden can be named (D43).
 pub fn known_entities(view: &RegistryView) -> Vec<KnownEntity> {

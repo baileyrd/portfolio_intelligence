@@ -11,24 +11,30 @@ decided in the page. Hidden sources leave no trace; the header shows the grant s
 effective times on every view, so the access scope persists across views. Regenerate after any grant
 or registry change.
 
-Sources (D107): `sources` is the freshness table, one row per source with its own `observed_at`, `state`
-(`complete` or `partial`) and `gaps`. The registry is always first, observed at the knowledge time. Extra sources
-come from `SOURCES_JSON`, an operator manifest `{"contract":"portfolio-workbench-sources-v1","sources":[{"id","label","kind","path","config"}]}`
-whose paths resolve beside the manifest. U1 knows one kind, `derived` (a `portfolio-development-derived-v1`
-file: observed time is its snapshot time, partial when the run stopped early or repositories were not
-observed). Unknown contracts, kinds, fields, repeated or reserved ids (`registry`), a missing or foreign file, or
-more than 32 sources refuse the whole command (exit 1, no page written). A `derived` entry also names a `config`
-(the GitHub configuration, beside the manifest) and its `source_binding` must equal that configuration's binding,
-checked without a token (D93); another binding, a missing `config`, or a second derived source refuses the
-command ("run development and derive again"), never an empty or partial Activity view (D108, card U2).
-`activity` holds the `get_activity_candidates` answer for that source: `{source, items, truncated}`, or
+Sources (D107): `sources` is the freshness table, one row per source with its own `observed_at` (a time, or `null` when
+unknown), `state` (`complete` or `partial`) and `gaps`. The registry is always first. It has no reliable observation
+time, so its `observed_at` is `null`; `cutoff` is the knowledge cutoff the queries ran at, which defaults to the clock
+and says what the page asked for, never when the registry was observed. Extra sources come from `SOURCES_JSON`, an
+operator manifest `{"contract":"portfolio-workbench-sources-v1","sources":[{"id","label","kind","path","config"}]}`
+whose paths resolve beside the manifest. U1 knows one kind, `derived` (a `portfolio-development-derived-v1` file,
+checked with the same supported-version and advisory rule as the agent query). Its entry names a `config`, and the
+file's `source_binding` must equal that configuration's binding, computed without a token (D93), so a file from another
+scope or grant is never rendered as this registry's freshness. A derived row's `observed_at` is its snapshot time. Its
+state and gaps are scoped to the current grant: only repositories the caller can see count, whether not observed or
+observed only in part, so a hidden repository can never change what is shown (D43). Unknown contracts, kinds, fields,
+repeated or reserved ids (`registry`), a missing or foreign file, an unsupported or mismatched derived file, or more
+than 32 sources refuse the whole command (exit 1, no page written). The output path is also refused, before anything
+is written, if it is or links to the manifest, any source or config file, POLICY_JSON or the registry database. A
+source the manifest omits has no row and nothing is implied about it. The page embeds all authorized data in clear text
+and a copy cannot be recalled.
+`activity` holds the `get_activity_candidates` answer for that source (a `derived` entry's `config` also means a second
+derived source is refused, never an empty or partial Activity view; D108, card U2): `{source, items, truncated}`, or
 `{source: null, items: [], truncated: false}` when none is named. It is read through the registry view, so hidden
-repositories leave no trace; every item is advisory with `decision_required`. A source the manifest omits has no row and nothing is
-implied about it. The page embeds all authorized data in clear text and a copy cannot be recalled.
+repositories leave no trace; every item is advisory with `decision_required`.
 
 Knowledge (D109, D110, U3): two more `SOURCES_JSON` kinds, `knowledge` (a saved `knowledge-read` file, `portfolio-knowledge-read-v1`) and `memory` (a saved `memory-read` file, `portfolio-memory-read-v1`), at most one of each. The page build cuts each to the scopes the POLICY_JSON lists now (`knowledge_scopes`, `memory_scopes`, [QUERIES](QUERIES.md)); a source with nothing granted is dropped with no row and no error, so a revoked scope leaves no trace even if its file was saved earlier (D43). A wrong contract or unknown field refuses the command. `knowledge` in the bundle is `{documents: {source, scopes}|null, memories: {source, listing}|null, candidates: null}`. Document text is never embedded, only titles, times, chunk counts, tombstone flags and revision digests; memories carry writer, state and redaction. `candidates` is always `null`: no reader exists, and the page says so rather than showing none. Each listing's own `observed_at` is its freshness row. The page states that this is clear text for the grant holder, that sharing is the owner's decision per audience, and that regenerating cannot recall copies (D111).
 
-Proposals (D117, D119, U4): a `handoff` source kind names a handoff history database (`portfolio-cli propose` output, D97) beside the manifest. At build time it is read read-only and cut to the repositories `handoff_repositories` lists now in a `portfolio-read-policy-v2` POLICY_JSON ([QUERIES](QUERIES.md)); a record resting on any other repository is skipped unread and leaves no trace. No list, or a v1 policy, means the database is not opened and the source has no row. A missing or foreign database, or a second handoff source, refuses the command. `proposals` in the bundle is `{history: {source, records}|null, recommendations: null, owner_decisions: null}`: records are the stored proposals and refusals, newest first, at most 100 (a partial freshness row says when the cap is reached). `recommendations` (not persisted anywhere) and `owner_decisions` (a stored record has no approved state) are always `null`, which the page shows as unavailable, never as none. The history has no time of its own, so its freshness row is when it was read. Advisory only, no action buttons.
+Proposals (D117, D119, U4): a `handoff` source kind names a handoff history database (`portfolio-cli propose` output, D97) beside the manifest. At build time it is read read-only and cut to the repositories `handoff_repositories` lists now in a `portfolio-read-policy-v2` POLICY_JSON ([QUERIES](QUERIES.md)); a record resting on any other repository is skipped unread and leaves no trace. No list, or a v1 policy, means the database is not opened and the source has no row. A missing or foreign database, or a second handoff source, refuses the command. `proposals` in the bundle is `{history: {source, records}|null, recommendations: null, owner_decisions: null}`: records are the stored proposals and refusals, newest first, at most 100 (a partial freshness row says when the cap is reached). `recommendations` (not persisted anywhere) and `owner_decisions` (a stored record has no approved state) are always `null`, which the page shows as unavailable, never as none. The history has no time of its own, so its freshness row has `observed_at: null` (unknown), never the time the page was built. Advisory only, no action buttons.
 
 Views: Overview (counts, "needs a person" grouped by kind in a fixed order and never ranked, freshness table),
 Projects (context, relationships, similar, advisory next steps; relationship links navigate),

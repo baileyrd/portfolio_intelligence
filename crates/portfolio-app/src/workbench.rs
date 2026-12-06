@@ -4,12 +4,14 @@
 use crate::activity_derive::DerivedDocument;
 use crate::agent_query::{self as aq, Defaults, Query, WireRequest};
 use crate::knowledge_read::{KnowledgeListing, MemoryListing, ScopeListing};
+use crate::publication::repository_entity_id;
 use crate::registry::{DecisionAuthority, RegistryAccess, RegistryModel};
 use crate::registry_query as rq;
 use portfolio_domain::registry::EntityKind;
 use portfolio_domain::Result;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
+use std::collections::BTreeSet;
 
 /// How complete a source was when the snapshot was made.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -26,8 +28,12 @@ pub struct SourceStatus {
     pub id: String,
     pub label: String,
     pub kind: String,
-    /// The source's own observation time, never the time the snapshot was made.
-    pub observed_at: String,
+    /// The source's own observation time, never the time the snapshot was made. `None` is unknown.
+    pub observed_at: Option<String>,
+    /// For the registry only: the knowledge cutoff the queries ran at. It defaults to the clock, so it
+    /// says what the page asked for, never when the registry was observed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cutoff: Option<String>,
     pub state: SourceState,
     pub gaps: Vec<String>,
 }
@@ -69,8 +75,6 @@ pub struct ScopeGrants<'a> {
     pub memory: &'a [String],
     /// Repositories whose handoff records may be read (D43, U4).
     pub handoff: &'a [String],
-    /// When the sources were read, for sources that carry no time of their own.
-    pub read_at: &'a str,
 }
 
 /// Read the operator manifest. `read` loads a source file by its manifest path and `binding` gives the
@@ -105,7 +109,7 @@ pub fn sources_from_manifest(
                 if grants.handoff.is_empty() {
                     continue;
                 }
-                handoff_source(&e, handoff(&e.path)?, grants.read_at)
+                handoff_source(&e, handoff(&e.path)?)
             }
             "knowledge" | "memory" => {
                 let one = |s: &LoadedSource| {
@@ -195,7 +199,8 @@ fn granted_source(e: &Entry, bytes: &[u8], grants: &ScopeGrants) -> Result<Optio
             id: e.id.clone(),
             label: e.label.clone(),
             kind: e.kind.clone(),
-            observed_at,
+            observed_at: Some(observed_at),
+            cutoff: None,
             state: if gaps.is_empty() {
                 SourceState::Complete
             } else {
@@ -210,8 +215,9 @@ fn granted_source(e: &Entry, bytes: &[u8], grants: &ScopeGrants) -> Result<Optio
     }))
 }
 
-/// Handoff records already cut to the current grant. History is shown as read, with no time of its own.
-fn handoff_source(e: &Entry, records: Vec<Json>, read_at: &str) -> LoadedSource {
+/// Handoff records already cut to the current grant. The history carries no time of its own, so its
+/// observation time is unknown rather than the time the page was built.
+fn handoff_source(e: &Entry, records: Vec<Json>) -> LoadedSource {
     let capped = records.len() >= HANDOFF_LIST_LIMIT;
     let gaps = if capped {
         vec![format!(
@@ -225,7 +231,8 @@ fn handoff_source(e: &Entry, records: Vec<Json>, read_at: &str) -> LoadedSource 
             id: e.id.clone(),
             label: e.label.clone(),
             kind: e.kind.clone(),
-            observed_at: read_at.to_string(),
+            observed_at: None,
+            cutoff: None,
             state: if capped {
                 SourceState::Partial
             } else {
@@ -250,16 +257,8 @@ fn derived_source(
 ) -> Result<LoadedSource> {
     let d: DerivedDocument = serde_json::from_slice(bytes)
         .map_err(|err| format!("source {:?} is not a derived document: {err}", e.id))?;
-    if d.contract != crate::activity_derive::DERIVED_CONTRACT
-        || d.schema_version != 1
-        || !d.advisory
-    {
-        return Err(format!(
-            "source {:?} is not a portfolio-development-derived-v1 document",
-            e.id
-        )
-        .into());
-    }
+    d.check_supported()
+        .map_err(|err| format!("source {:?}: {err}", e.id))?;
     let config = e.config.as_deref().ok_or_else(|| {
         format!(
             "derived source {:?} needs a config to check its binding",
@@ -273,28 +272,15 @@ fn derived_source(
         )
         .into());
     }
-    let mut gaps = Vec::new();
-    if !d.complete {
-        gaps.push("the source run stopped early".to_string());
-    }
-    if !d.unavailable.is_empty() {
-        gaps.push(format!(
-            "{} repositories were not observed",
-            d.unavailable.len()
-        ));
-    }
     Ok(LoadedSource {
         status: SourceStatus {
             id: e.id.clone(),
             label: e.label.clone(),
             kind: e.kind.clone(),
-            observed_at: d.snapshot_generated_at.clone(),
-            state: if gaps.is_empty() {
-                SourceState::Complete
-            } else {
-                SourceState::Partial
-            },
-            gaps,
+            observed_at: Some(d.snapshot_generated_at.clone()),
+            cutoff: None,
+            state: SourceState::Complete,
+            gaps: Vec::new(),
         },
         derived: Some(d),
         knowledge: None,
@@ -416,7 +402,14 @@ pub fn bundle(
     let (partial, truncated) = flags.get();
     out["partial"] = json!(partial);
     out["truncated"] = json!(truncated);
-    out["sources"] = json!(sources(d, partial, truncated, extra_sources));
+    let view = model.view(&d.knowledge, &d.effective, access, auth)?;
+    let visible: BTreeSet<String> = view
+        .entities
+        .iter()
+        .filter(|e| e.kind == EntityKind::Repository)
+        .map(|e| e.id.clone())
+        .collect();
+    out["sources"] = json!(sources(d, partial, truncated, extra_sources, &visible));
     out["activity"] = activity(model, d, extra_sources, access, auth)?;
     out["knowledge"] = knowledge(extra_sources);
     out["proposals"] = proposals(extra_sources);
@@ -470,12 +463,45 @@ fn knowledge(extra: &[LoadedSource]) -> Json {
     })
 }
 
+/// A derived source's completeness under the current grant: only repositories the caller can see
+/// count, so a hidden repository can never change what is shown (D43). Mirrors the agent query's
+/// `snapshot_complete`: a visible repository that was not observed, or observed only in part, is a gap.
+fn scoped_status(
+    mut status: SourceStatus,
+    d: &DerivedDocument,
+    visible: &BTreeSet<String>,
+) -> SourceStatus {
+    let seen = |id: u64| visible.contains(&repository_entity_id(id));
+    let unread = d.unavailable.iter().filter(|id| seen(**id)).count();
+    let partial = d
+        .derived
+        .observations
+        .iter()
+        .filter(|o| !o.complete && seen(o.repo_id))
+        .count();
+    let mut gaps = Vec::new();
+    if unread > 0 {
+        gaps.push(format!("{unread} repositories were not observed"));
+    }
+    if partial > 0 {
+        gaps.push(format!("{partial} repositories were observed only in part"));
+    }
+    status.state = if gaps.is_empty() {
+        SourceState::Complete
+    } else {
+        SourceState::Partial
+    };
+    status.gaps = gaps;
+    status
+}
+
 /// The freshness table: the registry first, then the operator's sources in manifest order.
 fn sources(
     d: &Defaults,
     partial: bool,
     truncated: bool,
     extra: &[LoadedSource],
+    visible: &BTreeSet<String>,
 ) -> Vec<SourceStatus> {
     let mut gaps = Vec::new();
     if partial {
@@ -488,7 +514,8 @@ fn sources(
         id: "registry".into(),
         label: "Registry".into(),
         kind: "registry".into(),
-        observed_at: d.knowledge.clone(),
+        observed_at: None,
+        cutoff: Some(d.knowledge.clone()),
         state: if gaps.is_empty() {
             SourceState::Complete
         } else {
@@ -497,7 +524,10 @@ fn sources(
         gaps,
     };
     std::iter::once(registry)
-        .chain(extra.iter().map(|s| s.status.clone()))
+        .chain(extra.iter().map(|s| match &s.derived {
+            Some(doc) => scoped_status(s.status.clone(), doc, visible),
+            None => s.status.clone(),
+        }))
         .collect()
 }
 

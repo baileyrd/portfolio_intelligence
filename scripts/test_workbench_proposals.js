@@ -14,7 +14,7 @@ const bundle = {
   partial: false, truncated: false,
   sources: [
     { id: "registry", label: "Registry", kind: "registry", observed_at: "2026-12-06T08:29:00Z", state: "complete", gaps: [] },
-    { id: "hand", label: "Handoff", kind: "handoff", observed_at: "2026-12-06T09:00:00Z", state: "partial", gaps: ["only the newest 100 records are shown"] },
+    { id: "hand", label: "Handoff", kind: "handoff", observed_at: null, state: "partial", gaps: ["only the newest 100 records are shown"] },
   ],
   activity: { source: null, items: [], truncated: false },
   knowledge: { documents: null, memories: null, candidates: null },

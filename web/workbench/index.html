@@ -125,7 +125,7 @@ function renderGeneric(row) {
   if (name === "Priorities") box.append(section("Pursued by", row.data.pursued_by.map((e) => { const r = el("div", undefined, "row"); r.append(ref(e.subject), badge(e.basis), badge(e.status)); qualifiers(r, e); if (e.stale) r.append(badge("stale")); return r; }), "Nothing claims to pursue this."));
 }
 function sourceRow(s) {
-  const r = el("div", undefined, "row"); r.append(el("strong", s.label), el("span", ` observed ${s.observed_at} `, "dim"), badge(s.state));
+  const r = el("div", undefined, "row"); r.append(el("strong", s.label), el("span", s.observed_at ? ` observed ${s.observed_at} ` : s.cutoff ? ` observation time unknown; asked as of ${s.cutoff} ` : " observation time unknown ", "dim"), badge(s.state));
   s.gaps.forEach((g) => r.append(el("div", "Missing: " + g, "dim"))); return r;
 }
 const KIND_ORDER = ["conflict", "planned", "inferred", "observed"]; // fixed by kind, never by importance
@@ -229,7 +229,7 @@ function renderProposals(box) {
   if (!p.history) box.append(el("p", "No handoff history was named in the sources manifest, or the policy lists no repository for it, so there is nothing to show here.", "empty"));
   else {
     const src = sources.find((x) => x.id === p.history.source), recs = p.history.records;
-    if (src) { box.append(el("p", `History read ${src.observed_at}, newest first, only for repositories you currently allow.`, "dim")); src.gaps.forEach((g) => box.append(el("p", "Missing: " + g + ".", "dim"))); }
+    if (src) { box.append(el("p", `History has no observation time of its own. Newest first, only for repositories you currently allow.`, "dim")); src.gaps.forEach((g) => box.append(el("p", "Missing: " + g + ".", "dim"))); }
     box.append(section("Proposals", recs.filter((x) => x.kind === "proposal").map((x) => proposalRow(x.record)), "No proposals recorded."));
     box.append(section("Pairs examined with no proposal", recs.filter((x) => x.kind === "refusal").map((x) => refusalRow(x.record)), "No refusals recorded."));
   }
