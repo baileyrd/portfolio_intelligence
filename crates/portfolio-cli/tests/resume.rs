@@ -21,7 +21,7 @@ fn json(bytes: &[u8]) -> serde_json::Value {
 
 #[test]
 fn golden_contexts_match() {
-    for n in ["dormant", "conflict", "unavailable"] {
+    for n in ["dormant", "conflict", "unavailable", "links"] {
         let out = run(&fixture(&format!("{n}.input.json")));
         assert!(out.status.success(), "{n}");
         let golden = json(&std::fs::read(fixture(&format!("{n}.golden.json"))).unwrap());

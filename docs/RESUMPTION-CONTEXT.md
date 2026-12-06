@@ -14,9 +14,13 @@ Each field is exactly one of:
 
 `dormancy` is an advisory hint from the newest `last_meaningful_activity` evidence: `recent`, `dormant`, `dormant_with_open_intent` (a blocker, unfinished work or next action is still on record, so not abandoned) or `unknown`. `last_push` (repository metadata) is shown but never counts as meaningful activity. Nothing is classified, retired or scheduled.
 
+## Link material (D94)
+
+`portfolio_app::continuity::from_links` turns already-derived link material into `dependencies` observations; it matches nothing itself. Inputs: `derive` link candidates ([GITHUB-DEVELOPMENT](../contracts/v1/GITHUB-DEVELOPMENT.md); `unverified_name_match` only) become `inferred`, `uncertain` observations citing `github:repository:ID` with fork and archived flags, plus shared-repository and multiple-repository flags recomputed from the visible links only, in the text; grant-visible registry relations and caller-supplied Board card links (`depends on`, `related to`, `child of`, cited by `board:card:N`) are `observed`. Only the project's own links are kept, and nothing is emitted unless the project, and for registry relations the target, is in the grant-visible entity list; a candidate also needs its repository entity (`repo-gh-ID`) and its project visible, so a hidden repository or project changes neither rows nor flags (D43, as `get_activity_candidates`). No new field, contract or version; README/doc cross-references, repository URL matching and live reads stay unbuilt. Fixture `fixtures/continuity/links.*.json`, tests `crates/portfolio-app/tests/continuity_links.rs`.
+
 ## Not built
 
-Gathering observations from live registry, activity, Mill Board and memory reads: callers build the input today. Board links are cited by locator only; no Board write exists. Exit code 1 and no stdout on bad input.
+Commit/release observations and richer link evidence. Gathering observations from live registry, activity, Mill Board and memory reads: callers build the input today. Board links are cited by locator only; no Board write exists. Exit code 1 and no stdout on bad input.
 
 ## Standing
 
