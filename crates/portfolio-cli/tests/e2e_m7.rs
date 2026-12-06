@@ -249,7 +249,7 @@ fn one_cohort_through_the_api_mcp_workbench_and_planning_preview() {
     assert!(!page.contains("http://") && !page.contains("https://"));
     // The page holds the same answers as the API, not merely the same schema name.
     let bundle = embedded_bundle(&page);
-    assert_eq!(bundle["schema"], "portfolio-workbench-v1");
+    assert_eq!(bundle["schema"], "portfolio-workbench-v2");
     assert_eq!(bundle["partial"], false);
     assert_eq!(bundle["truncated"], false);
     for (key, i) in [

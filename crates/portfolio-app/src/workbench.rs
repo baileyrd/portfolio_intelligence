@@ -6,9 +6,109 @@ use crate::registry::{DecisionAuthority, RegistryAccess, RegistryModel};
 use crate::registry_query as rq;
 use portfolio_domain::registry::EntityKind;
 use portfolio_domain::Result;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
 
-pub const SCHEMA: &str = "portfolio-workbench-v1";
+/// How complete a source was when the snapshot was made.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceState {
+    Complete,
+    Partial,
+}
+
+/// One row of the freshness table: where data came from, when it was observed and what is missing.
+/// A source the operator did not provide has no row; the page says "not provided" itself.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct SourceStatus {
+    pub id: String,
+    pub label: String,
+    pub kind: String,
+    /// The source's own observation time, never the time the snapshot was made.
+    pub observed_at: String,
+    pub state: SourceState,
+    pub gaps: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Manifest {
+    contract: String,
+    sources: Vec<Entry>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Entry {
+    id: String,
+    label: String,
+    kind: String,
+    path: String,
+}
+
+/// Read the operator manifest. `read` loads a source file by its manifest path; the caller owns I/O.
+/// Unknown contracts, kinds, fields and duplicate ids are refused, never skipped (D21). U1 reads
+/// freshness only: the derived file's binding is checked where its data is shown (D93).
+pub fn sources_from_manifest(
+    manifest: &[u8],
+    read: &dyn Fn(&str) -> Result<Vec<u8>>,
+) -> Result<Vec<SourceStatus>> {
+    let m: Manifest = serde_json::from_slice(manifest)?;
+    if m.contract != SOURCES_CONTRACT {
+        return Err(format!("sources manifest must declare contract {SOURCES_CONTRACT}").into());
+    }
+    if m.sources.len() > MAX_SOURCES {
+        return Err(format!("sources manifest holds more than {MAX_SOURCES} sources").into());
+    }
+    let mut out: Vec<SourceStatus> = Vec::new();
+    for e in m.sources {
+        if e.id == "registry" || out.iter().any(|s| s.id == e.id) {
+            return Err(format!("sources manifest repeats the id {:?}", e.id).into());
+        }
+        let status = match e.kind.as_str() {
+            "derived" => derived_status(&e, &read(&e.path)?)?,
+            other => return Err(format!("unknown source kind {other:?} for {:?}", e.id).into()),
+        };
+        out.push(status);
+    }
+    Ok(out)
+}
+
+fn derived_status(e: &Entry, bytes: &[u8]) -> Result<SourceStatus> {
+    let d: crate::activity_derive::DerivedDocument = serde_json::from_slice(bytes)
+        .map_err(|err| format!("source {:?} is not a derived document: {err}", e.id))?;
+    if d.contract != crate::activity_derive::DERIVED_CONTRACT {
+        return Err(format!("source {:?} has an unknown derived contract", e.id).into());
+    }
+    let mut gaps = Vec::new();
+    if !d.complete {
+        gaps.push("the source run stopped early".to_string());
+    }
+    if !d.unavailable.is_empty() {
+        gaps.push(format!(
+            "{} repositories were not observed",
+            d.unavailable.len()
+        ));
+    }
+    Ok(SourceStatus {
+        id: e.id.clone(),
+        label: e.label.clone(),
+        kind: e.kind.clone(),
+        observed_at: d.snapshot_generated_at,
+        state: if gaps.is_empty() {
+            SourceState::Complete
+        } else {
+            SourceState::Partial
+        },
+        gaps,
+    })
+}
+
+pub const SCHEMA: &str = "portfolio-workbench-v2";
+/// Contract of the operator manifest that names extra sources read at snapshot time (D107).
+pub const SOURCES_CONTRACT: &str = "portfolio-workbench-sources-v1";
+/// Upper bound on manifest entries, so a bundle stays bounded.
+const MAX_SOURCES: usize = 32;
 const PAGE: usize = 100;
 /// Upper bound on pages followed per query, so a bundle is always bounded.
 const MAX_PAGES: usize = 20;
@@ -53,6 +153,7 @@ pub fn bundle(
     model: &RegistryModel,
     d: &Defaults,
     scope_sources: usize,
+    extra_sources: &[SourceStatus],
     access: &impl RegistryAccess,
     auth: &impl DecisionAuthority,
 ) -> Result<Json> {
@@ -114,7 +215,39 @@ pub fn bundle(
     let (partial, truncated) = flags.get();
     out["partial"] = json!(partial);
     out["truncated"] = json!(truncated);
+    out["sources"] = json!(sources(d, partial, truncated, extra_sources));
     Ok(out)
+}
+
+/// The freshness table: the registry first, then the operator's sources in manifest order.
+fn sources(
+    d: &Defaults,
+    partial: bool,
+    truncated: bool,
+    extra: &[SourceStatus],
+) -> Vec<SourceStatus> {
+    let mut gaps = Vec::new();
+    if partial {
+        gaps.push("the registry declares a whole-registry gap".to_string());
+    }
+    if truncated {
+        gaps.push("more rows exist than this snapshot holds".to_string());
+    }
+    let registry = SourceStatus {
+        id: "registry".into(),
+        label: "Registry".into(),
+        kind: "registry".into(),
+        observed_at: d.knowledge.clone(),
+        state: if gaps.is_empty() {
+            SourceState::Complete
+        } else {
+            SourceState::Partial
+        },
+        gaps,
+    };
+    std::iter::once(registry)
+        .chain(extra.iter().cloned())
+        .collect()
 }
 
 /// Embed `bundle` in the page template. Every `<` is escaped (valid JSON) so evidence text can neither

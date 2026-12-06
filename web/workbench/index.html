@@ -18,12 +18,12 @@
   nav button[aria-selected=true] { background:var(--panel); border-color:var(--link); }
   button, input { font:inherit; color:var(--text); background:#21262d; border:1px solid var(--line); border-radius:6px; padding:5px 10px; }
   button { cursor:pointer; } button:focus-visible, input:focus-visible, li:focus-visible, a:focus-visible { outline:2px solid var(--link); outline-offset:1px; }
-  main { display:grid; grid-template-columns:minmax(240px,320px) 1fr; height:calc(100vh - 100px); }
+  main { display:grid; grid-template-columns:minmax(240px,320px) 1fr; height:calc(100vh - 100px); } main.single { grid-template-columns:1fr; }
   #list { border-right:1px solid var(--line); overflow:auto; background:var(--panel); } #filter { width:calc(100% - 16px); margin:8px; }
   ul { list-style:none; margin:0; padding:0; } li[role=option] { padding:7px 12px; border-bottom:1px solid var(--line); cursor:pointer; overflow-wrap:anywhere; }
   li[aria-selected=true] { background:#1f2a3a; border-left:3px solid var(--link); }
   #detail { padding:16px 24px; overflow:auto; } .badge { font-size:11px; padding:1px 6px; border-radius:10px; border:1px solid var(--line); margin-left:4px; }
-  .planned,.stale,.uncertain,.possibly_superseded,.inferred { color:var(--warn); } .conflict { color:var(--bad); } .observed { color:var(--ok); }
+  .planned,.stale,.uncertain,.possibly_superseded,.inferred { color:var(--warn); } .conflict,.conflicting { color:var(--bad); } .observed,.complete { color:var(--ok); } .partial { color:var(--warn); }
   a { color:var(--link); cursor:pointer; } .empty { color:var(--dim); font-style:italic; } code { font-size:12px; color:var(--dim); }
   .row { padding:6px 0; border-bottom:1px solid var(--line); }
 </style>
@@ -44,8 +44,13 @@ const B = JSON.parse(document.getElementById("data").textContent);
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
 const detailsById = new Map(), nameById = new Map();
-const TABS = ["Projects", "Capabilities", "Duplicates", "Priorities"];
+const TABS = ["Overview", "Projects", "Capabilities", "Duplicates", "Priorities", "Sources"];
+const PLAIN = new Set(["Overview", "Sources"]); // views with no item list
 const state = { tab: 0, sel: 0, filter: "", stack: [] };
+const tabName = () => TABS[state.tab];
+// The one place views read data from. Today it is the embedded bundle; a later loopback server (U9, not approved)
+// would answer the same section names, so the views never change.
+const read = (section) => B[section];
 
 function badge(text, cls) { return el("span", text, "badge " + (cls || text)); }
 function scope() {
@@ -56,26 +61,28 @@ function scope() {
   if (B.truncated) notes.push("Truncated: more rows exist than this snapshot holds.");
   $("banner").hidden = notes.length === 0; $("banner").textContent = notes.join(" ");
 }
-function rowsFor(tab) {
-  if (tab === 0) return B.projects.map((p) => ({ key: p.id, label: p.label || p.id, sub: p.kind }));
-  if (tab === 1) return B.capabilities.map((c) => ({ key: c.id, label: c.label, sub: `${c.provisions.length} provision(s)`, data: c }));
-  if (tab === 2) return B.duplicates.map((d) => ({ key: d.label, label: d.label, sub: `${d.repositories.length} repositories`, data: d }));
-  return B.priorities.map((o) => ({ key: o.objective.id, label: o.objective.label, sub: `${o.pursued_by.length} pursuing`, data: o }));
+function rowsFor(name) {
+  if (name === "Projects") return read("projects").map((p) => ({ key: p.id, label: p.label || p.id, sub: p.kind }));
+  if (name === "Capabilities") return read("capabilities").map((c) => ({ key: c.id, label: c.label, sub: `${c.provisions.length} provision(s)`, data: c }));
+  if (name === "Duplicates") return read("duplicates").map((d) => ({ key: d.label, label: d.label, sub: `${d.repositories.length} repositories`, data: d }));
+  if (name === "Priorities") return read("priorities").map((o) => ({ key: o.objective.id, label: o.objective.label, sub: `${o.pursued_by.length} pursuing`, data: o }));
+  return [];
 }
-function visible() { const f = state.filter.toLowerCase(); return rowsFor(state.tab).filter((r) => !f || (r.label + " " + r.key).toLowerCase().includes(f)); }
+function visible() { const f = state.filter.toLowerCase(); return rowsFor(tabName()).filter((r) => !f || (r.label + " " + r.key).toLowerCase().includes(f)); }
+function go(name) { state.tab = TABS.indexOf(name); state.sel = 0; state.filter = ""; $("filter").value = ""; render(); }
 function renderTabs() {
   const nav = $("tabs"); nav.replaceChildren();
   TABS.forEach((t, i) => { const b = el("button", t); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(i === state.tab)); b.onclick = () => { state.tab = i; state.sel = 0; render(); }; nav.append(b); });
 }
 function renderList() {
-  const ul = $("items"); ul.replaceChildren(); const rows = visible();
+  const ul = $("items"); ul.replaceChildren(); if (PLAIN.has(tabName())) return; const rows = visible();
   if (state.sel >= rows.length) state.sel = Math.max(0, rows.length - 1);
   if (rows.length === 0) { ul.append(el("li", state.filter ? "No match for this filter." : "Nothing visible in this scope.", "empty")); return; }
   rows.forEach((r, i) => { const li = el("li"); li.setAttribute("role", "option"); li.setAttribute("aria-selected", String(i === state.sel)); li.tabIndex = -1; li.append(el("div", r.label), el("code", r.sub));
     li.onclick = () => { state.sel = i; render(); }; ul.append(li); });
   const cur = ul.children[state.sel]; if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: "nearest" });
 }
-function goProject(id) { state.stack.push({ tab: state.tab, sel: state.sel, filter: state.filter }); state.tab = 0; state.filter = ""; state.sel = Math.max(0, B.projects.findIndex((p) => p.id === id)); render(); }
+function goProject(id) { state.stack.push({ tab: state.tab, sel: state.sel, filter: state.filter }); state.tab = TABS.indexOf("Projects"); state.filter = ""; state.sel = Math.max(0, read("projects").findIndex((p) => p.id === id)); render(); }
 function ref(id) { if (!detailsById.has(id)) return el("code", id); const a = el("a", nameById.get(id) || id); a.tabIndex = 0; a.onclick = () => goProject(id); a.onkeydown = (e) => { if (e.key === "Enter") goProject(id); }; return a; }
 function qualifiers(r, c) {
   if (c.applicability && c.applicability !== "certain") r.append(badge(c.applicability === "uncertain" ? "dates uncertain" : c.applicability, c.applicability));
@@ -100,28 +107,57 @@ function renderProject(d, row) {
 }
 function renderGeneric(row) {
   const box = $("detail"); box.replaceChildren(el("h2", row.label), el("code", row.key));
-  if (state.tab === 1) box.append(section("Provisions", row.data.provisions.map(provision), "None claimed."));
-  if (state.tab === 2) { box.append(el("p", "Candidate only: " + row.data.note, "dim")); box.append(section("Provisions", row.data.provisions.map(provision), "None."));
-    const c = B.consolidation.find((x) => x.label === row.key); if (c) box.append(el("p", "Consolidation would need an owner decision. " + c.tradeoffs, "dim")); }
-  if (state.tab === 3) box.append(section("Pursued by", row.data.pursued_by.map((e) => { const r = el("div", undefined, "row"); r.append(ref(e.subject), badge(e.basis), badge(e.status)); qualifiers(r, e); if (e.stale) r.append(badge("stale")); return r; }), "Nothing claims to pursue this."));
+  const name = tabName();
+  if (name === "Capabilities") box.append(section("Provisions", row.data.provisions.map(provision), "None claimed."));
+  if (name === "Duplicates") { box.append(el("p", "Candidate only: " + row.data.note, "dim")); box.append(section("Provisions", row.data.provisions.map(provision), "None."));
+    const c = read("consolidation").find((x) => x.label === row.key); if (c) box.append(el("p", "Consolidation would need an owner decision. " + c.tradeoffs, "dim")); }
+  if (name === "Priorities") box.append(section("Pursued by", row.data.pursued_by.map((e) => { const r = el("div", undefined, "row"); r.append(ref(e.subject), badge(e.basis), badge(e.status)); qualifiers(r, e); if (e.stale) r.append(badge("stale")); return r; }), "Nothing claims to pursue this."));
+}
+function sourceRow(s) {
+  const r = el("div", undefined, "row"); r.append(el("strong", s.label), el("span", ` observed ${s.observed_at} `, "dim"), badge(s.state));
+  s.gaps.forEach((g) => r.append(el("div", "Missing: " + g, "dim"))); return r;
+}
+function renderOverview(box) {
+  const projects = read("projects"), sources = read("sources");
+  box.replaceChildren(el("h2", "Overview"), el("p", `${projects.length} projects and repositories in this snapshot. Open a view to see the evidence behind each line.`, "dim"));
+  const conflicts = read("details").filter((d) => d.next_actions.some((n) => n.kind === "resolve_conflict")).length;
+  const notes = [];
+  if (conflicts) notes.push({ kind: "conflicting", text: `${conflicts} project(s) have sources that disagree.`, to: "Projects" });
+  const partial = sources.filter((s) => s.state !== "complete");
+  if (partial.length) notes.push({ kind: "partial", text: `${partial.length} source(s) are incomplete: ${partial.map((s) => s.label).join(", ")}.`, to: "Sources" });
+  box.append(el("h3", "Needs a person"), el("p", "Grouped by kind in a fixed order. Not ranked by importance.", "dim"));
+  if (notes.length === 0) box.append(el("p", "Nothing here needs a person in this snapshot.", "empty"));
+  notes.forEach((n) => { const r = el("div", undefined, "row"); r.append(badge(n.kind), el("span", " " + n.text + " ")); const a = el("a", n.to); a.tabIndex = 0; a.onclick = () => go(n.to); a.onkeydown = (e) => { if (e.key === "Enter") go(n.to); }; r.append(a); box.append(r); });
+  box.append(el("h3", "Sources")); sources.forEach((s) => box.append(sourceRow(s)));
+}
+function renderSources(box) {
+  box.replaceChildren(el("h2", "Sources"), el("p", "Where each view's data came from, when that source was observed, and what is missing. Copies of this file cannot be recalled.", "dim"));
+  read("sources").forEach((s) => box.append(sourceRow(s)));
+  box.append(el("p", "A source the operator did not name in the manifest is not shown. Nothing about it is implied.", "dim"));
 }
 function renderDetail() {
-  const rows = visible(), row = rows[state.sel], box = $("detail");
-  if (!row) { box.replaceChildren(el("p", state.tab === 3 && !B.priorities.length ? "No objectives are claimed in the registry, so there are no priorities to show." : "Nothing to show.", "empty")); return; }
-  if (state.tab === 0) renderProject(null, row); else renderGeneric(row);
+  const box = $("detail"), name = tabName();
+  if (name === "Overview") { renderOverview(box); return; }
+  if (name === "Sources") { renderSources(box); return; }
+  const rows = visible(), row = rows[state.sel];
+  if (!row) { box.replaceChildren(el("p", name === "Priorities" && !read("priorities").length ? "No objectives are claimed in the registry, so there are no priorities to show." : "Nothing to show.", "empty")); return; }
+  if (name === "Projects") renderProject(null, row); else renderGeneric(row);
 }
-function render() { renderTabs(); renderList(); renderDetail(); }
+function render() { const plain = PLAIN.has(tabName()); $("list").hidden = plain; document.querySelector("main").classList.toggle("single", plain); renderTabs(); renderList(); renderDetail(); }
 
-B.projects.forEach((p) => nameById.set(p.id, p.label));
-B.details.forEach((d) => detailsById.set(d.id, d));
+if (B.schema !== "portfolio-workbench-v2") { $("detail").replaceChildren(el("p", "This page reads portfolio-workbench-v2 bundles only, so it shows nothing. Regenerate it with the current command.", "conflict")); throw new Error("unknown bundle schema"); }
+read("projects").forEach((p) => nameById.set(p.id, p.label));
+read("details").forEach((d) => detailsById.set(d.id, d));
 scope(); render();
 $("filter").addEventListener("input", (e) => { state.filter = e.target.value; state.sel = 0; renderList(); renderDetail(); });
 document.addEventListener("keydown", (e) => {
   const typing = e.target === $("filter");
+  if (e.key === "/" && !typing && PLAIN.has(tabName())) return; // no list to filter here
   if (e.key === "/" && !typing) { e.preventDefault(); $("filter").focus(); return; }
   if (e.key === "Escape" && typing) { $("items").focus(); return; }
   if (typing) return;
   const n = visible().length;
+  if ((e.key === "ArrowDown" || e.key === "ArrowUp") && PLAIN.has(tabName())) return;
   if (e.key === "ArrowDown") { e.preventDefault(); state.sel = Math.min(n - 1, state.sel + 1); renderList(); renderDetail(); }
   else if (e.key === "ArrowUp") { e.preventDefault(); state.sel = Math.max(0, state.sel - 1); renderList(); renderDetail(); }
   else if (e.key === "Enter") { $("detail").focus(); }

@@ -135,7 +135,7 @@ fn run() -> Result<i32> {
             mcp::serve(&host, std::io::stdin().lock(), std::io::stdout().lock())?;
             return Ok(0);
         }
-        "workbench" if args.len() == 5 || args.len() == 8 => {
+        "workbench" if matches!(args.len(), 5 | 8 | 9) => {
             let now = utc_now();
             let d = agent_query::Defaults {
                 knowledge: args.get(5).cloned().unwrap_or_else(|| now.clone()),
@@ -148,7 +148,18 @@ fn run() -> Result<i32> {
             let policy = read_policy(&args[3])?;
             let model = RegistrySqliteStore::open_read_only(Path::new(&args[1]))?
                 .query_snapshot(&args[2])?;
-            let bundle = workbench::bundle(&model, &d, policy.0.len(), &policy, &NoAuthority)?;
+            // Sources named by the operator manifest resolve relative to its folder (D107).
+            let extra = match args.get(8) {
+                Some(manifest) => {
+                    let base = Path::new(manifest).parent().unwrap_or(Path::new("."));
+                    workbench::sources_from_manifest(&std::fs::read(manifest)?, &|p| {
+                        Ok(std::fs::read(base.join(p))?)
+                    })?
+                }
+                None => Vec::new(),
+            };
+            let bundle =
+                workbench::bundle(&model, &d, policy.0.len(), &extra, &policy, &NoAuthority)?;
             let page =
                 workbench::render(include_str!("../../../web/workbench/index.html"), &bundle)?;
             std::fs::write(&args[4], page)?;

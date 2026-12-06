@@ -1,19 +1,31 @@
 # Local workbench (#1048)
 
-`portfolio-cli workbench DATABASE REGISTRY_ID POLICY_JSON OUTPUT_HTML [KNOWLEDGE EFFECTIVE STALE_BEFORE]`
+`portfolio-cli workbench DATABASE REGISTRY_ID POLICY_JSON OUTPUT_HTML [KNOWLEDGE EFFECTIVE STALE_BEFORE [SOURCES_JSON]]`
 writes one self-contained HTML file (`web/workbench/index.html` with data embedded). Exit 0 complete,
 2 when the registry declares a whole-registry gap (the page then shows a Partial banner).
 
 The page is a view over one snapshot of the query layer, not a registry: `portfolio_app::workbench`
 runs the `agent_query` queries (and the `registry_query` entity list) under the current grant, follows
-cursors up to a bound and embeds the answers as `portfolio-workbench-v1` JSON. Nothing is ranked or
+cursors up to a bound and embeds the answers as `portfolio-workbench-v2` JSON (v1 added no `sources`; a v1 bundle is refused by the page, never upgraded, D21). Nothing is ranked or
 decided in the page. Hidden sources leave no trace; the header shows the grant size, knowledge and
 effective times on every view, so the access scope persists across views. Regenerate after any grant
 or registry change.
 
-Views: Projects (context, relationships, similar, advisory next steps; relationship links navigate),
+Sources (D107): `sources` is the freshness table, one row per source with its own `observed_at`, `state`
+(`complete` or `partial`) and `gaps`. The registry is always first, observed at the knowledge time. Extra sources
+come from `SOURCES_JSON`, an operator manifest `{"contract":"portfolio-workbench-sources-v1","sources":[{"id","label","kind","path"}]}`
+whose paths resolve beside the manifest. U1 knows one kind, `derived` (a `portfolio-development-derived-v1`
+file: observed time is its snapshot time, partial when the run stopped early or repositories were not
+observed). Unknown contracts, kinds, fields, repeated or reserved ids (`registry`), a missing or foreign file, or
+more than 32 sources refuse the whole command (exit 1, no page written). U1 reads freshness only; the derived
+file's binding is checked where its data is shown (D93). A source the manifest omits has no row and nothing is
+implied about it. The page embeds all authorized data in clear text and a copy cannot be recalled.
+
+Views: Overview (counts, "needs a person" grouped by kind in a fixed order and never ranked, freshness table),
+Projects (context, relationships, similar, advisory next steps; relationship links navigate),
 Capabilities, Duplicates (candidates, with consolidation tradeoffs and the owner-decision note),
-Priorities (claimed objectives only). States: loading, empty (no data, no match, no objectives),
+Priorities (claimed objectives only), Sources (freshness, completeness, gaps). Overview and Sources have no item
+list. Views read data through one `read(section)` seam so a later loopback server (U9, not approved) changes no view. States: loading, empty (no data, no match, no objectives),
 unavailable (no detail in scope), partial/truncated banners, conflicting (unresolved conflicts).
 Keys: `/` filter, arrows choose, Enter focuses detail, `[` `]` switch views, Backspace back.
 
@@ -25,4 +37,4 @@ vendored library would add a dependency (D14) for no behaviour the page needs. T
 Tests: `crates/portfolio-cli/tests/workbench.rs` (self-contained page, bundle content, revocation,
 partial exit, hostile `</script>`); `scripts/test_workbench.js` drives the real page in Chromium for
 keyboard navigation, view switching, filter and empty states, relationship navigation and no network
-(needs Playwright, which is not a repo dependency; see the script header). `scripts/test_workbench_qualifiers.js` does the same on a synthetic bundle to show that Priorities keeps an uncertain or stale claim's qualifiers and leaves a certain, fresh one plain. Both browser scripts are run by hand, not in CI.
+(needs Playwright, which is not a repo dependency; see the script header). Browser coverage includes the Overview and Sources views and that the arrow and `/` keys do nothing on them. `scripts/test_workbench_qualifiers.js` does the same on a synthetic bundle to show that Priorities keeps an uncertain or stale claim's qualifiers and leaves a certain, fresh one plain. Both browser scripts are run by hand, not in CI.
