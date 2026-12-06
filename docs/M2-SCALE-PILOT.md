@@ -1,6 +1,6 @@
 # M2.5 — 300-repository discovery cost and recovery (#1027)
 
-Harness and report for metadata discovery only (`sync`/`repos`). No repository code is cloned or analyzed (D22). Implementer evidence; independent acceptance and live results are pending (D6, D31).
+Harness and report for metadata discovery only (`sync`/`repos`). No repository code is cloned or analyzed (D22). Implementer evidence; independent acceptance is pending (D6, D31). The live result below was read from the operator's result files, not independently reproduced.
 
 ## Synthetic benchmark (no network, no token)
 
@@ -25,6 +25,18 @@ Reading it:
 - Rate limit, 403 and a revoked grant never delete or empty retained evidence (asserted: 300 inputs remain). A revoked grant refuses the whole run.
 - Elapsed time is in-process processing plus SQLite, not network latency. It says nothing about live speed.
 
+## Live pilot result (2026-12-05, 50 repositories)
+
+Run by the operator on a Linux x86_64 host (AMD Ryzen AI MAX+ 395) at `de2171d`, cap 50 owned `baileyrd` repositories (44 private, 2 forks, 1 archived), token Metadata: read. Error files empty; no token in any output.
+
+| Run | Exit | Seconds | Complete | Pages | New inputs | Not modified |
+| --- | --- | --- | --- | --- | --- | --- |
+| cold | 0 | 16 | yes | 50 | 50 | 0 |
+| repeat | 0 | 16 | yes | 50 | 0 | 50 |
+| killed mid-run, restart | 0 | 16 | yes | 50 | 40 | 10 |
+
+All pass criteria below are met: every endpoint complete, none stale or missing, 10 pages committed before the kill survived. Limits: 50 repositories, not 300 (the 300-scale evidence is the synthetic table); user-owned only; repeat took as long as cold because every request is still sent; seconds include `curl` start-up per request; request counts are not printed by the CLI.
+
 ## Live pilot (operator machine; needs `PI_GH_TOKEN`)
 
 The agent cloud session cannot run this (D61). Token: fine-grained, **Metadata: read** only, set as an environment variable and never pasted, committed or logged. Needs `cargo`, `gh`, `python3`. Outputs name private repositories: keep them in this private boundary.
@@ -46,4 +58,4 @@ Pass criteria:
 - Inaccessible repositories are reported stale with a reason, never dropped.
 Fail: a 401/grant abort, any token in output, a restart that repeats all pages, or silently missing repositories.
 
-Limits: request count is not printed by the CLI (`committed_pages` is a lower bound; retries are not counted); elapsed seconds include `curl` start-up per request; the pilot covers user-owned repositories only, not other organizations.
+Limits: `committed_pages` is a lower bound on requests (retries are not counted); the pilot covers user-owned repositories only, not other organizations.
