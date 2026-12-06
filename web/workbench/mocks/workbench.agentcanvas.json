@@ -293,7 +293,7 @@
       "locked": false,
       "deleted": false,
       "kind": "text",
-      "text": "3 repositories not visible to the grant",
+      "text": "Coverage may be incomplete",
       "tag": "div"
     },
     "1K-2": {
@@ -1443,7 +1443,7 @@
       "locked": false,
       "deleted": false,
       "kind": "text",
-      "text": "3 repos hidden",
+      "text": "Coverage may be incomplete",
       "tag": "div"
     },
     "3L-2": {
@@ -1869,7 +1869,7 @@
       "locked": false,
       "deleted": false,
       "kind": "text",
-      "text": "3 repositories not visible to the grant. Open Sources.",
+      "text": "Coverage may be incomplete. Open Sources.",
       "tag": "div"
     },
     "4G-2": {
@@ -2700,7 +2700,7 @@
       "locked": false,
       "deleted": false,
       "kind": "text",
-      "text": "GitHub sync is partial: 3 repositories are not visible to your grant.",
+      "text": "GitHub sync is partial: coverage may be incomplete.",
       "tag": "div"
     },
     "67-2": {
@@ -2947,7 +2947,7 @@
       "locked": false,
       "deleted": false,
       "kind": "text",
-      "text": "3 repositories",
+      "text": "May be incomplete",
       "tag": "div"
     },
     "6P-2": {
@@ -6359,7 +6359,7 @@
       "locked": false,
       "deleted": false,
       "kind": "text",
-      "text": "3 repositories",
+      "text": "May be incomplete",
       "tag": "div"
     },
     "DP-2": {
@@ -7061,7 +7061,7 @@
       "locked": false,
       "deleted": false,
       "kind": "text",
-      "text": "3 repositories were not visible to your grant, so counts may be low.",
+      "text": "Counts cover only what your grant shows, so they may be low.",
       "tag": "div"
     },
     "F2-2": {
@@ -8355,7 +8355,7 @@
       "locked": false,
       "deleted": false,
       "kind": "text",
-      "text": "GitHub sync is partial: 3 repositories are not visible to your grant.",
+      "text": "GitHub sync is partial: coverage may be incomplete.",
       "tag": "div"
     },
     "HH-2": {
@@ -8703,7 +8703,7 @@
       "locked": false,
       "deleted": false,
       "kind": "text",
-      "text": "3 repositories",
+      "text": "May be incomplete",
       "tag": "div"
     },
     "I5-2": {
@@ -9383,7 +9383,7 @@
       "locked": false,
       "deleted": false,
       "kind": "text",
-      "text": "GitHub sync is partial: 3 repositories are not visible to your grant.",
+      "text": "GitHub sync is partial: coverage may be incomplete.",
       "tag": "div"
     },
     "JG-2": {
@@ -11013,7 +11013,7 @@
       "locked": false,
       "deleted": false,
       "kind": "text",
-      "text": "Observed. GitHub sync is partial: 3 repositories are not visible to your grant.",
+      "text": "Observed. GitHub sync is partial: coverage may be incomplete.",
       "tag": "div",
       "runs": [
         {
@@ -11023,7 +11023,7 @@
           }
         },
         {
-          "text": " GitHub sync is partial: 3 repositories are not visible to your grant."
+          "text": " GitHub sync is partial: coverage may be incomplete."
         }
       ]
     },
@@ -11271,7 +11271,7 @@
       "locked": false,
       "deleted": false,
       "kind": "text",
-      "text": "3 repositories",
+      "text": "May be incomplete",
       "tag": "div"
     },
     "N5-2": {
@@ -14684,7 +14684,7 @@
       "locked": false,
       "deleted": false,
       "kind": "text",
-      "text": "3 repositories",
+      "text": "May be incomplete",
       "tag": "div"
     },
     "TT-2": {
@@ -15387,7 +15387,7 @@
       "locked": false,
       "deleted": false,
       "kind": "text",
-      "text": "3 repositories were not visible to your grant, so counts may be low.",
+      "text": "Counts cover only what your grant shows, so they may be low.",
       "tag": "div"
     },
     "V6-2": {
