@@ -12,7 +12,7 @@ const claim = (subject, applicability, stale) => ({
   status: "observed", applicability, evidence_ids: [], stale,
 });
 const bundle = {
-  schema: "portfolio-workbench-v1",
+  schema: "portfolio-workbench-v2",
   scope: { readable_sources: 1, knowledge: "k", effective: "e", stale_before: "s" },
   projects: [], details: [], capabilities: [], duplicates: [], consolidation: [],
   priorities: [{
@@ -20,6 +20,7 @@ const bundle = {
     pursued_by: [claim("repo-uncertain", "uncertain", true), claim("repo-certain", "certain", false)],
   }],
   partial: false, truncated: false,
+  sources: [{ id: "registry", label: "Registry", kind: "registry", observed_at: "k", state: "complete", gaps: [] }],
 };
 
 (async () => {
@@ -34,7 +35,7 @@ const bundle = {
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto("file://" + file);
-  for (let i = 0; i < 3; i++) await page.keyboard.press("]");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("]");
   assert((await page.locator("#tabs [aria-selected=true]").innerText()) === "Priorities");
   const row = (who) => page.locator("#detail .row", { hasText: who }).innerText();
   const uncertain = await row("repo-uncertain");

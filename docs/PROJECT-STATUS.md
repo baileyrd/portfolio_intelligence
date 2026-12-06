@@ -307,3 +307,7 @@ Owner direction "Work the gaps" (D81, D84); defaults in [D97](handoff/DECISIONS.
 ## #1697 — PI-local Ledger evidence store — December 6, 2026
 
 Per D100/D101: `EvidenceSqliteStore` (separate append-only SQLite file, own application ID, D90 guard), fed by `parse_export_v1` under [`ledger-evidence-export-v1`](../contracts/v1/LEDGER-EVIDENCE.md); layout in contracts/v2/PERSISTENCE.md. `EvidenceRef`/`EvidenceSet` unchanged. No live Ledger transport, no private reads; `ledger_status` stays `disabled` and #1035 stays open. Pending independent review and exact-head CI.
+
+## U1 — workbench v2 bundle, Overview and Sources — December 6, 2026
+
+Card U1 of [UI-PROPOSAL](UI-PROPOSAL.md), approved by D107 (bundle `portfolio-workbench-v2` and the `SOURCES_JSON` manifest only; U2-U8, a server, sharing and new dependencies are not approved). `portfolio-cli workbench` takes an optional trailing `SOURCES_JSON`; the bundle gains `sources` (the freshness table); the page gains Overview and Sources views and a single `read(section)` data seam. U1 reads freshness only and knows one source kind (`derived`); later cards add the views that show each source's data. Implementer evidence only, pending independent review and exact-head CI: `crates/portfolio-cli/tests/workbench.rs` (5), `e2e_m7` (3) and both Chromium scripts (run by hand, passed). The page keeps the existing dark styling; direction B (D106) is mock-only and not applied here.
