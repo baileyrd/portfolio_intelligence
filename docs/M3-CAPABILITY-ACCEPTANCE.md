@@ -36,7 +36,13 @@ Added 2026-12-05 as docs-only evidence (no code, fixture or contract change; `ca
 
 Reuse verdict: no code reuse. Pair-level edges are comparable but selected differently, and the helper is a possible later *source* of resolved edges, not an implementation to adopt. Repository layout conventions (`rusty_mill.layer` metadata, `crates/<family>`) are Rusty Mill's own and are not assumed for other repositories.
 
-**Converge Continuum, planned only.** Not assessed beyond the recorded assessment: the repository is private and this session has no grant for it, so no file was read. The assessment (private main `dfefa90`, README plus `converge-1`/`converge-2` artifacts) records an implemented Git numstat baseline CLI and a *planned* dependency and change intelligence graph (Mill Board #873). No dependency-impact interface exists to compare, so nothing is claimed as reuse. When #873 produces a contract, compare its node identity (repository-scoped, as ours is), edge provenance and unknown handling against the graph above. Access to a current Converge revision is the owner's call; until then this part stays open.
+**Converge Continuum, observed (summary only).** The owner authorized one read-only assessment of this private project (Q35, D98). This repository is public, so the section records the conclusion and its scope, not private source: no revision, file list, links, names or implementation details. Nothing was executed and nothing was written there.
+
+Scope: whether it has a dependency graph or dependency-impact interface that this repository's graph (#1029-#1031) could reuse. Not assessed: anything else.
+
+Finding: no dependency-impact interface exists to compare; the graph is planned (Mill Board #873), not built. Nothing is claimed as reuse.
+
+Reuse verdict: no reuse today. Re-assess when #873 lands a graph contract, comparing node identity, edge provenance and unknown handling against the graph above, and only with fresh owner approval to read the private project again. Any publication of private details needs the owner's explicit approval.
 
 ## Semantic coverage gaps (explicit)
 
