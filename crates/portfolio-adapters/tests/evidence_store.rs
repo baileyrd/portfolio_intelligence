@@ -202,3 +202,37 @@ fn a_refused_version_stores_nothing() {
     assert!(store.list("g1", "evidence-1").unwrap().is_empty());
     store.append(&exported(), "g1").unwrap();
 }
+
+#[test]
+fn versioned_export_requires_every_nullable_field_to_be_present() {
+    let good: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../contracts/v1/examples/ledger-evidence-export.json"
+    ))
+    .unwrap();
+    let without = |path: &[&str]| {
+        let mut v = good.clone();
+        let mut node = &mut v;
+        for key in &path[..path.len() - 1] {
+            node = if let Ok(i) = key.parse::<usize>() {
+                &mut node[i]
+            } else {
+                &mut node[*key]
+            };
+        }
+        node.as_object_mut().unwrap().remove(path[path.len() - 1]);
+        v.to_string()
+    };
+    for path in [
+        vec!["exported_at"],
+        vec!["evidence", "0", "occurred_at"],
+        vec!["evidence", "0", "recorded_at"],
+        vec!["evidence", "1", "sha256"],
+        vec!["evidence", "1", "access_scope"],
+    ] {
+        assert_eq!(
+            parse_export_v1(without(&path).as_bytes(), &scope()),
+            Err(ExportError::Malformed),
+            "{path:?}"
+        );
+    }
+}

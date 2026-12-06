@@ -3,6 +3,7 @@
 use portfolio_domain::ledger::{EvidenceRef, EvidenceSet};
 use portfolio_domain::source::{SourceKind, SourceScope};
 use serde::Deserialize;
+use serde_json::Value;
 use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -38,10 +39,27 @@ struct ExportV1 {
 /// Parse a versioned export: `contract` must be exactly [`CONTRACT_V1`]; any other value is
 /// `UnsupportedVersion` and nothing is read further. Same validation as [`parse_export`].
 pub fn parse_export_v1(bytes: &[u8], expected: &SourceScope) -> Result<EvidenceSet, ExportError> {
-    let export: ExportV1 = serde_json::from_slice(bytes).map_err(|_| ExportError::Malformed)?;
-    if export.contract != CONTRACT_V1 {
-        return Err(ExportError::UnsupportedVersion);
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| ExportError::Malformed)?;
+    if value.get("contract").and_then(Value::as_str) != Some(CONTRACT_V1) {
+        return Err(match value.get("contract") {
+            Some(Value::String(_)) => ExportError::UnsupportedVersion,
+            _ => ExportError::Malformed,
+        });
     }
+    // Nullable is not optional: serde reads a missing `Option` as `None`, so presence is checked here.
+    let all_present = has_keys(&value, &["scope", "exported_at", "evidence"])
+        && value["evidence"].as_array().is_some_and(|items| {
+            items.iter().all(|e| {
+                has_keys(
+                    e,
+                    &["id", "occurred_at", "recorded_at", "sha256", "access_scope"],
+                )
+            })
+        });
+    if !all_present {
+        return Err(ExportError::Malformed);
+    }
+    let export: ExportV1 = serde_json::from_value(value).map_err(|_| ExportError::Malformed)?;
     validate(
         EvidenceSet {
             scope: export.scope,
@@ -50,6 +68,10 @@ pub fn parse_export_v1(bytes: &[u8], expected: &SourceScope) -> Result<EvidenceS
         },
         expected,
     )
+}
+
+fn has_keys(v: &Value, keys: &[&str]) -> bool {
+    keys.iter().all(|k| v.get(k).is_some())
 }
 
 fn validate(set: EvidenceSet, expected: &SourceScope) -> Result<EvidenceSet, ExportError> {
