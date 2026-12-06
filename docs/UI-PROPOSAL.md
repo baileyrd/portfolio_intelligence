@@ -84,7 +84,7 @@ Order by value; each card is read-only, additive and ends in one reviewable PR. 
 | U0 | `web/workbench/PRODUCT.md` product record plus design mocks of all views (owner machine, Impeccable and agentcanvas); docs and assets only | owner approves shape |
 | U1 | `portfolio-workbench-v2`: bundle sections, `SOURCES_JSON` manifest, data seam in the page, freshness table, Overview and Sources views; browser test extended | U0 |
 | U2 | Activity view (row 8): observations, dormancy and link candidates from the `derive` file, with the binding check (D93) | U1 |
-| U3a | Read-only knowledge reader (NOT approved to build, D112): read commands over `KnowledgeStore` (documents, revisions, tombstones, coverage), a memory-search file input, and the knowledge-scope and memory grant mapping | owner approves the grant mapping |
+| U3a | Read-only knowledge reader (Approved, D114; grant mapping D113, versioned POLICY_JSON D115): read commands over `KnowledgeStore` (documents, revisions, tombstones, coverage), a memory-search file input, and the knowledge-scope and memory grant mapping | owner approved U3a and the versioned policy (D114, D115) |
 | U3 | Knowledge view (rows 12-14): documents, revisions, tombstones, candidates with stance and flags, memories as evidence | U1, U3a |
 | U4 | Proposals view (rows 16-17): `recommend` output, proposal and refusal history, owner-decision note | U1 |
 | U5 | Resume and link-inference view (rows 10-11) | U1, U2 |
