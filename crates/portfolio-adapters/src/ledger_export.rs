@@ -30,7 +30,8 @@ pub fn parse_export(bytes: &[u8], expected: &SourceScope) -> Result<EvidenceSet,
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ExportV1 {
-    contract: String,
+    #[serde(rename = "contract")]
+    _contract: String,
     scope: SourceScope,
     exported_at: Option<String>,
     evidence: Vec<EvidenceRef>,
