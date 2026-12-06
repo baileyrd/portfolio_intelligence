@@ -1,6 +1,6 @@
 # UI proposal: one UI for all derived data and insights
 
-Status: **proposal; shape chosen (D105), theme B chosen (D106), `portfolio-workbench-v2` bundle and `SOURCES_JSON` approved so U1 may start (D107); nothing else approved.** The owner's choice of shape (option A/C below: extend the workbench snapshot, server later) is recorded as D105 (relayed Hearth card tap, 2026-12-06). Four things stay separate and are **not** decided by it: (1) shape (decided, D105); (2) approval of a `portfolio-workbench-v2` bundle version (D21); (3) implementation of any card; (4) deployment, sharing or hosting. No UI code is built from this document until the owner approves the cards.
+Status: **proposal.** Three separate owner decisions are recorded and nothing else is approved. **D105 (shape):** extend the workbench snapshot, server later (relayed Hearth card tap, 2026-12-06). **D106 (theme):** direction B "Contact Map" for the design mocks only; it does not restyle the real page. **D107 (relayed separately):** the `portfolio-workbench-v2` bundle (D21) and the `SOURCES_JSON` manifest are approved, so card U1 may start. Still **not decided**: implementation of cards U2-U8, the optional server (U9), and deployment, sharing or hosting. No UI code beyond U1 is built from this document until the owner approves the cards, and this PR (#102) carries docs and static mocks only.
 
 Trigger: the owner paused the city view (D103) and asked for "a UI that provides all the data and insights derived."
 

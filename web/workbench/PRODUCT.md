@@ -1,6 +1,6 @@
 # Workbench v2: product record
 
-Status: **design reference for card U0** (docs/UI-PROPOSAL.md section 5). Shape is decided (D105). The `portfolio-workbench-v2` bundle (D21), any implementation, and any sharing or hosting are separate owner approvals. This file adds no runtime dependency.
+Status: **design reference for card U0** (docs/UI-PROPOSAL.md section 5). Three separate decisions are recorded: shape (D105), theme B for the mocks only (D106), and the `portfolio-workbench-v2` bundle with `SOURCES_JSON` so card U1 may start (D107). Implementation of any other card, and any sharing or hosting, are separate owner approvals. This file adds no runtime dependency.
 
 ## Users
 
@@ -34,7 +34,11 @@ Plain, calm, exact. Say what was observed and when. Prefer "not observed" to gue
 
 ## Views (mocked)
 
-Overview, Sources, Activity, Knowledge, Proposals, plus the existing Projects, Capabilities, Duplicates and Priorities. Resume (U5) and Evidence (U6) follow the same list-and-detail grammar and are not mocked separately.
+**Drawn in the mocks:** Overview, Sources, Activity, Knowledge, Proposals and Projects.
+
+**Existing screens the future workbench keeps, not drawn here:** Capabilities, Duplicates and Priorities. They are not mocked; theme B has not been designed for them.
+
+**Not drawn, same list-and-detail grammar:** Resume (U5) and Evidence (U6).
 
 ## Visual direction
 
