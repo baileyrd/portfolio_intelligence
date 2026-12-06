@@ -112,10 +112,13 @@ pub fn read(database: &str, granted: &[String], scope: Option<&String>) -> Resul
     .map_err(|e| format!("knowledge store: {e:?}"))?;
     let mut scopes = Vec::new();
     for id in wanted {
-        scopes.push(
-            portfolio_app::knowledge_read::list_scope(&store, id)
-                .map_err(|e| format!("knowledge store: {e:?}"))?,
-        );
+        let listing = portfolio_app::knowledge_read::list_scope(&store, id)
+            .map_err(|e| format!("knowledge store: {e:?}"))?;
+        // A scope with no documents is left out, so a granted-but-empty or absent scope answers exactly
+        // like an ungranted one: the response never says which of the three it was (D43).
+        if !listing.documents.is_empty() {
+            scopes.push(listing);
+        }
     }
     Ok(json!({"contract": portfolio_app::knowledge_read::CONTRACT, "scopes": scopes}))
 }
@@ -124,14 +127,19 @@ pub fn read(database: &str, granted: &[String], scope: Option<&String>) -> Resul
 /// envelope, labelled by the operator with a memory scope. Memories carry no scope of their own,
 /// so the label is what the grant lists. An unlisted label answers as an empty scope.
 pub fn read_memory(search: &str, scope: &str, granted: &[String]) -> Result<Value> {
-    let contract = "portfolio-memory-read-v1";
+    let envelope = |memories: Value, trimmed: Value, next: Value| {
+        json!({"contract": "portfolio-memory-read-v1", "scope": scope, "memories": memories,
+        "trimmed_ids": trimmed, "next_offset": next})
+    };
+    // Same full shape as an empty granted read, and the file is not opened (D43).
     if !granted.iter().any(|g| g == scope) {
-        return Ok(json!({"contract": contract, "scope": scope, "memories": []}));
+        return Ok(envelope(json!([]), json!([]), Value::Null));
     }
     let page = portfolio_adapters::remind_me::parse_search(&std::fs::read(search)?, 0)
         .map_err(|e| format!("memory search file: {e:?}"))?;
-    Ok(
-        json!({"contract": contract, "scope": scope, "memories": page.records,
-        "trimmed_ids": page.trimmed_ids, "next_offset": page.next_offset}),
-    )
+    Ok(envelope(
+        json!(page.records),
+        json!(page.trimmed_ids),
+        json!(page.next_offset),
+    ))
 }
