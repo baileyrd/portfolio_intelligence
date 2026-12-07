@@ -53,7 +53,7 @@ fn names(s: &FileScan, kind: DefKind) -> Vec<String> {
         })
         .collect()
 }
-fn refs<'a>(s: &'a FileScan, owner: &str) -> Vec<(String, RefKind)> {
+fn refs(s: &FileScan, owner: &str) -> Vec<(String, RefKind)> {
     s.refs
         .iter()
         .filter(|r| r.owner.map(|o| s.defs[o].name.as_str()) == Some(owner))
