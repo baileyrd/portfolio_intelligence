@@ -191,7 +191,7 @@ fn lex(src: &str) -> Result<Vec<Token>, ScanError> {
             (i, line) = (i + len, line + lines);
         } else if ch == '\'' {
             if next == Some('\\') {
-                i += 2;
+                i += 3; // the quote, the backslash and the escaped character (which may be `'`)
                 while i < c.len() && c[i] != '\'' {
                     i += 1;
                 }

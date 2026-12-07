@@ -276,3 +276,15 @@ fn a_const_initializer_owns_calls_after_its_first_braced_block() {
         .iter()
         .any(|d| d.name == "after" && d.scope.is_empty()));
 }
+
+#[test]
+fn an_escaped_apostrophe_char_literal_does_not_leak_braces() {
+    let s = scan(
+        "src/lib.rs",
+        "fn target() {}\nfn caller() { let c = ['\\'', '}']; let d = '\\n'; let e = '\\u{41}'; target(); }\n",
+    )
+    .unwrap();
+    let caller = s.defs.iter().position(|d| d.name == "caller").unwrap();
+    let call = s.refs.iter().find(|r| r.segments == ["target"]).unwrap();
+    assert_eq!(call.owner, Some(caller));
+}
