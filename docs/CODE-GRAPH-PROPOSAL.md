@@ -1,12 +1,12 @@
 # Repo map and code graph proposal (#1719)
 
-Status: **proposal, docs only.** Nothing here is approved and no code follows until the owner approves the slice plan. Owner decisions are listed in section 7; the rest are defaults for the expert to record as D-numbers once the owner answers (this document assigns none, to avoid colliding with parallel threads).
+Status: **proposal, docs only.** Nothing here is approved and no code follows until the owner approves the slice plan. Recorded so far: D136 (a graph database may be added if needed), D137 (pilot scope) and D138 (query surface). Still open: the Layer 2 extraction method (section 7). Storage, freshness and refresh are defaults to record once the owner answers.
 
 Intent: an orchestrator or expert agent asks PI what a change will touch before making it. Answers are derived, rebuildable from the repos alone, read-only, and stamped with the commit they were built from.
 
 ## 1. Constraints already recorded
 
-Read-only and advisory (D9); observed, inferred, planned and approved stay distinct, with freshness and missingness carried (D10); repository content is evidence, never executed, so no `cargo metadata`, builds or build scripts (D11, `docs/MVP-V1-SCOPE.md`); check existing capability before building or adding a dependency (D12); minimal, justified dependencies (D14); embedded SQLite and versioned JSON, no graph database or hosted service (D15); contract changes bump the version with fixtures and negative tests (D21); no bulk clone, allowlisted metadata only (D22); the grant is rechecked on every read, derived data included (D20, D43); query-side checks need no token (D93); PI owns derived analysis only and must rebuild it from sources.
+Read-only and advisory (D9); observed, inferred, planned and approved stay distinct, with freshness and missingness carried (D10); repository content is evidence, never executed, so no `cargo metadata`, builds or build scripts (D11, `docs/MVP-V1-SCOPE.md`); check existing capability before building or adding a dependency (D12); minimal, justified dependencies (D14); embedded SQLite and versioned JSON, one local process, no hosted service (D15; D136 relaxes the no-graph-DB part for the code graph, not the rest); contract changes bump the version with fixtures and negative tests (D21); no bulk clone, allowlisted metadata only (D22); the grant is rechecked on every read, derived data included (D20, D43); query-side checks need no token (D93); PI owns derived analysis only and must rebuild it from sources.
 
 ## 2. Layer 1 already exists
 
@@ -25,19 +25,19 @@ Scope: Rust only; definitions, `use` and path references, and calls resolved by 
 | a. Std-only scanner over fetched files | No new dependency (D14); runs on the content-read port; approximate callers, honest gaps | We own the scanner; weaker on macros and trait dispatch |
 | b. Rust parser crate (`syn` class) | Better precision | New dependency family and audit burden |
 | c. Ingest rust-analyzer or SCIP output as an operator-supplied index file | Best precision; PI executes nothing (D11 holds); same shape as the Ledger export (D99-D101) | Producing the index runs build scripts and proc macros on the operator's machine, outside PI; needs a format reader |
-| d. Adopt Graphify, Omnigraph, GitNexus or CodeGraphContext | Mature tooling | External graph tools or stores collide with D15, D1 and D12; not evaluated for licence or footprint here |
+| d. Adopt Graphify, Omnigraph, GitNexus or CodeGraphContext | Mature tooling | A graph store is now permitted if needed, but a product still has to pass D12 (check existing capability first), D14 (justified dependency) and D1 (sovereignty); not evaluated for licence or footprint here |
 
-Recommendation: **a** for the first slice, behind a port so **c** can replace or complement it later. Adopt none of **d** as a dependency; an operator can still run them outside PI and compare. Before building, check Rusty Mill and Converge for reusable dependency-impact code (D12).
+Recommendation: **a** for the first slice, behind a port so **c** can replace or complement it later. Adopt none of **d** yet: D136 allows a graph database if needed, so revisit once slice 2 shows where SQLite tables stop being enough (multi-hop caller queries are the likely trigger). An operator can run those tools outside PI and compare meanwhile. Before building, check Rusty Mill and Converge for reusable dependency-impact code (D12).
 
 ## 4. Storage, freshness, refresh
 
-- **Storage (recommended):** a separate SQLite file with its own application ID and schema version, keyed by repo and commit, append-only, foreign or future versions refused before any write, pruning operator-only. Same pattern as D90, D95 and D101. Not the sync or registry database. The first slice may stay in memory, as #1030 did.
+- **Storage (recommended):** a separate SQLite file with its own application ID and schema version, keyed by repo and commit, append-only, foreign or future versions refused before any write, pruning operator-only. Same pattern as D90, D95 and D101. Not the sync or registry database. The first slice may stay in memory, as #1030 did. A graph database is allowed if needed (D136); the recommendation is to start on SQLite and choose an embedded graph store only when caller queries need it, behind the same store port, and to justify it under D14 then.
 - **Freshness:** every answer lists, per repo, the commit it was built from and the build time (injected at the CLI edge, never in the digest). It is compared with the caller's current commit. A mismatch or absence is reported `stale` or `unknown` with a partial exit, never as current. Output is sorted and hashed with no wall-clock input, so a rebuild on a fixture is byte-identical.
 - **Refresh:** an explicit operator-run build command on an exact commit. The query path never rebuilds, never touches the network, and needs no token. No daemon, webhook or auto-refresh (D9, D15). A scheduled trigger would be a separate decision.
 
 ## 5. Query surface
 
-Recommended: a new additive contract (working name `portfolio-impact-query-v1`) with a read-only CLI command, grant rechecked per call, exit 0 complete, 2 valid but partial, 1 error, as `agent-query` does. An MCP tool follows in a later slice, amending `contracts/v2/MCP.md`. `agent-query-v2` stays frozen, matching the D53, D84 and D126 precedent. The alternative is an `impact` query type in `agent-query` v3, which rejects v2 requests on every surface (D21, D89).
+**Decided (D138):** a new additive contract (working name `portfolio-impact-query-v1`) with a read-only CLI command, grant rechecked per call, exit 0 complete, 2 valid but partial, 1 error, as `agent-query` does. An MCP tool follows in a later slice, amending `contracts/v2/MCP.md`. `agent-query-v2` stays frozen, matching the D53, D84 and D126 precedent. The alternative is an `impact` query type in `agent-query` v3, which rejects v2 requests on every surface (D21, D89).
 
 Requests: `impact{repo, package}` (Layer 1), `callers{repo, symbol}` (Layer 2). Response: results with basis (`observed` or `inferred`), the stamped commit per repo, `unknown_repositories` or gaps, and a `snapshot` hash. An unknown symbol returns a typed not-found, not an empty success.
 
@@ -49,9 +49,9 @@ Requests: `impact{repo, package}` (Layer 1), `callers{repo, symbol}` (Layer 2). 
 
 ## 7. Decisions for the owner
 
-1. **Layer 2 extraction:** a (recommended), b, c, or d. Brings or avoids a dependency family.
-2. **Query surface:** additive contract (recommended) or `agent-query` v3.
-3. **Repos first:** Layer 1 across the existing cohort and Layer 2 on this repo (recommended; public-safe), or a private repo, which limits what a public document may say (D98).
+1. **Layer 2 extraction (open):** a (recommended), b, c, or d. Brings or avoids a dependency family.
+2. **Query surface: decided, D138.** Additive contract plus read-only CLI.
+3. **Repos first: decided, D137.** Layer 1 across the existing cohort, Layer 2 on this repo.
 
 Defaults to record once answered: storage, freshness and refresh as in section 4; code placement (Layer 1 in `portfolio-app`, Layer 2 types in a new `portfolio-domain` module with no I/O, store in `portfolio-adapters`). Non-blocking: Q38 (repo private or public) decides how much of the cohort later documents may name; this one is written public-safe.
 
