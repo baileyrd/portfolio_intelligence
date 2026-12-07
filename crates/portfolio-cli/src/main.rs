@@ -274,6 +274,10 @@ fn run() -> Result<i32> {
             })?;
             // Check once that a page can be built, so a bad argument fails now and not on the first request.
             build_workbench(&args)?;
+            // No operating-system randomness means no token and so no server (D134).
+            let token = serve::Token::generate().map_err(|_| {
+                "no operating-system random source (/dev/urandom): refusing to serve without an access token"
+            })?;
             let listener = serve::bind(port)?;
             let url = format!("http://127.0.0.1:{}/", listener.local_addr()?.port());
             println!(
@@ -281,8 +285,14 @@ fn run() -> Result<i32> {
                 json!({"schema_version":1,"listening":url,"read_only":true})
             );
             std::io::Write::flush(&mut std::io::stdout())?;
+            // The one intentional display of the token (D135): stderr, once, never stored or logged. The
+            // stdout line above stays token-free so a script that captures it does not keep the secret.
+            eprintln!(
+                "access token for this launch (shown once, not stored): {}\nbrowser prompt: any user name, this token as the password",
+                token.reveal()
+            );
             // The policy, registry and sources are read again on every request.
-            serve::run(&listener, &|| {
+            serve::run(&listener, &token, &|| {
                 build_workbench(&args)
                     .map(|b| b.page)
                     .map_err(|e| e.to_string())

@@ -7,6 +7,7 @@ use portfolio_domain::content::{extract, ContentFile};
 use portfolio_domain::registry::SourceRef;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use std::path::Path;
 use std::process::Command;
 
 const DOC: &str = "## Capabilities\n- `gw`: Routes HTTP requests\n";
@@ -1496,9 +1497,67 @@ fn http(port: u16, request: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// Start `workbench-serve` on a free port with the synthetic fixture. Returns the child, the port, the
+/// token it showed on stderr, and the stdout line.
+fn launch(db: &Path, policy: &Path) -> (std::process::Child, u16, String, String) {
+    use std::io::BufRead;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_portfolio-cli"))
+        .args([
+            "workbench-serve".as_ref(),
+            db.as_os_str(),
+            "reg".as_ref(),
+            policy.as_os_str(),
+            "0".as_ref(),
+        ])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    std::io::BufReader::new(child.stdout.as_mut().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    let hello: Value = serde_json::from_str(&line).unwrap();
+    let url = hello["listening"].as_str().unwrap();
+    assert!(url.starts_with("http://127.0.0.1:"), "{url}");
+    let port: u16 = url
+        .trim_start_matches("http://127.0.0.1:")
+        .trim_end_matches('/')
+        .parse()
+        .unwrap();
+    let mut shown = String::new();
+    std::io::BufReader::new(child.stderr.as_mut().unwrap())
+        .read_line(&mut shown)
+        .unwrap();
+    let token = shown
+        .split(": ")
+        .nth(1)
+        .unwrap_or_else(|| panic!("no token line: {shown}"))
+        .trim()
+        .to_string();
+    (child, port, token, line)
+}
+
+fn basic(user: &str, password: &str) -> String {
+    const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    format!("{user}:{password}")
+        .as_bytes()
+        .chunks(3)
+        .flat_map(|c| {
+            let n = c.iter().fold(0u32, |n, &b| n << 8 | u32::from(b)) << (8 * (3 - c.len()));
+            (0..4).map(move |i| {
+                if i <= c.len() {
+                    char::from(A[(n >> (18 - 6 * i) & 63) as usize])
+                } else {
+                    '='
+                }
+            })
+        })
+        .collect()
+}
+
 #[test]
 fn the_loopback_server_is_read_only_checks_host_and_origin_and_rereads_the_policy_each_request() {
-    use std::io::BufRead;
     let dir = std::env::temp_dir().join(format!("wb-srv-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let (db, sources) = publish(&dir, true);
@@ -1518,29 +1577,20 @@ fn the_loopback_server_is_read_only_checks_host_and_origin_and_rereads_the_polic
             .unwrap();
         assert_eq!(o.status.code(), Some(1), "{bad}");
     }
-    let mut child = Command::new(env!("CARGO_BIN_EXE_portfolio-cli"))
-        .args([
-            "workbench-serve".as_ref(),
-            db.as_os_str(),
-            "reg".as_ref(),
-            policy.as_os_str(),
-            "0".as_ref(),
-        ])
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut line = String::new();
-    std::io::BufReader::new(child.stdout.as_mut().unwrap())
-        .read_line(&mut line)
-        .unwrap();
-    let hello: Value = serde_json::from_str(&line).unwrap();
-    let url = hello["listening"].as_str().unwrap();
-    assert!(url.starts_with("http://127.0.0.1:"), "{url}");
-    let port: u16 = url
-        .trim_start_matches("http://127.0.0.1:")
-        .trim_end_matches('/')
-        .parse()
-        .unwrap();
+    let (mut child, port, token, hello_line) = launch(&db, &policy);
+    assert!(hello_line.contains("\"read_only\":true"), "{hello_line}");
+    // The token is shown once on stderr only: the machine-readable stdout line never carries it.
+    assert!(!hello_line.contains(&token), "{hello_line}");
+    assert_eq!(token.len(), 64);
+    // Every request below carries the right credential unless a case says otherwise.
+    let auth = format!("Authorization: Basic {}", basic("operator", &token));
+    let anon = http;
+    let http = |port: u16, req: &str| {
+        anon(
+            port,
+            &req.replacen("\r\n\r\n", &format!("\r\n{auth}\r\n\r\n"), 1),
+        )
+    };
     let get = |extra: &str| {
         http(
             port,
@@ -1627,7 +1677,45 @@ fn the_loopback_server_is_read_only_checks_host_and_origin_and_rereads_the_polic
     assert!(
         !broken.contains("repo-gh-1") && !broken.contains(&policy.to_string_lossy().to_string())
     );
+    // The token: without a correct, single credential nothing is served and no page is built. The policy
+    // is still broken here, so a 500 instead of a 401 would show that a build was attempted.
+    let host = format!("Host: 127.0.0.1:{port}");
+    let wrong = format!(
+        "Authorization: Basic {}",
+        basic("operator", "not-the-token")
+    );
+    for (what, extra) in [
+        ("missing", String::new()),
+        ("wrong", format!("{wrong}\r\n")),
+        ("duplicate", format!("{auth}\r\n{auth}\r\n")),
+        ("right then wrong", format!("{auth}\r\n{wrong}\r\n")),
+    ] {
+        let r = anon(port, &format!("GET / HTTP/1.1\r\n{host}\r\n{extra}\r\n"));
+        assert!(r.starts_with("HTTP/1.1 401"), "{what}: {r:.80}");
+        assert!(r.contains("WWW-Authenticate: Basic"), "{what}");
+        assert!(!r.contains("Portfolio workbench"), "{what} got the page");
+    }
+    // Not in the URL either.
+    let r = anon(
+        port,
+        &format!("GET /?token={token} HTTP/1.1\r\n{host}\r\n\r\n"),
+    );
+    assert!(r.starts_with("HTTP/1.1 401"), "{r:.80}");
+    std::fs::write(&policy, serde_json::to_string(&sources).unwrap()).unwrap();
+    // A restart makes a new token, and the previous launch's token is refused by the new server.
     child.kill().unwrap();
     let _ = child.wait();
+    let (mut second, port2, token2, _) = launch(&db, &policy);
+    assert_ne!(token, token2);
+    let request = |tok: &str| {
+        format!(
+            "GET / HTTP/1.1\r\nHost: 127.0.0.1:{port2}\r\nAuthorization: Basic {}\r\n\r\n",
+            basic("operator", tok)
+        )
+    };
+    assert!(anon(port2, &request(&token)).starts_with("HTTP/1.1 401"));
+    assert!(anon(port2, &request(&token2)).starts_with("HTTP/1.1 200"));
+    second.kill().unwrap();
+    let _ = second.wait();
     let _ = std::fs::remove_dir_all(&dir);
 }
