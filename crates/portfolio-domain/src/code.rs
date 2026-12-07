@@ -396,6 +396,11 @@ impl Parser<'_> {
             match t {
                 Tok::P('<') => d += 1,
                 Tok::P('>') if !(i > 0 && self.p(i - 1, '-')) => d -= 1,
+                // A braced const argument (`::<{ 1 + 1 }>`) sits right after `<` or `,`: step over it whole.
+                Tok::P('{') if d > 0 && i > 0 && (self.p(i - 1, '<') || self.p(i - 1, ',')) => {
+                    i = self.skip_group(i);
+                    continue;
+                }
                 Tok::P('{' | ';') => break,
                 _ => {}
             }

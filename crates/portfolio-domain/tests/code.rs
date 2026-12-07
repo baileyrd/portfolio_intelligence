@@ -288,3 +288,16 @@ fn an_escaped_apostrophe_char_literal_does_not_leak_braces() {
     let call = s.refs.iter().find(|r| r.segments == ["target"]).unwrap();
     assert_eq!(call.owner, Some(caller));
 }
+
+#[test]
+fn a_braced_const_argument_in_a_turbofish_does_not_hide_the_call() {
+    let s = scan(
+        "src/lib.rs",
+        "struct S;\nimpl S { fn run<const N: usize>(&self) {} }\nfn caller(s: S) { s.run::<{ 1 + 1 }>(); }\n",
+    )
+    .unwrap();
+    assert!(s
+        .refs
+        .iter()
+        .any(|r| r.segments == ["run"] && r.kind == RefKind::Method));
+}
