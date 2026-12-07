@@ -6,16 +6,19 @@
 //! Anything missing, cyclic, stale or incomplete is reported as unknown, never as "no impact".
 use crate::cargo::Inventory;
 use portfolio_domain::cargo::{DepKind, DepSource, Manifest};
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct NodeId {
     pub repository_id: String,
     pub package: String,
 }
 
 /// Why an edge exists, which bounds how far it can be trusted.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Basis {
     /// `path = ".."` (directly, or through `[workspace.dependencies]`) to a manifest in the same repository.
     Path,
@@ -23,7 +26,8 @@ pub enum Basis {
     NameMatch,
 }
 
-#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Target {
     Node(NodeId),
     /// A package outside the portfolio (for example from crates.io).
@@ -32,7 +36,8 @@ pub enum Target {
     Missing(String),
 }
 
-#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Edge {
     pub from: NodeId,
     pub to: Target,
@@ -178,8 +183,32 @@ impl Graph {
         }
     }
 
-    pub fn nodes(&self) -> impl Iterator<Item = &NodeId> {
-        self.nodes.keys()
+    pub fn nodes(&self) -> impl Iterator<Item = (&NodeId, &str)> {
+        self.nodes.iter().map(|(id, path)| (id, path.as_str()))
+    }
+    /// Commit each inventoried repository was read at.
+    pub fn commits(&self) -> &BTreeMap<String, String> {
+        &self.commits
+    }
+    /// Repositories whose inventory has gaps or duplicate package names.
+    pub fn incomplete(&self) -> &BTreeSet<String> {
+        &self.incomplete
+    }
+    /// Reassemble a persisted graph. Edges are re-sorted so the result equals a fresh build.
+    pub fn from_parts(
+        nodes: BTreeMap<NodeId, String>,
+        mut edges: Vec<Edge>,
+        commits: BTreeMap<String, String>,
+        incomplete: BTreeSet<String>,
+    ) -> Self {
+        edges.sort();
+        edges.dedup();
+        Graph {
+            nodes,
+            edges,
+            commits,
+            incomplete,
+        }
     }
     pub fn edges(&self) -> &[Edge] {
         &self.edges
