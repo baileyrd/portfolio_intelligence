@@ -216,3 +216,13 @@ fn an_alias_imported_to_two_paths_is_marked_conflicting() {
     assert!(s.conflicting_uses.contains("run"));
     assert!(!s.conflicting_uses.contains("once"));
 }
+
+#[test]
+fn absurdly_nested_use_groups_are_a_scan_error_not_a_stack_overflow() {
+    let n = 100_000;
+    let hostile = format!("use {}a{};\n", "{".repeat(n), "}".repeat(n));
+    let e = scan("src/lib.rs", &hostile).unwrap_err();
+    assert_eq!(e.what, "use groups nested too deeply");
+    let ok = format!("use {}a{};\nfn f() {{}}\n", "{".repeat(10), "}".repeat(10));
+    assert!(scan("src/lib.rs", &ok).is_ok());
+}

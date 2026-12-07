@@ -69,6 +69,9 @@ pub struct FileScan {
     pub globs: Vec<Vec<String>>,
 }
 
+/// Deepest `use a::{b::{c}}` group nesting the scanner follows; deeper is a scan error, not a crash.
+const MAX_USE_NESTING: u32 = 32;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ScanError {
     pub line: u32,
@@ -291,6 +294,8 @@ struct Parser<'a> {
     stack: Vec<Scope>,
     depth: u32,
     nest: u32,
+    /// Line of the first `use` whose groups nest too deeply; the file is then not scanned.
+    too_deep: Option<u32>,
 }
 
 fn id(t: &Token) -> Option<&str> {
@@ -549,7 +554,10 @@ impl Parser<'_> {
     fn use_decl(&mut self, i: usize) -> usize {
         let mut j = i + 1;
         let mut leaves = Vec::new();
-        self.use_tree(&mut j, &[], &mut leaves);
+        if !self.use_tree(&mut j, &[], 0, &mut leaves) {
+            self.too_deep.get_or_insert(self.t[i].line);
+            return self.t.len();
+        }
         let owner = self.owner();
         let line = self.t[i].line;
         for (alias, path) in leaves {
@@ -575,7 +583,17 @@ impl Parser<'_> {
         j + 1
     }
 
-    fn use_tree(&self, i: &mut usize, prefix: &[String], out: &mut Vec<(String, Vec<String>)>) {
+    /// Returns false when the groups nest deeper than `MAX_USE_NESTING`: bundles are untrusted text.
+    fn use_tree(
+        &self,
+        i: &mut usize,
+        prefix: &[String],
+        level: u32,
+        out: &mut Vec<(String, Vec<String>)>,
+    ) -> bool {
+        if level > MAX_USE_NESTING {
+            return false;
+        }
         let mut path = prefix.to_vec();
         loop {
             match self.at(*i) {
@@ -583,7 +601,7 @@ impl Parser<'_> {
                     let alias = self.id_at(*i + 1).unwrap_or("_").to_string();
                     *i += 2;
                     out.push((alias, path));
-                    return;
+                    return true;
                 }
                 Some(Tok::Id(s)) => {
                     path.push(s.clone());
@@ -592,7 +610,9 @@ impl Parser<'_> {
                 Some(Tok::P('{')) => {
                     *i += 1;
                     loop {
-                        self.use_tree(i, &path, out);
+                        if !self.use_tree(i, &path, level + 1, out) {
+                            return false;
+                        }
                         if self.p(*i, ',') {
                             *i += 1;
                         } else {
@@ -602,12 +622,12 @@ impl Parser<'_> {
                     if self.p(*i, '}') {
                         *i += 1;
                     }
-                    return;
+                    return true;
                 }
                 Some(Tok::P('*')) => {
                     *i += 1;
                     out.push(("*".into(), path));
-                    return;
+                    return true;
                 }
                 Some(Tok::P(':')) => *i += 1,
                 _ => break,
@@ -621,6 +641,7 @@ impl Parser<'_> {
                 out.push((alias, path));
             }
         }
+        true
     }
 
     fn reference(&mut self, i: usize, first: &str, line: u32) -> usize {
@@ -714,7 +735,14 @@ pub fn scan(file: &str, text: &str) -> Result<FileScan, ScanError> {
         stack: Vec::new(),
         depth: 0,
         nest: 0,
+        too_deep: None,
     };
     parser.run();
+    if let Some(line) = parser.too_deep {
+        return Err(ScanError {
+            line,
+            what: "use groups nested too deeply",
+        });
+    }
     Ok(parser.out)
 }
