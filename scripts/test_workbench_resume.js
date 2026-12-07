@@ -59,6 +59,15 @@ const bundle = {
   assert((await page.locator("#detail button").count()) === 0, "no action buttons");
   await page.keyboard.press("ArrowDown"); await page.keyboard.press("/");
   assert((await text("#detail")).includes("not abandoned"));
+  // Open intent not read: the page must not say "no open intent on record".
+  const unchecked = JSON.parse(JSON.stringify(bundle));
+  unchecked.resume.projects[0].dormancy = "dormant_intent_unchecked";
+  const file2 = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "wb-")), "page.html");
+  fs.writeFileSync(file2, template.replace("null /*BUNDLE*/", JSON.stringify(unchecked).replace(/</g, "\\u003c")));
+  await page.goto("file://" + file2);
+  await page.locator("#tabs button", { hasText: "Resume" }).click();
+  const u = await text("#detail");
+  assert(u.includes("was not checked") && !u.includes("no open intent on record"), "unchecked intent is not reported as none");
   assert.deepStrictEqual(errors, [], "no page errors");
   assert(requests.every((u) => u.startsWith("file:")), "no network requests: " + requests);
   await browser.close();

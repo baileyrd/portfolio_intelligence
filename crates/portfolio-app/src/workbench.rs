@@ -86,6 +86,15 @@ pub struct ScopeGrants<'a> {
     pub handoff: &'a [String],
     /// Evidence scopes the policy lists (U6, D43).
     pub evidence: &'a [String],
+    /// Source scopes the registry grant can read now. A derived file must be bound to one of them, so
+    /// an empty list refuses every derived source (fail closed).
+    pub registry: &'a [String],
+}
+
+/// What a configuration file says about its source: the scope id and the token-free sync binding (D93).
+pub struct ConfigBinding {
+    pub scope_id: String,
+    pub binding: String,
 }
 
 /// Read the operator manifest. `read` loads a source file by its manifest path and `binding` gives the
@@ -95,7 +104,7 @@ pub struct ScopeGrants<'a> {
 pub fn sources_from_manifest(
     manifest: &[u8],
     read: &dyn Fn(&str) -> Result<Vec<u8>>,
-    binding: &dyn Fn(&str) -> Result<String>,
+    binding: &dyn Fn(&str) -> Result<ConfigBinding>,
     grants: &ScopeGrants,
     handoff: &dyn Fn(&str) -> Result<Vec<Json>>,
 ) -> Result<Vec<LoadedSource>> {
@@ -173,7 +182,7 @@ pub fn sources_from_manifest(
                 if out.iter().any(|s| s.derived.is_some()) {
                     return Err("sources manifest names more than one derived source".into());
                 }
-                derived_source(&e, &read(&e.path)?, binding)?
+                derived_source(&e, &read(&e.path)?, binding, grants)?
             }
             other => return Err(format!("unknown source kind {other:?} for {:?}", e.id).into()),
         };
@@ -372,7 +381,8 @@ const HANDOFF_LIST_LIMIT: usize = 100;
 fn derived_source(
     e: &Entry,
     bytes: &[u8],
-    binding: &dyn Fn(&str) -> Result<String>,
+    binding: &dyn Fn(&str) -> Result<ConfigBinding>,
+    grants: &ScopeGrants,
 ) -> Result<LoadedSource> {
     let d: DerivedDocument = serde_json::from_slice(bytes)
         .map_err(|err| format!("source {:?} is not a derived document: {err}", e.id))?;
@@ -384,7 +394,15 @@ fn derived_source(
             e.id
         )
     })?;
-    if d.source_binding != binding(config)? {
+    let bound = binding(config)?;
+    if !grants.registry.contains(&bound.scope_id) {
+        return Err(format!(
+            "derived source {:?} is bound to a source scope the registry grant does not authorize",
+            e.id
+        )
+        .into());
+    }
+    if d.source_binding != bound.binding {
         return Err(format!(
             "derived source {:?} is for another scope or grant; run development and derive again",
             e.id

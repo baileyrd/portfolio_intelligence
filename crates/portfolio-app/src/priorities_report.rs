@@ -4,7 +4,7 @@
 //! set is given (the workbench passes the registry grant's entities, D123), every assessment,
 //! prerequisite, scenario and stale mark that touches another subject is dropped *before* ranking, so
 //! a hidden subject can change neither a position nor a count and leaves no trace (D43).
-use crate::priority_report::report;
+use crate::priority_report::{evidence, report};
 use crate::whatif::{compare, Action, Graph, Scenario};
 use portfolio_domain::prioritization::{Assessment, PriorityConfig};
 use serde::Deserialize;
@@ -26,7 +26,8 @@ pub struct Input {
     pub graph: Graph,
     #[serde(default)]
     pub scenarios: Vec<Scenario>,
-    /// Subjects whose evidence is stale; the caller's policy, stated here, never guessed.
+    /// Subjects whose evidence is stale; the caller's policy, stated here, never guessed. Every evidence
+    /// id the subject's assessment cites counts as stale, and so does that id in any other assessment.
     #[serde(default)]
     pub stale_subjects: BTreeSet<String>,
 }
@@ -38,6 +39,13 @@ impl Input {
         if i.contract != INPUT_CONTRACT {
             return Err(format!(
                 "priorities input must declare contract {INPUT_CONTRACT}"
+            ));
+        }
+        let mut subjects = BTreeSet::new();
+        if let Some(a) = i.assessments.iter().find(|a| !subjects.insert(a.subject())) {
+            return Err(format!(
+                "priorities input holds more than one assessment of {:?}",
+                a.subject()
             ));
         }
         if i.assessments.len() > MAX_ASSESSMENTS || i.scenarios.len() > MAX_SCENARIOS {
@@ -91,8 +99,14 @@ pub fn build(input: &Input, visible: Option<&BTreeSet<String>>) -> Value {
             .cloned()
             .collect(),
     };
-    let stale: BTreeSet<&String> = input.stale_subjects.iter().filter(|s| sees(s)).collect();
-    let is_stale = |id: &str| stale.iter().any(|s| s.as_str() == id);
+    // Scoring asks about the evidence a contribution cites, so a stale subject marks every evidence id
+    // its own assessment cites (an owner estimate cites none and has nothing to go stale).
+    let stale: BTreeSet<String> = assessments
+        .iter()
+        .filter(|a| input.stale_subjects.contains(a.subject()))
+        .flat_map(evidence)
+        .collect();
+    let is_stale = |id: &str| stale.contains(id);
     let comparisons: Vec<Value> = input
         .scenarios
         .iter()

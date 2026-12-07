@@ -60,6 +60,29 @@ const bundle = {
   assert(k.includes("Nothing known blocks it. That is an assumption, not a plan."), "feasibility is not a plan");
   assert(k.includes("This scenario could not be compared: override for unknown subject x"), "scenario error shown");
   assert((await page.locator("#detail button").count()) === 0, "no action buttons");
+  assert(!k.includes("stale evidence"), "fresh evidence shows no stale note");
+  // Same ranking and score with a stale contribution: the page must say so, in the ranking and the next step.
+  const withStale = (stale) => {
+    const b = JSON.parse(JSON.stringify(bundle));
+    const sc = { subject: "gamma", score_milli: 50000, coverage_pct: 100, low_confidence: false, unknown: [],
+      contributions: [{ factor: "maturity", label: "measured", raw: 40, normalized: 40, weight: 1, weighted: 40, stale }] };
+    const ranked = { position: 1, tied_with_previous: false, score: sc };
+    b.whatif.report.ranking = [ranked];
+    b.whatif.report.next_action = { subject: "gamma", action: "resume", why_now: ["Ranked #1."], evidence_ids: [], estimated_factors: [], score: ranked };
+    b.whatif.report.alternatives = [];
+    return b;
+  };
+  const view = async (b) => {
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "wb-")), "page.html");
+    fs.writeFileSync(f, template.replace("null /*BUNDLE*/", JSON.stringify(b).replace(/</g, "\\u003c")));
+    await page.goto("file://" + f);
+    await page.locator("#tabs button", { hasText: "What-if" }).click();
+    return text("#detail");
+  };
+  const fresh = await view(withStale(false)), old = await view(withStale(true));
+  assert(!fresh.includes("stale evidence"), "fresh recommendation carries no stale note");
+  assert((old.match(/Rests on stale evidence: maturity/g) || []).length === 2, "stale note on the next step and the ranking row");
+  assert(old.includes("The score is not reduced for it.") && old.includes("Score 50.000"), "no invented penalty");
   assert.deepStrictEqual(errors, [], "no page errors");
   assert(requests.every((u) => u.startsWith("file:")), "no network requests: " + requests);
   await browser.close();

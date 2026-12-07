@@ -248,7 +248,7 @@ function renderProposals(box) {
   box.append(el("h3", "Owner decisions"), el("p", "Owner decisions are not shown: stored records carry no approved state.", "empty"));
 }
 const FIELDS = [["purpose", "Purpose"], ["goals", "Goals"], ["implementation_status", "Implementation status"], ["last_meaningful_activity", "Last meaningful activity"], ["completed", "Completed"], ["unfinished", "Unfinished"], ["blockers", "Blockers"], ["dependencies", "Dependencies"], ["decisions", "Decisions"], ["next_action", "Next action"]];
-const DORMANCY = { recent: "Recent activity.", dormant: "No recent work and no open intent on record. Whether it is dormant is your call.", dormant_with_open_intent: "No recent work, but a blocker, unfinished work or next action is still on record, so it is not abandoned.", unknown: "Not enough evidence to say." };
+const DORMANCY = { recent: "Recent activity.", dormant: "No recent work and no open intent on record. Whether it is dormant is your call.", dormant_with_open_intent: "No recent work, but a blocker, unfinished work or next action is still on record, so it is not abandoned.", dormant_intent_unchecked: "No recent work. Open intent (unfinished work, blockers, next action) was not checked, because a source that could hold it was not read. That is not the same as none on record.", unknown: "Not enough evidence to say." };
 function resumeItem(i) {
   const r = el("div", undefined, "row");
   r.append(badge(i.basis === "owner_stated" ? "approved" : i.basis), el("span", " " + i.text));
@@ -287,11 +287,14 @@ function feas(f) {
   if (f.state === "cyclic") return "Part of a cycle: " + f.cycle.join(" > ") + ".";
   return "Cannot tell: " + f.reasons.join("; ") + ".";
 }
+function staleFactors(s) { return s.contributions.filter((c) => c.stale).map((c) => c.factor.replace(/_/g, " ")); }
+function staleNote(s) { const f = staleFactors(s); return f.length ? "Rests on stale evidence: " + f.join(", ") + ". The score is not reduced for it." : null; }
 function rankRow(r) {
   const s = r.score, row = el("div", undefined, "row");
   row.append(el("strong", `#${r.position} ${s.subject}`), badge("inferred"));
   row.append(el("div", `Score ${scoreText(s)} over ${s.coverage_pct}% of the weight you configured${r.tied_with_previous ? " · tied with the one above" : ""}${s.low_confidence ? " · low confidence" : ""}`, "dim"));
   if (s.unknown.length) row.append(el("div", "Unknown, left out of the score: " + s.unknown.join(", "), "dim"));
+  const st = staleNote(s); if (st) { row.append(badge("stale")); row.append(el("div", st, "dim")); }
   return row;
 }
 function renderWhatIf(box) {
@@ -306,6 +309,7 @@ function renderWhatIf(box) {
     const n = rep.next_action;
     box.append(el("p", `Resume ${n.subject}.`));
     n.why_now.forEach((t) => box.append(el("p", t, "dim")));
+    const st = staleNote(n.score.score); if (st) box.append(el("p", st));
     if (n.estimated_factors.length) box.append(el("p", "Rests on estimates, not measurements: " + n.estimated_factors.join(", ") + ".", "dim"));
   } else box.append(el("p", rep.reason, "empty"));
   if (rep.alternatives.length) {

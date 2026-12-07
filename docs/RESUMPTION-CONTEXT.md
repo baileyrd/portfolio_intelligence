@@ -12,7 +12,7 @@ Each field is exactly one of:
 - `no_evidence`: nothing established; nothing is invented.
 - `source_unavailable`: nothing known and some sources could not be read, so absence proves nothing.
 
-`dormancy` is an advisory hint from the newest `last_meaningful_activity` evidence: `recent`, `dormant`, `dormant_with_open_intent` (a blocker, unfinished work or next action is still on record, so not abandoned) or `unknown`. `last_push` (repository metadata) is shown but never counts as meaningful activity. Nothing is classified, retired or scheduled.
+`dormancy` is an advisory hint from the newest `last_meaningful_activity` evidence: `recent`, `dormant`, `dormant_with_open_intent` (a blocker, unfinished work or next action is still on record, so not abandoned), `dormant_intent_unchecked` (old activity and nothing open found, but a source that could hold open intent was unavailable, so "none on record" is not claimed) or `unknown`. `last_push` (repository metadata) is shown but never counts as meaningful activity. Nothing is classified, retired or scheduled.
 
 ## Link material (D94)
 

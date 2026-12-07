@@ -1,5 +1,5 @@
 //! U3a: the grant-gated, read-only knowledge and memory readers, and the versioned policy (D113-D116).
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
@@ -178,6 +178,40 @@ fn memories_are_read_only_for_a_granted_scope_label() {
     );
 }
 
+/// Check that `observed_at` is present, a string and an RFC 3339 UTC second, then replace only its clock
+/// value so two calls that straddle a second still compare equal. A missing or malformed key fails.
+fn clock_blind(mut v: Value) -> Value {
+    let at = v["observed_at"]
+        .as_str()
+        .expect("observed_at must be a string");
+    let b = at.as_bytes();
+    let shape = b.len() == 20
+        && b.iter().enumerate().all(|(i, c)| match i {
+            4 | 7 => *c == b'-',
+            10 => *c == b'T',
+            13 | 16 => *c == b':',
+            19 => *c == b'Z',
+            _ => c.is_ascii_digit(),
+        });
+    assert!(
+        shape,
+        "observed_at must be YYYY-MM-DDTHH:MM:SSZ, got {at:?}"
+    );
+    v["observed_at"] = Value::String("<clock>".into());
+    v
+}
+
+#[test]
+fn a_missing_or_malformed_observed_at_is_not_normalized_away() {
+    let bad = |v: Value| std::panic::catch_unwind(|| clock_blind(v)).is_err();
+    assert!(bad(json!({"scopes": []})), "missing key");
+    assert!(bad(json!({"observed_at": null})), "null");
+    assert!(bad(json!({"observed_at": 5})), "not a string");
+    assert!(bad(json!({"observed_at": "yesterday"})), "bad format");
+    let ok = clock_blind(json!({"observed_at": "2026-12-04T09:30:00Z", "scopes": []}));
+    assert_eq!(ok["observed_at"], "<clock>");
+}
+
 #[test]
 fn denied_absent_and_empty_scopes_and_memories_give_identical_responses() {
     let db = store("same");
@@ -188,11 +222,7 @@ fn denied_absent_and_empty_scopes_and_memories_give_identical_responses() {
     let ghost = cli(&["knowledge-read", &db, &p, "ghost"]);
     let none = cli(&["knowledge-read", &db, &p, "nowhere"]);
     // `observed_at` is the wall clock, so two calls can straddle a second; everything else must match.
-    let same = |o: &std::process::Output| {
-        let mut v = json(o);
-        v["observed_at"] = Value::Null;
-        v
-    };
+    let same = |o: &std::process::Output| clock_blind(json(o));
     assert_eq!(same(&denied), same(&ghost));
     assert_eq!(same(&denied), same(&none));
     // Memories: a granted label whose search file is empty vs a label that is not granted.
@@ -202,8 +232,7 @@ fn denied_absent_and_empty_scopes_and_memories_give_identical_responses() {
     let (g, u) = (json(&granted), json(&ungranted));
     let strip = |mut v: Value| {
         v["scope"] = Value::Null;
-        v["observed_at"] = Value::Null; // the wall clock, which may differ by a second between calls
-        v
+        clock_blind(v)
     };
     assert_eq!(
         strip(g),

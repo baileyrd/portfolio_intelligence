@@ -420,14 +420,17 @@ fn resolve(path: &Path) -> Option<std::path::PathBuf> {
 ///
 /// Needs no token (D93): offline commands check stored documents without holding the credential.
 pub fn binding(config: &Path) -> Result<String> {
+    Ok(bound(config)?.1)
+}
+
+/// The configuration's source scope id and its sync binding, read once (D93).
+pub fn bound(config: &Path) -> Result<(String, String)> {
     let config: Config = serde_json::from_slice(&std::fs::read(config)?)?;
     if config.grant_revision.is_empty() {
         return Err("grant_revision must not be empty".into());
     }
-    Ok(sync_binding(
-        &github_policy(&config),
-        &config.grant_revision,
-    ))
+    let binding = sync_binding(&github_policy(&config), &config.grant_revision);
+    Ok((config.scope_id, binding))
 }
 
 /// `portfolio-city-v1` document for `web/city/` (contracts/v1/CITY.md),
