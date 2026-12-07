@@ -107,6 +107,14 @@ pub enum LoadError {
     Duplicate(String),
     /// Two manifest records for one path of one repository: which one is true is not decidable.
     DuplicateManifest(String, String),
+    /// Two records for one source file path in a source bundle.
+    DuplicateFile(String),
+    /// A source path that is absolute, empty or leaves the repository.
+    UnsafePath(String),
+    /// More source files than the bound allows.
+    TooManyFiles(usize),
+    /// A stored graph whose indexes point outside its own tables.
+    Corrupt,
 }
 
 impl std::fmt::Display for LoadError {
@@ -115,6 +123,10 @@ impl std::fmt::Display for LoadError {
             Self::Contract(c) => write!(f, "unsupported contract {c:?}; rebuild with impact-build"),
             Self::Digest => f.write_str("graph digest mismatch; the file was edited or corrupt"),
             Self::Duplicate(r) => write!(f, "repository {r:?} appears twice"),
+            Self::DuplicateFile(p) => write!(f, "source file {p:?} appears twice"),
+            Self::UnsafePath(p) => write!(f, "unsafe source path {p:?}"),
+            Self::TooManyFiles(n) => write!(f, "{n} source files exceeds the bound"),
+            Self::Corrupt => f.write_str("graph file is inconsistent; rebuild it"),
             Self::DuplicateManifest(r, p) => {
                 write!(f, "repository {r:?} has two manifest records for {p:?}")
             }

@@ -1,0 +1,59 @@
+# Code graph and callers query (version 1)
+
+Mill Board #1719 slice 2 (D139, D149, D150). Additive: no existing contract, fixture or schema changes. Code: [`portfolio_domain::code`](../../crates/portfolio-domain/src/code.rs) (scanner) and [`portfolio_app::code_graph`](../../crates/portfolio-app/src/code_graph.rs). Contract ids `portfolio-source-bundle-v1` (input), `portfolio-code-graph-v1` (stored graph) and, for answers, `portfolio-impact-query-v1` (see [IMPACT-QUERY.md](IMPACT-QUERY.md)). Fixtures: [`fixtures/code/`](../../fixtures/code/).
+
+Layer 2 of the repo map: symbols inside one repository and who calls or uses them. Advisory and read-only (D1, D9); nothing acts on a result. Layer 1 (repository and crate dependencies) is [IMPACT-QUERY.md](IMPACT-QUERY.md).
+
+## Boundary
+
+Offline, no token, no new dependency. Source text is untrusted evidence (D11): it is lexed and shallowly parsed by a hand-written scanner, never compiled, expanded or executed, and no `mod` file is followed. The graph is derived data, rebuildable from the bundle alone. Rust only; one repository per graph.
+
+## Bundle (`portfolio-source-bundle-v1`)
+
+`{contract, repository_id, commit, files: [{path, text}]}`: one repository at one exact commit. Paths are repository-relative with `/`; an absolute, empty or `..` path, a repeated path and more than 5000 files are refused. A file over 256 KiB is not scanned and becomes a gap. Unknown fields and a foreign contract are refused.
+
+`portfolio-cli code-bundle DIR REPOSITORY_ID COMMIT OUTPUT_JSON` makes the file from an operator's local directory. It reads `*.rs` files only, skips symlinks, hidden directories and `target`, runs no git and no network, and writes in path order. A file that is too large, not UTF-8 or unreadable is listed under `skipped` in the report and in the bundle's optional `skipped: [{path, why}]` list, and the exit status is 2 (the bundle is still written). `code-graph-build` turns each skipped entry into a gap, so the graph and its answers are never `complete` without those files. The output may not be, or link to, any scanned file (exit 1, nothing written). The commit is what the operator says it is.
+
+## Graph file (`portfolio-code-graph-v1`)
+
+`{contract, analyzer, built_at, digest, repository_id, commit, files, symbols, edges, gaps}`, written whole through a temporary file and rename.
+
+- `files`: `{path, sha256}` of every bundle file.
+- `symbols`: `{kind, name, path, file, line}`, sorted. `kind` is `module`, `fn`, `method`, `struct`, `enum`, `trait`, `type`, `const`, `static`, `macro` or `impl`. `path` is crate, module, enclosing type or trait, then name, joined by `::`. Crate and module come from the file path alone (`crates/a-b/src/x/y.rs` is `a_b::x::y`); no manifest is read.
+- `edges`: `{from, to, kind, resolution, file, line}`, indexes into `symbols`. `kind` is `call`, `method`, `macro` or `use`. Edges at file level come from the file's module symbol.
+- `gaps`: `{path, line, what}` for a file that could not be scanned (unterminated string or block comment, over the size bound). A gap is never evidence of absence.
+- `digest` is SHA-256 over repository, commit, files, symbols, edges and gaps, so two builds of one bundle differ only in `built_at`. Loading checks the contract, recomputes the digest and checks every edge index: a foreign version, an edited file or a dangling index is refused, never upgraded or trusted (D21).
+
+## What the scanner finds, and what it does not
+
+Found: definitions with their enclosing modules, impls and traits; calls (`f()`, `Type::f()`), method calls (`.f()`), macro calls and path uses, each attributed to the enclosing function, method or item. `use` aliases and glob imports are read for resolution. Scopes are not tracked: an alias imported to two different paths in one file is not resolved through either, and such calls fall back to name-based resolution. Comments, strings, raw strings, char literals, lifetimes and attributes are not code.
+
+Not found: calls made by macro expansion or generated code, trait-object and generic dispatch to a specific impl, closures stored and called later, anything outside the bundle (standard library and other crates are not edges), and enum variants (a use of `Kind::A` is a use of `Kind`). Known limits of the std-only scanner (it is a lexer plus a small item parser, not a compiler front end): const generic arguments written as braced expressions or array types (`take::<{ size() }>()`, `run::<[u8; 4]>()`, `impl S<{ 1 }>`) are not parsed fully, so calls inside them or on such impls can be missed. The scanner recognizes these forms and records a gap (`unsupported generic arguments`) at the line, so the graph and every answer from it is not `complete`; a fresh answer with no gaps still means only that no recorded limit applies, never that callers are exhaustively listed. A comparison written `a <{ b }` is flagged too, which only adds a gap. A parser crate or SCIP ingest (D140) would close these and is the owner's call. Local variables are told apart from items only by naming (a lowercase bare word with no call is skipped).
+
+## Resolution: every edge is inferred
+
+No edge is observed. `resolution` says how strongly a reference was tied to a definition:
+
+- `qualified`: the segment before the name matched (`Type::name`, `module::name`, a `use` path, `Self::name`, or a glob import's last segment).
+- `scope`: a bare name defined in the same module.
+- `name`: a bare name only. Every definition of that name is a candidate, so a `name` edge may point at the wrong one, and a method call (`.f()`) is always `name` or `scope`.
+
+Ambiguous names keep all candidates; nothing is dropped to look tidier.
+
+## Commands
+
+`portfolio-cli code-graph-build SOURCE_BUNDLE GRAPH_JSON [--now RFC3339]` writes the graph and prints `{schema_version, contract, output, digest, commit, files, symbols, edges, gaps}`. The output may not be the bundle or a link to it. Exit 1 on any error, with no file written.
+
+`portfolio-cli callers GRAPH_JSON SYMBOL [--current COMMIT] [--direction callers|callees]` prints the answer. `SYMBOL` is a `::` path matched against the end of each symbol path (`Graph::build` and `depgraph::Graph::build` both work); every match is answered separately.
+
+## Answer
+
+`{contract, graph_digest, built_at, repository_id, commit, freshness, current?, matches, gaps, complete}`. Each match is `{symbol: {path, kind, file, line}, related: [{path, kind, reference, resolution, file, line}]}`, sorted.
+
+- `commit` is what the graph was built from. `freshness` compares it with the caller's `--current`: `fresh` (equal), `stale` (different; `current` shows it) or `unchecked` (none given). No `--current` is never treated as fresh.
+- `complete` is true only when `freshness` is `fresh` and `gaps` is empty. It does not mean the edges are exact: they stay inferred.
+- Exit 0 when `complete`; 2 when valid but not complete; 1 on error. An unknown symbol, a foreign or edited graph, an unreadable file and an unknown flag are errors with a stderr message and no stdout, never an empty success.
+
+## Not covered
+
+Grant filtering (D20, D43): the graph is an operator-owned local file and these commands read no registry, as for [IMPACT-QUERY.md](IMPACT-QUERY.md); it must be added before any MCP or shared surface. Also not covered: other languages, a live source producer, `change_impact` and the MCP tool (slice 3), a parser crate or compiler-backed index (D140), and a graph database (D136).
