@@ -2,13 +2,16 @@
 //! One file at one pinned commit, located by commit -> tree chain -> blob and bracketed
 //! by an identity check of the stable repository ID (M2). Only the blob is hash-checked;
 //! the commit and trees are trusted on the SHAs GitHub echoes. No `/contents`, raw, archive,
-//! recursive-tree or directory-discovery fallback; symlinks and submodules are refused.
+//! recursive-tree or archive fallback; symlinks and submodules are refused. `list_pinned` is
+//! the one directory discovery: a single non-recursive tree per directory, same fence (D155).
 use super::{
     gitobject::{base64_decode, blob_id},
     incremental::unambiguous_value,
     plain, GitHubAccess, GitHubAdapter, GitHubClock, GitHubPacer, GitHubTransport,
 };
-use portfolio_app::content::{ContentRead, ContentReadPort};
+use portfolio_app::content::{
+    ContentRead, ContentReadPort, DirEntry, EntryKind, ListOutcome, ListRequest, TreeListPort,
+};
 use portfolio_domain::{
     content::{ContentFile, ContentOutcome},
     source::SourceReadError,
@@ -124,6 +127,90 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock, P: GitHubPacer>
         })
     }
 
+    /// C1: the root tree SHA of an exact commit. `None` is an absent commit.
+    fn root_tree(&self, route: &Route, commit: &str, revision: &str) -> Result<Option<String>> {
+        let path = format!("{}/git/commits/{commit}", route.prefix);
+        let Some(value) = self.json(&path, revision)? else {
+            return Ok(None);
+        };
+        let root = str_at(&value["tree"], "sha")?;
+        if str_at(&value, "sha")? != commit || !hex40(root) {
+            return Err(SourceReadError::Unavailable);
+        }
+        Ok(Some(root.to_owned()))
+    }
+    /// C2: one non-recursive tree. Omitted or true `truncated` means the listing is incomplete.
+    fn tree(&self, route: &Route, sha: &str, revision: &str) -> Result<Value> {
+        let path = format!("{}/git/trees/{sha}", route.prefix);
+        let value = self
+            .json(&path, revision)?
+            .ok_or(SourceReadError::Unavailable)?;
+        if value["tree"].as_array().is_none()
+            || value["truncated"] != false
+            || str_at(&value, "sha")? != sha
+        {
+            return Err(SourceReadError::Unavailable);
+        }
+        Ok(value)
+    }
+
+    /// Entries of one directory at one pinned commit: C1, then one tree per path segment.
+    fn list_pinned(
+        &self,
+        route: &Route,
+        request: &ListRequest,
+        revision: &str,
+    ) -> Result<ListOutcome> {
+        let Some(mut tree) = self.root_tree(route, request.commit, revision)? else {
+            return Ok(ListOutcome::Missing);
+        };
+        let segments = request.dir.split('/').filter(|s| !s.is_empty());
+        for segment in segments {
+            let value = self.tree(route, &tree, revision)?;
+            let mut found = value["tree"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|e| e["path"] == segment);
+            let (entry, extra) = (found.next(), found.next());
+            let Some(entry) = entry else {
+                return Ok(ListOutcome::Missing);
+            };
+            if extra.is_some() || !hex40(str_at(entry, "sha")?) {
+                return Err(SourceReadError::Unavailable);
+            }
+            if (str_at(entry, "mode")?, str_at(entry, "type")?) != ("040000", "tree") {
+                return Ok(ListOutcome::Missing);
+            }
+            tree = str_at(entry, "sha")?.to_owned();
+        }
+        let value = self.tree(route, &tree, revision)?;
+        let mut out: Vec<DirEntry> = Vec::new();
+        for e in value["tree"].as_array().into_iter().flatten() {
+            let (name, mode, kind) = (str_at(e, "path")?, str_at(e, "mode")?, str_at(e, "type")?);
+            if !hex40(str_at(e, "sha")?) {
+                return Err(SourceReadError::Unavailable);
+            }
+            let kind = match (mode, kind) {
+                _ if !plain(name) => EntryKind::Unsupported,
+                ("040000", "tree") => EntryKind::Dir,
+                ("100644" | "100755", "blob") => EntryKind::File {
+                    size: e["size"].as_u64().ok_or(SourceReadError::Unavailable)?,
+                },
+                _ => EntryKind::Unsupported,
+            };
+            out.push(DirEntry {
+                name: name.to_owned(),
+                kind,
+            });
+        }
+        out.sort_by(|a, b| a.name.cmp(&b.name));
+        if out.windows(2).any(|w| w[0].name == w[1].name) {
+            return Err(SourceReadError::Unavailable);
+        }
+        Ok(ListOutcome::Entries(out))
+    }
+
     /// C1-C3 for one file. Absent or unsupported states are outcomes; failures are errors.
     fn read_pinned(
         &self,
@@ -131,28 +218,16 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock, P: GitHubPacer>
         request: &ContentRead,
         revision: &str,
     ) -> Result<ContentOutcome> {
-        let commit_path = format!("{}/git/commits/{}", route.prefix, request.commit);
-        let Some(commit) = self.json(&commit_path, revision)? else {
+        let Some(root) = self.root_tree(route, request.commit, revision)? else {
             return Ok(ContentOutcome::Missing);
         };
-        let root = str_at(&commit["tree"], "sha")?;
-        if str_at(&commit, "sha")? != request.commit || !hex40(root) {
-            return Err(SourceReadError::Unavailable);
-        }
         let segments: Vec<&str> = request.path.split('/').collect();
-        let mut tree = root.to_owned();
+        let mut tree = root;
         for (i, segment) in segments.iter().enumerate() {
-            let path = format!("{}/git/trees/{tree}", route.prefix);
-            let value = self
-                .json(&path, revision)?
-                .ok_or(SourceReadError::Unavailable)?;
+            let value = self.tree(route, &tree, revision)?;
             let entries = value["tree"]
                 .as_array()
                 .ok_or(SourceReadError::Unavailable)?;
-            // Omitted or true `truncated` means the listing is incomplete.
-            if value["truncated"] != false || str_at(&value, "sha")? != tree {
-                return Err(SourceReadError::Unavailable);
-            }
             let mut found = entries.iter().filter(|e| e["path"] == *segment);
             let (Some(entry), None) = (found.next(), found.next()) else {
                 // No entry is absence; two entries of one name are an ambiguous listing.
@@ -250,6 +325,27 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock, P: GitHubPacer> Conten
         }
         self.fenced(&route, &revision, || {
             self.read_pinned(&route, request, &revision)
+        })
+    }
+}
+
+impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock, P: GitHubPacer> TreeListPort
+    for GitHubAdapter<T, A, C, P>
+{
+    /// One directory of one pinned commit, behind the same identity fence and per-call grant
+    /// as `read`. `dir` is `""` for the root. Never recursive (D63, D155).
+    fn list(&self, request: &ListRequest) -> Result<ListOutcome> {
+        if request.scope != &self.policy.scope || !hex40(request.commit) {
+            return Err(SourceReadError::Unauthorized);
+        }
+        let revision = self.revision()?;
+        let route = self.route(request.repository_id)?;
+        let segments: Vec<&str> = request.dir.split('/').filter(|s| !s.is_empty()).collect();
+        if segments.len() > MAX_DEPTH || !segments.iter().all(|s| plain(s)) {
+            return Ok(ListOutcome::Missing);
+        }
+        self.fenced(&route, &revision, || {
+            self.list_pinned(&route, request, &revision)
         })
     }
 }
