@@ -8,7 +8,7 @@ Principle (Nano, 2026-12-07): each kind of fact has one owner. GitHub owns which
 
 - **Read-only**: owned elsewhere; PI reads it behind a port and never writes it (D1, D9).
 - **Cache**: a copy of a read-only source kept for audit and offline use. Never an authority; may lag; a refetch or re-import replaces nothing that was preserved.
-- **Derived**: computed by PI from read-only data and caches. Deleting it loses nothing: it is rebuilt from the same inputs.
+- **Derived**: computed by PI from read-only data and caches. Deleting it loses nothing: it is rebuilt from the same inputs, which are preserved caches.
 - **Owned**: written only by PI, and not recomputable from another system (operator config, PI's own proposal history).
 
 ## 2. Data sets
@@ -22,8 +22,10 @@ Principle (Nano, 2026-12-07): each kind of fact has one owner. GitHub owns which
 | Sync store (pages, checkpoints, inputs; GITHUB-SYNC) | SQLite | Cache | GitHub. Distinct past versions are kept as evidence; a refetch gives only the current state |
 | Knowledge store (documents, revisions, tombstones; D95/D96) | SQLite | Cache | operator's export files; digest-only unless `--retain-original` |
 | Evidence store (LEDGER-EVIDENCE, #1697; D100-D102) | SQLite | Cache | operator's Ledger exports; Ledger stays the authority |
-| Registry snapshots, claims, links, conflicts (v1/v2) | SQLite | Derived | sync store and fixtures |
-| Development snapshots, `derive` output (activity, dormancy and link candidates) | SQLite and files | Derived | sync store |
+| Registry snapshots: exact published bytes, lineage, original artifacts, identity crosswalks (PERSISTENCE) | SQLite | Cache | published inputs, kept as evidence; includes claims and verified decisions supplied by publication that no other store can recover |
+| Registry relational projections and queries (v1/v2) | SQLite | Derived | the preserved snapshots (`rebuild`) |
+| Development snapshots and history (commits, releases, PR metadata; GITHUB-DEVELOPMENT, D90) | SQLite | Cache | GitHub; append-only, a refetch cannot reproduce an earlier observation |
+| `derive` output (activity, dormancy and link candidates) | files | Derived | development snapshots, registry, config |
 | Scores, what-ifs, priority report, similarity, duplicates, capability and resume views | computed | Derived | registry, caches |
 | Workbench bundle, `agent-query` and MCP answers | files or computed | Derived | the above |
 | City view | files | Derived, paused (D103) | GitHub |
@@ -44,7 +46,7 @@ Nothing else is stored. PI keeps no project list, no repo list, no decision text
 
 ## 4. Until Mill Board #1716 lands
 
-Nothing changes (D137). The sync config (`allowed_owners`, `organizations`, `public_users`, `repositories`) remains the only repo source and is labelled interim. #1716 is still a design in a draft PR, so no board repo list exists to read. After #1716, the board list becomes the input and PI's config keys narrow to evidence scope and grants.
+Nothing changes (D144). The sync config (`allowed_owners`, `organizations`, `public_users`, `repositories`) remains the only repo source and is labelled interim. #1716 is still a design in a draft PR, so no board repo list exists to read. After #1716, the board list becomes the input and PI's config keys narrow to evidence scope and grants.
 
 ## 5. Proposed build slices (after approval)
 
@@ -55,11 +57,11 @@ Nothing changes (D137). The sync config (`allowed_owners`, `organizations`, `pub
 
 ## 6. Questions for Nano
 
-- **Q-A (answered, D138).** a) Keep D1, D22 and D100 as written; this note only adds the board as the repo list source, and PI discovery keeps evidence only.
+- **Q-A (answered, D145).** a) Keep D1, D22 and D100 as written; this note only adds the board as the repo list source, and PI discovery keeps evidence only.
 - **Q-B. Live Mill Board read?** a) Port with file/fixture transport only (D99 pattern). b) Live MCP client. c) Live API client. Recommend a); a live transport is a separate decision with its auth.
 - **Q-C. Wheelhouse tab input?** a) Existing workbench or `agent-query` output, no new contract. b) New additive contract (version decision, D21). Recommend a).
 - **Q-D. Handoff store.** It is the one PI store of its own output history. Keep it as owned (recommended), or treat proposals as derived and rebuildable? Recommend owned: refusals and proposals cannot be recomputed after inputs change.
-- **Q-E (decided as default, D136).** Absent repos show `unassigned`; accepted recommendations are cited, not stored.
+- **Q-E (decided as default, D143).** Absent repos show `unassigned`; accepted recommendations are cited, not stored.
 
 ## 7. Out of scope
 

@@ -1,0 +1,69 @@
+{
+  "contract": "portfolio-cargo-bundle-v1",
+  "repositories": [
+    {
+      "repository_id": "r1",
+      "commit": "c1",
+      "paths": [
+        "Cargo.toml",
+        "crates/app/Cargo.toml",
+        "crates/app/src/main.rs",
+        "crates/app/tests/smoke.rs",
+        "crates/core/Cargo.toml",
+        "crates/core/src/lib.rs",
+        "nested/Cargo.toml",
+        "nested/inner/Cargo.toml",
+        "nested/inner/src/lib.rs",
+        "tools/cli/Cargo.toml",
+        "tools/cli/src/main.rs"
+      ],
+      "manifests": [
+        {
+          "path": "Cargo.toml",
+          "blob_id": "blob:Cargo.toml",
+          "text": "# Virtual workspace: no [package]\n[workspace]\nmembers = [\"crates/*\", \"tools/cli\", \"tools/ghost\"]\nexclude = [\"crates/skip\"]\n\n[workspace.dependencies]\nserde = { version = \"1\", features = [\"derive\"] }\nlocal-core = { path = \"crates/core\" }\n"
+        },
+        {
+          "path": "crates/app/Cargo.toml",
+          "blob_id": "blob:crates/app/Cargo.toml",
+          "text": "[package]\nname = \"vn-app\"\n\n[dependencies]\nvn-core = { path = \"../core\" }\njson = { package = \"serde_json\", version = \"1\" }\n\n[dev-dependencies]\npretty_assertions = \"1\"\n"
+        },
+        {
+          "path": "crates/core/Cargo.toml",
+          "blob_id": "blob:crates/core/Cargo.toml",
+          "text": "[package]\nname = \"vn-core\"\nversion = \"0.1.0\"\n\n[dependencies]\nserde.workspace = true\n"
+        },
+        {
+          "path": "nested/Cargo.toml",
+          "blob_id": "blob:nested/Cargo.toml",
+          "text": "[workspace]\nmembers = [\"inner\"]\n"
+        },
+        {
+          "path": "nested/inner/Cargo.toml",
+          "blob_id": "blob:nested/inner/Cargo.toml",
+          "text": "[package]\nname = \"vn-inner\"\n\n[dependencies]\nvn-core = { path = \"../../crates/core\" }\nvn-lost = { path = \"../../crates/lost\" }\n"
+        },
+        {
+          "path": "tools/cli/Cargo.toml",
+          "blob_id": "blob:tools/cli/Cargo.toml",
+          "text": "[package]\nname = \"vn-cli\"\n\n[dependencies]\nvn-app = { path = \"../../crates/app\" }\noutside = { path = \"../../../escape\" }\n"
+        }
+      ]
+    },
+    {
+      "repository_id": "r2",
+      "commit": "c1",
+      "paths": [
+        "Cargo.toml",
+        "src/main.rs"
+      ],
+      "manifests": [
+        {
+          "path": "Cargo.toml",
+          "blob_id": "blob:Cargo.toml",
+          "text": "[package]\nname = \"consumer\"\n\n[dependencies]\nvn-core = \"0.1\"\nserde = \"1\"\n"
+        }
+      ]
+    }
+  ]
+}
