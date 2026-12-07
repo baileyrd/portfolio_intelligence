@@ -1,6 +1,6 @@
 # Live bundle producer: design note (Mill Board #1742)
 
-Status: proposal, docs only. It is not the live authorization #1742 needs before any build (D142, D149, D153). No code until Nano answers Q48. Follows [CODE-GRAPH-PROPOSAL.md](CODE-GRAPH-PROPOSAL.md) §4 and [contracts/v1/CODE-GRAPH.md](../contracts/v1/CODE-GRAPH.md).
+Status: proposal, docs only. Merging this note authorizes no code, no token use and no live access. Cohort, token scope, the first live run, any scheduled refresh and the parser choice (#1743) are not decided here; they stay open (Q48, Q49, #1743). The only owner answer this note relies on is relayed from outside the PR thread: Nano replied "1. A. Go" to the scope offer in the project thread on 2026-12-07, recorded as D155. It states item 1 only (tree listing option A, §4); everything else below is proposal. Follows [CODE-GRAPH-PROPOSAL.md](CODE-GRAPH-PROPOSAL.md) §4 and [contracts/v1/CODE-GRAPH.md](../contracts/v1/CODE-GRAPH.md).
 
 ## 1. Goal
 
@@ -63,7 +63,7 @@ Recommendation A: it keeps discovery inside the fenced adapter and the omission 
 
 Parser or SCIP (#1743), non-Rust languages, any write path to a repository (D9), a daemon, webhook or schedule (Q49, D154(4)), a stored graph database (D136, only if queries need it), cohort-wide fan-out in one command (a shell loop over the allowlist is enough until two real call sites say otherwise).
 
-## 7. Slices (each waits on Q48)
+## 7. Slices (proposed; each needs its own approval, the live ones Q48)
 
 1. `list_tree` on the port plus the adapter implementation, with fixture tests over recorded responses (no network in CI).
 2. `code-bundle-live` for one repository: tree walk, fetch, skips, atomic write.
@@ -71,7 +71,7 @@ Parser or SCIP (#1743), non-Rust languages, any write path to a repository (D9),
 
 ## 8. Decisions needed from Nano
 
-1. **Q48, blocks code:** the live go. Which repositories (this repo's Layer 2 first, then Layer 1 manifests for the cohort), and which token scope (fine-grained, Metadata read and Contents read, read-only, operator-supplied). Without it nothing here is built.
-2. **Tree listing:** option A (new `list_tree` port method) or B (operator-supplied path list). Recommended: A.
-3. **Skips:** source bundle uses its existing `skipped` field, Cargo bundle uses omit-from-`manifests` plus refuse-on-partial-listing, no sidecar (D154(3) would be amended). Recommended: yes.
-4. **Q49, non-blocking:** refresh stays an explicit operator run (default).
+1. **Q48, open:** the live go. Which repositories (this repo's Layer 2 first, then Layer 1 manifests for the cohort), which token scope (fine-grained, Metadata read and Contents read, read-only, operator-supplied) and who runs it. Proposed, not decided; nothing live happens without it.
+2. **Tree listing: answered** (relayed, D155): option A, a new `list_tree` port method.
+3. **Skips:** source bundle uses its existing `skipped` field, Cargo bundle uses omit-from-`manifests` plus refuse-on-partial-listing, no sidecar (would amend D154(3)). Proposed, not yet recorded as decided.
+4. **Q49, open, non-blocking:** refresh stays an explicit operator run (default D154(4)); a scheduled refresh would be a separate decision.
