@@ -1,6 +1,6 @@
 # Repo map and code graph proposal (#1719)
 
-Status: **proposal, docs only.** Nothing here is approved and no code follows until the owner approves the slice plan. Recorded so far: D136 (a graph database may be added if needed), D137 (pilot scope) and D138 (query surface). Still open: the Layer 2 extraction method (section 7). Storage, freshness and refresh are defaults to record once the owner answers.
+Status: **proposal, docs only.** Nothing here is approved and no code follows until the owner approves the slice plan. Recorded: D136 (a graph database may be added if needed), D137 (pilot scope), D138 (query surface), D139 (build our own, adopt no external product) and D140 (default: std-only scanner first). Storage, freshness and refresh are defaults still to record once the owner approves slice 1.
 
 Intent: an orchestrator or expert agent asks PI what a change will touch before making it. Answers are derived, rebuildable from the repos alone, read-only, and stamped with the commit they were built from.
 
@@ -27,7 +27,7 @@ Scope: Rust only; definitions, `use` and path references, and calls resolved by 
 | c. Ingest rust-analyzer or SCIP output as an operator-supplied index file | Best precision; PI executes nothing (D11 holds); same shape as the Ledger export (D99-D101) | Producing the index runs build scripts and proc macros on the operator's machine, outside PI; needs a format reader |
 | d. Adopt Graphify, Omnigraph, GitNexus or CodeGraphContext | Mature tooling | A graph store is now permitted if needed, but a product still has to pass D12 (check existing capability first), D14 (justified dependency) and D1 (sovereignty); not evaluated for licence or footprint here |
 
-Recommendation: **a** for the first slice, behind a port so **c** can replace or complement it later. Adopt none of **d** yet: D136 allows a graph database if needed, so revisit once slice 2 shows where SQLite tables stop being enough (multi-hop caller queries are the likely trigger). An operator can run those tools outside PI and compare meanwhile. Before building, check Rusty Mill and Converge for reusable dependency-impact code (D12).
+**Decided:** D139, the owner wants PI's own implementation of what GitNexus and Graphify provide, so **d** is out. D140 (default): **a** for the first slice, behind a port so **b** or **c** can replace or complement it later under D14. Earlier recommendation, kept for the record: adopt none of **d**: D136 allows a graph database if needed, so revisit once slice 2 shows where SQLite tables stop being enough (multi-hop caller queries are the likely trigger). An operator can run those tools outside PI and compare meanwhile. Before building, check Rusty Mill and Converge for reusable dependency-impact code (D12).
 
 ## 4. Storage, freshness, refresh
 
@@ -49,7 +49,7 @@ Requests: `impact{repo, package}` (Layer 1), `callers{repo, symbol}` (Layer 2). 
 
 ## 7. Decisions for the owner
 
-1. **Layer 2 extraction (open):** a (recommended), b, c, or d. Brings or avoids a dependency family.
+1. **Layer 2 extraction: decided, D139 and D140.** Build our own; scanner first. A parser crate (b) or SCIP ingest (c) still needs an owner decision when precision requires it.
 2. **Query surface: decided, D138.** Additive contract plus read-only CLI.
 3. **Repos first: decided, D137.** Layer 1 across the existing cohort, Layer 2 on this repo.
 
