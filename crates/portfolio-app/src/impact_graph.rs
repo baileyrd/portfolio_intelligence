@@ -249,6 +249,72 @@ impl GraphDoc {
     }
 }
 
+/// The part of a graph a reader may see: repositories outside `allow` vanish with their nodes and every
+/// edge touching them, and the digest is recomputed, so nothing of a hidden repository is counted or
+/// hinted at (D43). The input must already be verified.
+pub fn restrict(doc: &GraphDoc, allow: &dyn Fn(&str) -> bool) -> GraphDoc {
+    let repositories: Vec<Stamp> = doc
+        .repositories
+        .iter()
+        .filter(|s| allow(&s.repository_id))
+        .cloned()
+        .collect();
+    let nodes: Vec<NodeRec> = doc
+        .nodes
+        .iter()
+        .filter(|n| allow(&n.repository_id))
+        .cloned()
+        .collect();
+    let edges = visible_edges(&doc.edges, allow);
+    GraphDoc {
+        digest: digest(&repositories, &nodes, &edges),
+        repositories,
+        nodes,
+        edges,
+        ..doc.clone()
+    }
+}
+
+/// Edges of the readable repositories as a graph built without the hidden ones would have them. A name
+/// match that resolved only to hidden packages was an external dependency there, so it becomes one
+/// again; otherwise the digest would change with hidden-only package names (D43).
+fn visible_edges(edges: &[Edge], allow: &dyn Fn(&str) -> bool) -> Vec<Edge> {
+    use crate::depgraph::{Basis, Target};
+    let mut kept: Vec<Edge> = Vec::new();
+    let mut hidden_names: Vec<Edge> = Vec::new();
+    for e in edges.iter().filter(|e| allow(&e.from.repository_id)) {
+        match &e.to {
+            Target::Node(n) if !allow(&n.repository_id) => {
+                if e.basis == Basis::NameMatch {
+                    hidden_names.push(Edge {
+                        to: Target::External(n.package.clone()),
+                        ..e.clone()
+                    });
+                }
+            }
+            _ => kept.push(e.clone()),
+        }
+    }
+    // Same declaration (source line, kind, condition): keep the external form only when no readable
+    // package of that name remains to take its place.
+    for ext in hidden_names {
+        let same = |k: &Edge| {
+            k.from == ext.from
+                && k.path == ext.path
+                && k.line == ext.line
+                && k.kind == ext.kind
+                && k.cfg == ext.cfg
+                && k.basis == ext.basis
+        };
+        if !kept.iter().any(same) {
+            kept.push(ext);
+        }
+    }
+    kept.sort();
+    kept.dedup();
+    kept
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Direction {
     Dependents,

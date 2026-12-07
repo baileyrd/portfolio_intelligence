@@ -25,6 +25,7 @@ struct LocalReadPolicy {
     memory_scopes: Vec<String>,
     handoff_repositories: Vec<String>,
     evidence_scopes: Vec<String>,
+    impact_repositories: Vec<String>,
 }
 impl RegistryAccess for LocalReadPolicy {
     fn can_read(&self, source: &SourceRef) -> bool {
@@ -44,6 +45,8 @@ struct PolicyV2 {
     handoff_repositories: Vec<String>,
     #[serde(default)]
     evidence_scopes: Vec<String>,
+    #[serde(default)]
+    impact_repositories: Vec<String>,
 }
 /// Parse a policy: a bare array (v1) or a `portfolio-read-policy-v2` object. Any other contract
 /// version, unknown field or shape is refused (D21).
@@ -56,6 +59,7 @@ fn parse_policy(bytes: &[u8]) -> Result<LocalReadPolicy> {
             memory_scopes: Vec::new(),
             handoff_repositories: Vec::new(),
             evidence_scopes: Vec::new(),
+            impact_repositories: Vec::new(),
         });
     }
     let v2: PolicyV2 = serde_json::from_value(value)?;
@@ -68,6 +72,7 @@ fn parse_policy(bytes: &[u8]) -> Result<LocalReadPolicy> {
         memory_scopes: v2.memory_scopes,
         handoff_repositories: v2.handoff_repositories,
         evidence_scopes: v2.evidence_scopes,
+        impact_repositories: v2.impact_repositories,
     })
 }
 /// Read an approved POLICY_JSON. A `*.draft.json` file from `policy` is refused: saving the
@@ -184,7 +189,7 @@ fn run() -> Result<i32> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.is_empty() || args == ["--help"] {
         println!(
-            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | agent-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON [CONFIG_JSON DERIVED_JSON] | mcp-serve DATABASE REGISTRY_ID POLICY_JSON [KNOWLEDGE EFFECTIVE STALE_BEFORE] | workbench DATABASE REGISTRY_ID POLICY_JSON OUTPUT_HTML [KNOWLEDGE EFFECTIVE STALE_BEFORE] | plan-preview DATABASE REGISTRY_ID POLICY_JSON SELECTION_JSON BOARD_JSON | extract CONFIG_JSON OUTPUT_JSON | policy CONFIG_JSON SYNC_DATABASE EXTRACTION_JSON DRAFT_JSON | publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE | activity CONFIG_JSON DATABASE OUTPUT_JSON | development CONFIG_JSON DATABASE OUTPUT_JSON [HISTORY_DATABASE] | derive CONFIG_JSON DEVELOPMENT_JSON REGISTRY_DATABASE REGISTRY_ID POLICY_JSON OUTPUT_JSON [--window-days N] [--now RFC3339] | impact-build BUNDLE_JSON GRAPH_JSON [--now RFC3339] | impact GRAPH_JSON REPOSITORY_ID PACKAGE [--current CURRENT_JSON] [--direction dependents|dependencies] | code-bundle DIR REPOSITORY_ID COMMIT OUTPUT_JSON | code-graph-build SOURCE_BUNDLE GRAPH_JSON [--now RFC3339] | callers GRAPH_JSON SYMBOL [--current COMMIT] [--direction callers|callees] | city CONFIG_JSON DATABASE [ACTIVITY_JSON] | recommend CANDIDATES_JSON FACTS_JSON DECISIONS_JSON POLICY_JSON CONTRACT_A CONTRACT_B | propose CANDIDATES_JSON FACTS_JSON DECISIONS_JSON POLICY_JSON CONTRACT_A CONTRACT_B OWNER_SYSTEM HANDOFF_DATABASE | proposals HANDOFF_DATABASE POLICY_JSON | resume INPUT_JSON | knowledge-read DATABASE POLICY_JSON [SCOPE_ID] | memory-read POLICY_JSON SEARCH_JSON MEMORY_SCOPE_ID | knowledge-import DATABASE SCOPE_ID FORMAT INPUT [--source-id ID] [--coverage unknown|complete] [--tombstone ID]... [--retain-original]"
+            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | agent-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON [CONFIG_JSON DERIVED_JSON] | mcp-serve DATABASE REGISTRY_ID POLICY_JSON [KNOWLEDGE EFFECTIVE STALE_BEFORE] | workbench DATABASE REGISTRY_ID POLICY_JSON OUTPUT_HTML [KNOWLEDGE EFFECTIVE STALE_BEFORE] | plan-preview DATABASE REGISTRY_ID POLICY_JSON SELECTION_JSON BOARD_JSON | extract CONFIG_JSON OUTPUT_JSON | policy CONFIG_JSON SYNC_DATABASE EXTRACTION_JSON DRAFT_JSON | publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE | activity CONFIG_JSON DATABASE OUTPUT_JSON | development CONFIG_JSON DATABASE OUTPUT_JSON [HISTORY_DATABASE] | derive CONFIG_JSON DEVELOPMENT_JSON REGISTRY_DATABASE REGISTRY_ID POLICY_JSON OUTPUT_JSON [--window-days N] [--now RFC3339] | impact-build BUNDLE_JSON GRAPH_JSON [--now RFC3339] | impact GRAPH_JSON REPOSITORY_ID PACKAGE [--current CURRENT_JSON] [--direction dependents|dependencies] | impact-serve CONFIG_JSON POLICY_JSON | code-bundle DIR REPOSITORY_ID COMMIT OUTPUT_JSON | code-graph-build SOURCE_BUNDLE GRAPH_JSON [--now RFC3339] | callers GRAPH_JSON SYMBOL [--current COMMIT] [--direction callers|callees] | city CONFIG_JSON DATABASE [ACTIVITY_JSON] | recommend CANDIDATES_JSON FACTS_JSON DECISIONS_JSON POLICY_JSON CONTRACT_A CONTRACT_B | propose CANDIDATES_JSON FACTS_JSON DECISIONS_JSON POLICY_JSON CONTRACT_A CONTRACT_B OWNER_SYSTEM HANDOFF_DATABASE | proposals HANDOFF_DATABASE POLICY_JSON | resume INPUT_JSON | knowledge-read DATABASE POLICY_JSON [SCOPE_ID] | memory-read POLICY_JSON SEARCH_JSON MEMORY_SCOPE_ID | knowledge-import DATABASE SCOPE_ID FORMAT INPUT [--source-id ID] [--coverage unknown|complete] [--tombstone ID]... [--retain-original]"
         );
         return Ok(0);
     }
@@ -254,6 +259,28 @@ fn run() -> Result<i32> {
                 name: "portfolio-intelligence",
                 version: env!("CARGO_PKG_VERSION"),
                 tools: agent_query::tool_specs(),
+                call: &call,
+            };
+            mcp::serve(&host, std::io::stdin().lock(), std::io::stdout().lock())?;
+            return Ok(0);
+        }
+        "impact-serve" if args.len() == 3 => {
+            // Graph files and policy are reread on every call: a rebuilt graph or revoked grant applies at once.
+            let call = |name: &str,
+                        a: &serde_json::Value|
+             -> std::result::Result<serde_json::Value, String> {
+                let run = || -> Result<serde_json::Value> {
+                    let policy = read_policy(&args[2])?;
+                    let loaded = impact::load(Path::new(&args[1]))?;
+                    let allow = |r: &str| policy.impact_repositories.iter().any(|g| g == r);
+                    Ok(portfolio_app::impact_tools::call(name, a, &loaded, &allow)?)
+                };
+                run().map_err(|e| e.to_string())
+            };
+            let host = mcp::Host {
+                name: "portfolio-intelligence-impact",
+                version: env!("CARGO_PKG_VERSION"),
+                tools: portfolio_app::impact_tools::tool_specs(),
                 call: &call,
             };
             mcp::serve(&host, std::io::stdin().lock(), std::io::stdout().lock())?;

@@ -18,3 +18,5 @@ Reuse decision (D14): `rusty_mcp_server` is not in this repository, its lockfile
 its footprint was not evaluated. The adapter is about 80 lines on `serde_json`, already a dependency.
 Swapping in a shared server later means replacing `portfolio_adapters::mcp` only; the tool definitions
 and call mapping live in `portfolio_app::agent_query`.
+
+A second, separate server, `impact-serve`, offers three read-only impact tools (`impact`, `callers`, `change_impact`) over operator-built graph files; see [IMPACT-TOOLS](../v1/IMPACT-TOOLS.md). It is not part of the tool list above.

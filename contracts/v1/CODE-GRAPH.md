@@ -56,4 +56,4 @@ Ambiguous names keep all candidates; nothing is dropped to look tidier.
 
 ## Not covered
 
-Grant filtering (D20, D43): the graph is an operator-owned local file and these commands read no registry, as for [IMPACT-QUERY.md](IMPACT-QUERY.md); it must be added before any MCP or shared surface. Also not covered: other languages, a live source producer, `change_impact` and the MCP tool (slice 3), a parser crate or compiler-backed index (D140), and a graph database (D136).
+Grant filtering (D20, D43): the graph is an operator-owned local file and these commands read no registry, as for [IMPACT-QUERY.md](IMPACT-QUERY.md); the MCP surface in [IMPACT-TOOLS.md](IMPACT-TOOLS.md) filters by grant. Also not covered: other languages, a live source producer, a parser crate or compiler-backed index (D140), and a graph database (D136).

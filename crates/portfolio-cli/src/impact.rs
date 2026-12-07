@@ -194,3 +194,33 @@ pub fn callers_command(args: &[String]) -> Result<(Value, bool)> {
     let complete = answer.complete;
     Ok((serde_json::to_value(answer)?, complete))
 }
+
+/// Load and verify the graph files a `portfolio-impact-config-v1` names. A missing, foreign or edited
+/// file is an error without its path, so an agent never learns the operator's file layout.
+pub fn load(config: &Path) -> Result<portfolio_app::impact_tools::Loaded> {
+    use portfolio_app::code_graph::CodeGraphDoc;
+    use portfolio_app::impact_tools::{Config, Loaded, CONFIG_CONTRACT};
+    let cfg: Config = serde_json::from_slice(&std::fs::read(config)?)?;
+    if cfg.contract != CONFIG_CONTRACT {
+        return Err(format!("impact config must declare contract {CONFIG_CONTRACT}").into());
+    }
+    let dir = config.parent().unwrap_or(Path::new("."));
+    let read = |p: &str| -> Result<Vec<u8>> {
+        std::fs::read(dir.join(p)).map_err(|_| "a configured graph file could not be read".into())
+    };
+    let graph = match &cfg.graph {
+        Some(p) => {
+            let doc: GraphDoc = serde_json::from_slice(&read(p)?)?;
+            doc.graph()?;
+            Some(doc)
+        }
+        None => None,
+    };
+    let mut code = Vec::new();
+    for p in &cfg.code_graphs {
+        let doc: CodeGraphDoc = serde_json::from_slice(&read(p)?)?;
+        doc.verify()?;
+        code.push(doc);
+    }
+    Ok(Loaded { graph, code })
+}
