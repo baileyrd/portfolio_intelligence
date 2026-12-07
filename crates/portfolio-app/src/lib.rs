@@ -16,6 +16,7 @@ pub mod evidence_read;
 pub mod github;
 pub mod handoff;
 pub mod impact_graph;
+pub mod impact_tools;
 pub mod knowledge_candidates;
 pub mod knowledge_import;
 pub mod knowledge_read;

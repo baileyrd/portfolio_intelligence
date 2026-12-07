@@ -249,6 +249,43 @@ impl GraphDoc {
     }
 }
 
+/// The part of a graph a reader may see: repositories outside `allow` vanish with their nodes and every
+/// edge touching them, and the digest is recomputed, so nothing of a hidden repository is counted or
+/// hinted at (D43). The input must already be verified.
+pub fn restrict(doc: &GraphDoc, allow: &dyn Fn(&str) -> bool) -> GraphDoc {
+    let repositories: Vec<Stamp> = doc
+        .repositories
+        .iter()
+        .filter(|s| allow(&s.repository_id))
+        .cloned()
+        .collect();
+    let nodes: Vec<NodeRec> = doc
+        .nodes
+        .iter()
+        .filter(|n| allow(&n.repository_id))
+        .cloned()
+        .collect();
+    let edges: Vec<Edge> = doc
+        .edges
+        .iter()
+        .filter(|e| {
+            allow(&e.from.repository_id)
+                && match &e.to {
+                    crate::depgraph::Target::Node(n) => allow(&n.repository_id),
+                    _ => true,
+                }
+        })
+        .cloned()
+        .collect();
+    GraphDoc {
+        digest: digest(&repositories, &nodes, &edges),
+        repositories,
+        nodes,
+        edges,
+        ..doc.clone()
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Direction {
     Dependents,
