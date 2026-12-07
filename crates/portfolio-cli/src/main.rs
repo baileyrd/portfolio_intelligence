@@ -82,6 +82,7 @@ use serde_json::json;
 mod handoff;
 mod knowledge;
 mod live;
+mod serve;
 use std::path::{Path, PathBuf};
 /// Refuse an output path that is, or links to, any file the command read: a read-only command must not
 /// overwrite its manifest, registry, policy or source artifacts. Checked after reading and before writing.
@@ -258,79 +259,45 @@ fn run() -> Result<i32> {
             return Ok(0);
         }
         "workbench" if matches!(args.len(), 5 | 8 | 9) => {
-            let now = utc_now();
-            let d = agent_query::Defaults {
-                knowledge: args.get(5).cloned().unwrap_or_else(|| now.clone()),
-                effective: args.get(6).cloned().unwrap_or(now.clone()),
-                stale_before: args
-                    .get(7)
-                    .cloned()
-                    .unwrap_or_else(|| "1970-01-01T00:00:00Z".into()),
-            };
-            let policy = read_policy(&args[3])?;
-            let model = RegistrySqliteStore::open_read_only(Path::new(&args[1]))?
-                .query_snapshot(&args[2])?;
-            // Sources named by the operator manifest resolve relative to its folder (D107).
-            // Every file the build reads, so the output can be checked against all of them.
-            let inputs =
-                std::cell::RefCell::new(vec![PathBuf::from(&args[1]), PathBuf::from(&args[3])]);
-            inputs.borrow_mut().extend(args.get(8).map(PathBuf::from));
-            // The source scopes the registry grant authorizes: a derived file must be bound to one.
-            let registry_scopes: Vec<String> = model
-                .view(&d.knowledge, &d.effective, &policy, &NoAuthority)?
-                .evidence
-                .iter()
-                .filter(|e| e.source.source == SourceKind::GitHub)
-                .map(|e| e.source.scope_id.clone())
-                .collect::<std::collections::BTreeSet<_>>()
-                .into_iter()
-                .collect();
-            let extra = match args.get(8) {
-                Some(manifest) => {
-                    let base = Path::new(manifest).parent().unwrap_or(Path::new("."));
-                    // Every file the manifest names is an input the output must not be, whether or not
-                    // this grant ends up reading it (a handoff database is only opened when a repository
-                    // is granted, and a revoked scope is not read at all).
-                    inputs
-                        .borrow_mut()
-                        .extend(manifest_paths(&std::fs::read(manifest)?, base));
-                    workbench::sources_from_manifest(
-                        &std::fs::read(manifest)?,
-                        &|p| {
-                            inputs.borrow_mut().push(base.join(p));
-                            Ok(std::fs::read(base.join(p))?)
-                        },
-                        &|p| {
-                            inputs.borrow_mut().push(base.join(p));
-                            let (scope_id, binding) = live::bound(&base.join(p))?;
-                            Ok(workbench::ConfigBinding { scope_id, binding })
-                        },
-                        &workbench::ScopeGrants {
-                            knowledge: &policy.knowledge_scopes,
-                            memory: &policy.memory_scopes,
-                            handoff: &policy.handoff_repositories,
-                            evidence: &policy.evidence_scopes,
-                            registry: &registry_scopes,
-                        },
-                        &|path| handoff::list(&base.join(path), &policy.handoff_repositories),
-                    )?
-                }
-                None => Vec::new(),
-            };
-            let bundle = workbench::bundle(
-                &model,
-                &d,
-                policy.sources.len(),
-                &extra,
-                &policy,
-                &NoAuthority,
-            )?;
-            let page =
-                workbench::render(include_str!("../../../web/workbench/index.html"), &bundle)?;
-            refuse_aliased_output(Path::new(&args[4]), &inputs.borrow())?;
-            write_output(Path::new(&args[4]), page.as_bytes())?;
+            let built = build_workbench(&args)?;
+            refuse_aliased_output(Path::new(&args[4]), &built.inputs)?;
+            write_output(Path::new(&args[4]), built.page.as_bytes())?;
+            let bundle = &built.bundle;
             code = if bundle["partial"] == true { 2 } else { 0 };
             json!({"schema_version":1,"output":args[4],"projects":bundle["projects"].as_array().map_or(0,Vec::len),"partial":bundle["partial"],"truncated":bundle["truncated"]})
+        }
+        // `workbench-serve DATABASE REGISTRY_ID POLICY_JSON PORT [KNOWLEDGE EFFECTIVE STALE_BEFORE [SOURCES_JSON]]`
+        // (U9): the same page on 127.0.0.1 only, rebuilt from the live policy on every request.
+        "workbench-serve" if matches!(args.len(), 5 | 8 | 9) => {
+            let port: u16 = args[4].parse().map_err(|_| {
+                "PORT must be a number from 0 to 65535; the server binds 127.0.0.1 only"
+            })?;
+            // Check once that a page can be built, so a bad argument fails now and not on the first request.
+            build_workbench(&args)?;
+            // No operating-system randomness means no token and so no server (D134).
+            let token = serve::Token::generate().map_err(|_| {
+                "no operating-system random source (/dev/urandom): refusing to serve without an access token"
+            })?;
+            let listener = serve::bind(port)?;
+            let url = format!("http://127.0.0.1:{}/", listener.local_addr()?.port());
+            println!(
+                "{}",
+                json!({"schema_version":1,"listening":url,"read_only":true})
+            );
+            std::io::Write::flush(&mut std::io::stdout())?;
+            // The one intentional display of the token (D135): stderr, once, never stored or logged. The
+            // stdout line above stays token-free so a script that captures it does not keep the secret.
+            eprintln!(
+                "access token for this launch (shown once, not stored): {}\nbrowser prompt: any user name, this token as the password",
+                token.reveal()
+            );
+            // The policy, registry and sources are read again on every request.
+            serve::run(&listener, &token, &|| {
+                build_workbench(&args)
+                    .map(|b| b.page)
+                    .map_err(|e| e.to_string())
+            });
+            return Ok(0);
         }
         "plan-preview" if args.len() == 6 => {
             let policy = read_policy(&args[3])?;
@@ -467,6 +434,89 @@ fn run() -> Result<i32> {
     println!("{}", serde_json::to_string_pretty(&result)?);
     Ok(code)
 }
+/// One built workbench page and everything it read.
+struct Built {
+    page: String,
+    bundle: serde_json::Value,
+    /// Every file the build read, so a snapshot output can be checked against all of them.
+    inputs: Vec<PathBuf>,
+}
+
+/// Build the workbench page from the `workbench` argument list (`args[4]` is not used here). The policy,
+/// registry and every source named by the manifest are read afresh, so each call reflects the grant now.
+fn build_workbench(args: &[String]) -> Result<Built> {
+    let now = utc_now();
+    let d = agent_query::Defaults {
+        knowledge: args.get(5).cloned().unwrap_or_else(|| now.clone()),
+        effective: args.get(6).cloned().unwrap_or(now.clone()),
+        stale_before: args
+            .get(7)
+            .cloned()
+            .unwrap_or_else(|| "1970-01-01T00:00:00Z".into()),
+    };
+    let policy = read_policy(&args[3])?;
+    let model =
+        RegistrySqliteStore::open_read_only(Path::new(&args[1]))?.query_snapshot(&args[2])?;
+    // Sources named by the operator manifest resolve relative to its folder (D107).
+    let inputs = std::cell::RefCell::new(vec![PathBuf::from(&args[1]), PathBuf::from(&args[3])]);
+    inputs.borrow_mut().extend(args.get(8).map(PathBuf::from));
+    // The source scopes the registry grant authorizes: a derived file must be bound to one.
+    let registry_scopes: Vec<String> = model
+        .view(&d.knowledge, &d.effective, &policy, &NoAuthority)?
+        .evidence
+        .iter()
+        .filter(|e| e.source.source == SourceKind::GitHub)
+        .map(|e| e.source.scope_id.clone())
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let extra = match args.get(8) {
+        Some(manifest) => {
+            let base = Path::new(manifest).parent().unwrap_or(Path::new("."));
+            // Every file the manifest names is an input the output must not be, whether or not this grant
+            // reads it (a handoff database is only opened when a repository is granted).
+            inputs
+                .borrow_mut()
+                .extend(manifest_paths(&std::fs::read(manifest)?, base));
+            workbench::sources_from_manifest(
+                &std::fs::read(manifest)?,
+                &|p| {
+                    inputs.borrow_mut().push(base.join(p));
+                    Ok(std::fs::read(base.join(p))?)
+                },
+                &|p| {
+                    inputs.borrow_mut().push(base.join(p));
+                    let (scope_id, binding) = live::bound(&base.join(p))?;
+                    Ok(workbench::ConfigBinding { scope_id, binding })
+                },
+                &workbench::ScopeGrants {
+                    knowledge: &policy.knowledge_scopes,
+                    memory: &policy.memory_scopes,
+                    handoff: &policy.handoff_repositories,
+                    evidence: &policy.evidence_scopes,
+                    registry: &registry_scopes,
+                },
+                &|path| handoff::list(&base.join(path), &policy.handoff_repositories),
+            )?
+        }
+        None => Vec::new(),
+    };
+    let bundle = workbench::bundle(
+        &model,
+        &d,
+        policy.sources.len(),
+        &extra,
+        &policy,
+        &NoAuthority,
+    )?;
+    let page = workbench::render(include_str!("../../../web/workbench/index.html"), &bundle)?;
+    Ok(Built {
+        page,
+        bundle,
+        inputs: inputs.into_inner(),
+    })
+}
+
 /// Every `path` and `config` a sources manifest names, resolved beside the manifest. Unparseable input
 /// yields none: the manifest is refused with its own error right after.
 fn manifest_paths(manifest: &[u8], base: &Path) -> Vec<PathBuf> {
