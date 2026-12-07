@@ -305,8 +305,8 @@ fn a_braced_const_argument_in_a_turbofish_does_not_hide_the_call() {
 #[test]
 fn unsupported_generic_arguments_are_reported_and_ordinary_ones_are_not() {
     let hard =
-        "fn a() { take::<{ size() }>(); }\nfn b() { s.run::<[u8; 4]>(); }\nimpl S<{ 1 }> {}\n";
-    assert_eq!(scan("src/lib.rs", hard).unwrap().unsupported, [1, 2, 3]);
+        "fn a() { take::<{ size() }>(); }\nfn b() { s.run::<[u8; 4]>(); }\nimpl S<{ 1 }> {}\nimpl S<u8, { 1 }> {}\n";
+    assert_eq!(scan("src/lib.rs", hard).unwrap().unsupported, [1, 2, 3, 4]);
     let fine = "fn a() { let v = Vec::<u8>::new(); take::<Vec<(u8, u8)>>(); if x < y { z(); } }\n";
     assert!(scan("src/lib.rs", fine).unwrap().unsupported.is_empty());
 }

@@ -748,8 +748,9 @@ impl Parser<'_> {
 }
 
 /// Lines where generic arguments use a form the scanner cannot follow: a braced const argument
-/// (`<{ .. }>`) or, in a turbofish, a brace or `;` before the closing `>` (`::<[u8; 4]>`).
-/// Conservative: a comparison such as `a <{ b }` is flagged too, which only adds a gap.
+/// (`<{ .. }>`, `<u8, { .. }>`) in any generic list or, in a turbofish, a brace or `;` before the
+/// closing `>` (`::<[u8; 4]>`). Conservative: a comparison such as `a <{ b }` is flagged too,
+/// which only adds a gap.
 fn unsupported_generic_args(t: &[Token]) -> Vec<u32> {
     let punct = |i: usize, c: char| matches!(t.get(i).map(|x| &x.t), Some(Tok::P(p)) if *p == c);
     let mut lines = BTreeSet::new();
@@ -757,22 +758,25 @@ fn unsupported_generic_args(t: &[Token]) -> Vec<u32> {
         if !punct(i, '<') {
             continue;
         }
-        if punct(i + 1, '{') {
-            lines.insert(t[i].line);
-            continue;
-        }
-        if !(i >= 2 && punct(i - 1, ':') && punct(i - 2, ':')) {
-            continue;
-        }
+        let turbofish = i >= 2 && punct(i - 1, ':') && punct(i - 2, ':');
         let mut depth = 0i32;
-        for j in i..t.len() {
+        for j in i..t.len().min(i + 256) {
             match &t[j].t {
                 Tok::P('<') => depth += 1,
                 Tok::P('>') if !(j > 0 && punct(j - 1, '-')) => depth -= 1,
-                Tok::P('{' | ';') => {
+                Tok::P('{') if j > i && (punct(j - 1, '<') || punct(j - 1, ',')) => {
                     lines.insert(t[i].line);
                     break;
                 }
+                Tok::P('{') if j == i + 1 => {
+                    lines.insert(t[i].line);
+                    break;
+                }
+                Tok::P('{' | ';') if turbofish => {
+                    lines.insert(t[i].line);
+                    break;
+                }
+                Tok::P('{' | ';') => break,
                 _ => {}
             }
             if depth <= 0 {
