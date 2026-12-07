@@ -61,3 +61,6 @@ Resolved items are checked and point to the D#/QA entry that answers them.
 - [x] Q45 → D128 (2026-12-06, n): U8 browser tests in CI (UI-PROPOSAL open point 4): add Chromium to CI, or keep them run by hand? Interim: by hand, as today.
 - [x] Q46 → D133 (2026-12-06, n): U9 server (D127, D131): add a per-launch access token on top of loopback binding and Host/Origin checks? Needs a randomness source and a way to hand the token to the page. Non-blocking. Interim: no token (D131). Owner: "not right now". No token; loopback plus Host/Origin checks stay.
 - [x] Q46 reopened → D134 (2026-12-07, n): owner reversed D133 for PR #113: per-launch token required before merge (supersedes D133, refines D131). Mechanism defaults D135. Owner: "Require a token first".
+
+## Data ownership (#1718), 2026-12-07
+- [ ] Q47 (2026-12-07, n for the note, y before code): #1718 (Nano: "PI owns derived analysis only") narrows D1 ("PI owns discovery") and sits against D100/D101 (PI owns a local evidence store) and D22 (allowlisted owner/org discovery). Escalated to the owner, no D-row. Also open: live Mill Board transport (MCP or API) and its auth (D99 pattern); what the Wheelhouse Portfolio tab reads (Wheelhouse is not named in any PI doc); whether the evidence store (#1697) counts as "derived" or as an exception to "derived only". Interim: D136/D137; no code.

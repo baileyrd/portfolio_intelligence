@@ -1,0 +1,66 @@
+# Data ownership: what Portfolio Intelligence owns
+
+Status: **design proposal for Mill Board #1718. Nothing here is approved or built.** Nano approves this note before any code. Public-safe: no private repository details.
+
+Principle (Nano, 2026-12-07): each kind of fact has one owner. GitHub owns which repos exist. Mill Board owns projects, their status and the repo each maps to. remind-me owns decisions and questions. Portfolio Intelligence (PI) owns derived analysis only.
+
+## 1. Classes
+
+- **Read-only**: owned elsewhere; PI reads it behind a port and never writes it (D1, D9).
+- **Cache**: a copy of a read-only source kept for audit and offline use. Never an authority; may lag; a refetch or re-import replaces nothing that was preserved.
+- **Derived**: computed by PI from read-only data and caches. Deleting it loses nothing: it is rebuilt from the same inputs.
+- **Owned**: written only by PI, and not recomputable from another system (operator config, PI's own proposal history).
+
+## 2. Data sets
+
+| Data set | Where | Class | Authority / rebuild from |
+|---|---|---|---|
+| Projects, status, repo-to-project mapping, cards | Mill Board | Read-only | Mill Board (read port; today absent, see section 4) |
+| Repo existence, metadata, activity | GitHub | Read-only | GitHub |
+| Decisions and questions (D/Q numbers), memories | remind-me | Read-only | remind-me |
+| Ledger evidence | external Ledger | Read-only | Ledger |
+| Sync store (pages, checkpoints, inputs; GITHUB-SYNC) | SQLite | Cache | GitHub. Distinct past versions are kept as evidence; a refetch gives only the current state |
+| Knowledge store (documents, revisions, tombstones; D95/D96) | SQLite | Cache | operator's export files; digest-only unless `--retain-original` |
+| Evidence store (LEDGER-EVIDENCE, #1697; D100-D102) | SQLite | Cache | operator's Ledger exports; Ledger stays the authority |
+| Registry snapshots, claims, links, conflicts (v1/v2) | SQLite | Derived | sync store and fixtures |
+| Development snapshots, `derive` output (activity, dormancy and link candidates) | SQLite and files | Derived | sync store |
+| Scores, what-ifs, priority report, similarity, duplicates, capability and resume views | computed | Derived | registry, caches |
+| Workbench bundle, `agent-query` and MCP answers | files or computed | Derived | the above |
+| City view | files | Derived, paused (D103) | GitHub |
+| Handoff store: recommendations, owner-decision proposals, refusals (D97) | SQLite | **Owned** | PI's own output history. A proposal is not a decision |
+| Read policy (grants, scopes), `SOURCES_JSON`, scoring weights, taxonomy | config files | **Owned** | operator |
+
+Nothing else is stored. PI keeps no project list, no repo list, no decision text and no card status of its own.
+
+## 3. Rules
+
+1. **Repo and project list.** Read from Mill Board. A repo in a PI source but unknown to the board is shown `unassigned` with its evidence; PI never keeps a second list or assigns it (D9).
+2. **Discovery is evidence only.** GitHub sync stays, but supplies evidence about each repo (metadata, activity, content reads), not which repos are tracked.
+3. **Rebuild.** Every derived set is a pure function of read-only inputs and caches plus config. Acceptance test: rebuild on a fixture and compare byte for byte (digests exist already). Caches are the inputs; they are preserved, not rebuilt.
+4. **Evidence on every insight.** Each insight carries source refs, with observed, inferred, planned and approved kept distinct (D10). Inactivity is shown as dormancy candidate, never abandonment; similarity as candidate, never verified duplication (D1, D9).
+5. **Accepting a recommendation writes nothing authoritative in PI.** Nano records the decision in remind-me (D/Q number) and the work as a Mill Board card. PI stores no decision text. At read time it may cite the D number and card number as evidence refs, and shows an unresolved reference as unresolved. Authority stays with D19 (decisions only through the authority port, owner-approved).
+6. **Wheelhouse Portfolio tab** reads PI's derived output only (workbench bundle or `agent-query`), read-only. It never reads PI's caches or Mill Board through PI.
+7. **Hidden means absent.** A source outside the grant leaves no trace in any derived output (D43).
+
+## 4. Until Mill Board #1716 lands
+
+Nothing changes (D137). The sync config (`allowed_owners`, `organizations`, `public_users`, `repositories`) remains the only repo source and is labelled interim. #1716 is still a design in a draft PR, so no board repo list exists to read. After #1716, the board list becomes the input and PI's config keys narrow to evidence scope and grants.
+
+## 5. Proposed build slices (after approval)
+
+1. `ProjectDirectory` port in the app crate with a fixture/file transport, plus `unassigned` in registry and workbench views.
+2. Registry build takes the repo list from the port; sync keeps evidence only.
+3. Evidence refs for D and card numbers on proposals (read-only citation).
+4. A rebuild-equals-fixture test over all derived sets.
+
+## 6. Questions for Nano
+
+- **Q-A. Does this narrow D1 ("PI owns discovery") and D22?** a) Keep D1 and D100 as written; the note only adds the board as the repo list source. b) Reverse part of D1 and D22 when you approve. c) b), and name the evidence store an owned exception. Recommend a), taking b) at approval. It is the least change.
+- **Q-B. Live Mill Board read?** a) Port with file/fixture transport only (D99 pattern). b) Live MCP client. c) Live API client. Recommend a); a live transport is a separate decision with its auth.
+- **Q-C. Wheelhouse tab input?** a) Existing workbench or `agent-query` output, no new contract. b) New additive contract (version decision, D21). Recommend a).
+- **Q-D. Handoff store.** It is the one PI store of its own output history. Keep it as owned (recommended), or treat proposals as derived and rebuildable? Recommend owned: refusals and proposals cannot be recomputed after inputs change.
+- **Q-E (decided as default, D136).** Absent repos show `unassigned`; accepted recommendations are cited, not stored.
+
+## 7. Out of scope
+
+New analyses, the city view, any change to Mill Board or remind-me (#1716, #1717, #1711), acting on recommendations automatically.
