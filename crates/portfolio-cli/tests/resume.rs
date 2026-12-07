@@ -116,17 +116,29 @@ fn dormant_says_open_intent_was_not_checked_when_a_source_was_unread() {
         assert_eq!(json(&out.stdout)["dormancy"], want, "{board}");
     }
     // Historical-only intent from an unread source: still not checked, never "none on record".
+    // All three intent fields hold only historical or uncertain items, so none is `source_unavailable`
+    // (a field-state check would say "checked"); the board is still unread.
     let mut hist = input("unavailable");
-    hist["observations"]
-        .as_array_mut()
-        .unwrap()
-        .push(serde_json::json!(
-        {"field": "next_action", "text": "old plan", "basis": "planned", "standing": "historical",
-         "source": {"family": "memory", "locator": "m"}, "observed_at": "2026-01-01T00:00:00Z"}));
+    for (field, standing) in [
+        ("unfinished", "historical"),
+        ("blockers", "uncertain"),
+        ("next_action", "historical"),
+    ] {
+        hist["observations"].as_array_mut().unwrap().push(serde_json::json!(
+            {"field": field, "text": format!("old {field}"), "basis": "planned", "standing": standing,
+             "source": {"family": "memory", "locator": "m"}, "observed_at": "2026-01-01T00:00:00Z"}));
+    }
     let path = dir.join("hist.json");
     std::fs::write(&path, serde_json::to_vec(&hist).unwrap()).unwrap();
     let out = run(&path);
     assert!(out.status.success());
-    assert_eq!(json(&out.stdout)["dormancy"], "dormant_intent_unchecked");
+    let v = json(&out.stdout);
+    for f in ["unfinished", "blockers", "next_action"] {
+        assert_eq!(
+            v["fields"][f]["state"], "known",
+            "{f} must be populated, not unavailable"
+        );
+    }
+    assert_eq!(v["dormancy"], "dormant_intent_unchecked");
     let _ = std::fs::remove_dir_all(&dir);
 }
