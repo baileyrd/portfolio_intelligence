@@ -276,3 +276,24 @@ fn a_receiver_call_is_not_rewritten_by_an_import_of_the_same_name() {
     let got = who(&d, "S::read", Direction::Callers);
     assert!(got.iter().any(|(p, _, _)| p == "c::caller"), "{got:?}");
 }
+
+#[test]
+fn unsupported_syntax_is_a_gap_so_fresh_is_never_exhaustive() {
+    let mut b = bundle();
+    b.files.push(SourceFile {
+        path: "crates/mini-core/src/hard.rs".into(),
+        text: "pub fn a() { take::<{ label() }>(); }\n".into(),
+    });
+    let d = build(&b, AT).unwrap();
+    assert_eq!(d.gaps.len(), 1);
+    assert_eq!(d.gaps[0].path, "crates/mini-core/src/hard.rs");
+    assert!(d.gaps[0].what.starts_with("unsupported generic arguments"));
+    let a = query(&d, "label", Direction::Callers, Some("c1")).unwrap();
+    assert!(a.freshness == Freshness::Fresh && !a.complete);
+    // The unmodified fixture stays complete, so the distinction is real.
+    assert!(
+        query(&doc(), "label", Direction::Callers, Some("c1"))
+            .unwrap()
+            .complete
+    );
+}

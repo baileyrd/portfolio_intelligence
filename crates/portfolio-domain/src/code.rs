@@ -65,6 +65,9 @@ pub struct FileScan {
     /// Aliases imported to different paths in this file. Scopes are not tracked, so such a name is
     /// never resolved through `uses`; the reference falls back to name-based resolution.
     pub conflicting_uses: BTreeSet<String>,
+    /// Lines with generic arguments the scanner does not parse (braced const expressions, array types
+    /// in a turbofish). Calls inside or after them can be missed, so each becomes a gap.
+    pub unsupported: Vec<u32>,
     /// Glob imports (`use a::b::*`): the path before the `*`.
     pub globs: Vec<Vec<String>>,
 }
@@ -744,6 +747,42 @@ impl Parser<'_> {
     }
 }
 
+/// Lines where generic arguments use a form the scanner cannot follow: a braced const argument
+/// (`<{ .. }>`) or, in a turbofish, a brace or `;` before the closing `>` (`::<[u8; 4]>`).
+/// Conservative: a comparison such as `a <{ b }` is flagged too, which only adds a gap.
+fn unsupported_generic_args(t: &[Token]) -> Vec<u32> {
+    let punct = |i: usize, c: char| matches!(t.get(i).map(|x| &x.t), Some(Tok::P(p)) if *p == c);
+    let mut lines = BTreeSet::new();
+    for i in 0..t.len() {
+        if !punct(i, '<') {
+            continue;
+        }
+        if punct(i + 1, '{') {
+            lines.insert(t[i].line);
+            continue;
+        }
+        if !(i >= 2 && punct(i - 1, ':') && punct(i - 2, ':')) {
+            continue;
+        }
+        let mut depth = 0i32;
+        for j in i..t.len() {
+            match &t[j].t {
+                Tok::P('<') => depth += 1,
+                Tok::P('>') if !(j > 0 && punct(j - 1, '-')) => depth -= 1,
+                Tok::P('{' | ';') => {
+                    lines.insert(t[i].line);
+                    break;
+                }
+                _ => {}
+            }
+            if depth <= 0 {
+                break;
+            }
+        }
+    }
+    lines.into_iter().collect()
+}
+
 /// Scan one Rust file. An unterminated string or comment fails the file with a line number.
 pub fn scan(file: &str, text: &str) -> Result<FileScan, ScanError> {
     let tokens = lex(text)?;
@@ -761,6 +800,7 @@ pub fn scan(file: &str, text: &str) -> Result<FileScan, ScanError> {
         too_deep: None,
     };
     parser.run();
+    parser.out.unsupported = unsupported_generic_args(&tokens);
     if let Some(line) = parser.too_deep {
         return Err(ScanError {
             line,

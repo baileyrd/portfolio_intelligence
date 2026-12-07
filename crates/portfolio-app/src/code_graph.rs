@@ -282,7 +282,16 @@ pub fn build(bundle: &SourceBundle, built_at: &str) -> Result<CodeGraphDoc, Load
             continue;
         }
         match scan(&f.path, &f.text) {
-            Ok(s) => scans.push((f.path.clone(), s)),
+            Ok(s) => {
+                for line in &s.unsupported {
+                    gaps.push(Gap {
+                        path: f.path.clone(),
+                        line: *line,
+                        what: "unsupported generic arguments (braced const or array type): calls here may be missed".into(),
+                    });
+                }
+                scans.push((f.path.clone(), s));
+            }
             Err(e) => gaps.push(Gap {
                 path: f.path.clone(),
                 line: e.line,
