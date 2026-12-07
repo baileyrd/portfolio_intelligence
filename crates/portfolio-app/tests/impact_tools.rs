@@ -361,3 +361,33 @@ fn an_edited_graph_is_refused() {
     )
     .is_err());
 }
+
+#[test]
+fn one_layer_alone_is_never_complete_and_the_missing_one_is_named() {
+    let mut full = loaded();
+    // Only `mini`, so nothing unrelated in the fixture graph can keep the answer incomplete.
+    full.graph = full
+        .graph
+        .as_ref()
+        .map(|g| impact_graph::restrict(g, &|r| r == "mini"));
+    let args = json!({"repository_id": "mini", "paths": ["crates/mini-core/src/util.rs"], "current": {"mini": "c1"}});
+    let both = ok("change_impact", args.clone(), &full, &all);
+    assert_eq!(both["complete"], true, "{both:#}");
+    assert!(both["missing_layers"].as_array().unwrap().is_empty());
+
+    let code_only = Loaded {
+        graph: None,
+        code: full.code.clone(),
+    };
+    let a = ok("change_impact", args.clone(), &code_only, &all);
+    assert_eq!(a["complete"], false);
+    assert_eq!(a["missing_layers"], json!(["packages"]));
+
+    let graph_only = Loaded {
+        graph: full.graph.clone(),
+        code: vec![],
+    };
+    let a = ok("change_impact", args, &graph_only, &all);
+    assert_eq!(a["complete"], false);
+    assert_eq!(a["missing_layers"], json!(["code"]));
+}

@@ -271,11 +271,22 @@ fn change_impact(
         unknown_repositories.extend(layer.unknown);
         out.insert("packages".into(), layer.json);
     }
+    // A layer that is not configured for this repository is named, and the answer is never complete without it.
+    let missing: Vec<&str> = [("code", code.is_some()), ("packages", in_graph)]
+        .into_iter()
+        .filter(|(_, present)| !present)
+        .map(|(name, _)| name)
+        .collect();
+    out.insert("missing_layers".into(), json!(missing));
     out.insert("unmatched_paths".into(), json!(unknown_paths));
     out.insert("unknown_repositories".into(), json!(unknown_repositories));
     out.insert(
         "complete".into(),
-        (complete && unknown_repositories.is_empty() && unknown_paths.is_empty()).into(),
+        (complete
+            && missing.is_empty()
+            && unknown_repositories.is_empty()
+            && unknown_paths.is_empty())
+        .into(),
     );
     Ok(Json::Object(out))
 }

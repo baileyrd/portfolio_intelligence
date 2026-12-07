@@ -23,7 +23,7 @@ All inputs are closed schemas; unknown or missing arguments are tool errors (`is
 - `change_impact`: `{repository_id, paths (1..200), depth (1..5, default 2), current?}`.
   - `code`: symbols defined in the changed files (`changed_symbols`) and their transitive callers by BFS, each with `hops`, nearest first, at most 500 (`truncated` says when cut). Edges from module-level pseudo symbols are not followed. Every edge is inferred.
   - `packages`: each path is mapped to the package whose manifest directory contains it; `changed_packages` and their `dependents` come from the package graph, with `certain` as in IMPACT-QUERY.
-  - `unmatched_paths` lists paths no graph could place; `unknown_repositories` lists readable names with no graph. `complete` is true only when both layers are fresh, nothing is unmatched or truncated, and gaps are empty. A missing layer is reported as missing, never as no impact.
+  - `unmatched_paths` lists paths no graph could place; `unknown_repositories` lists readable names with no graph. `missing_layers` names the layer (`code`, `packages`) not configured for the repository. `complete` is true only when both layers are present and fresh, nothing is unmatched or truncated, and gaps are empty. A missing layer is reported as missing, never as no impact.
 
 ## Not covered
 
