@@ -2,7 +2,7 @@
 
 Mill Board #1719 slice 1 (D138, D141, D142). Additive: no existing contract, fixture or schema changes. Code: [`portfolio_app::impact_graph`](../../crates/portfolio-app/src/impact_graph.rs) over [`portfolio_app::depgraph`](../../crates/portfolio-app/src/depgraph.rs) (#1030) and the [Cargo inventory](CARGO-INVENTORY.md). Contract ids `portfolio-cargo-bundle-v1` (input), `portfolio-impact-graph-v1` (stored graph), `portfolio-impact-query-v1` (answer). Fixture: [`fixtures/impact/bundle.json`](../../fixtures/impact/bundle.json).
 
-Advisory and read-only (D1, D9). Nothing here schedules, orders, merges or acts on a result. Layer 2 (symbols and callers) and the MCP tool are separate, unapproved slices (D141).
+Layer 2 (symbols and callers inside one repository) is [CODE-GRAPH.md](CODE-GRAPH.md). Advisory and read-only (D1, D9). Nothing here schedules, orders, merges or acts on a result. Layer 2 (symbols and callers) and the MCP tool are separate, unapproved slices (D141).
 
 ## Boundary
 
@@ -36,5 +36,5 @@ Exit 0 when `complete`; 2 when valid but partial; 1 on error. An unknown package
 ## Not covered
 
 - Grant filtering (D20, D43). The graph is an operator-owned local file and these commands read no registry, so no per-repository grant is applied. Before the graph is exposed through MCP or any shared surface, repositories must be filtered by the current grant and hidden ones must leave no trace; that belongs to the surface slice.
-- Layer 2 symbols and callers, `change_impact`, the MCP tool, a live bundle producer, SQLite history or a graph database (D136).
+- `change_impact`, the MCP tool, a live bundle producer, SQLite history or a graph database (D136).
 - Feature evaluation, `cfg` evaluation and registry resolution, as for #1030.

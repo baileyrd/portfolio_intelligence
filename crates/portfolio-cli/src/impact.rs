@@ -70,3 +70,106 @@ pub fn query_command(args: &[String]) -> Result<(Value, bool)> {
     let complete = answer.complete;
     Ok((serde_json::to_value(answer)?, complete))
 }
+
+/// `code-bundle DIR REPOSITORY_ID COMMIT OUTPUT_JSON`: read the `*.rs` files of an operator's local
+/// directory into a `portfolio-source-bundle-v1` file. No git, no network, nothing executed; symlinks,
+/// hidden directories and `target` are skipped, and files that are too large or not UTF-8 are listed
+/// as skipped (exit 2) rather than silently dropped.
+pub fn code_bundle_command(args: &[String]) -> Result<(Value, Vec<u8>, bool)> {
+    use portfolio_app::code_graph::{
+        SourceBundle, SourceFile, BUNDLE_CONTRACT, MAX_FILES, MAX_FILE_BYTES,
+    };
+    fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, std::path::PathBuf)>) -> Result<()> {
+        let mut entries: Vec<_> = std::fs::read_dir(dir)?.collect::<std::io::Result<_>>()?;
+        entries.sort_by_key(|e| e.file_name());
+        for e in entries {
+            let (path, name) = (e.path(), e.file_name().to_string_lossy().into_owned());
+            let kind = std::fs::symlink_metadata(&path)?.file_type();
+            if kind.is_symlink() {
+                continue;
+            }
+            if kind.is_dir() {
+                if !name.starts_with('.') && name != "target" {
+                    walk(root, &path, out)?;
+                }
+            } else if name.ends_with(".rs") {
+                let rel = path
+                    .strip_prefix(root)?
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                out.push((rel, path));
+            }
+        }
+        Ok(())
+    }
+    let root = Path::new(&args[0]);
+    let mut found = Vec::new();
+    walk(root, root, &mut found)?;
+    let (mut files, mut skipped) = (Vec::new(), Vec::new());
+    for (rel, path) in found {
+        match std::fs::read(&path) {
+            Ok(bytes) if bytes.len() <= MAX_FILE_BYTES => match String::from_utf8(bytes) {
+                Ok(text) => files.push(SourceFile { path: rel, text }),
+                Err(_) => skipped.push(json!({"path": rel, "why": "not UTF-8"})),
+            },
+            Ok(_) => skipped.push(json!({"path": rel, "why": "over the size bound"})),
+            Err(e) => skipped.push(json!({"path": rel, "why": e.to_string()})),
+        }
+    }
+    if files.len() > MAX_FILES {
+        return Err(format!("{} files exceeds the bound of {MAX_FILES}", files.len()).into());
+    }
+    let report = json!({
+        "schema_version": 1,
+        "contract": BUNDLE_CONTRACT,
+        "output": args[3],
+        "files": files.len(),
+        "skipped": skipped,
+    });
+    let bundle = SourceBundle {
+        contract: BUNDLE_CONTRACT.into(),
+        repository_id: args[1].clone(),
+        commit: args[2].clone(),
+        files,
+    };
+    Ok((
+        report,
+        serde_json::to_vec_pretty(&bundle)?,
+        skipped.is_empty(),
+    ))
+}
+
+/// `code-graph-build SOURCE_BUNDLE GRAPH_JSON [--now RFC3339]`.
+pub fn code_graph_build_command(args: &[String], now: String) -> Result<(Value, Vec<u8>)> {
+    use portfolio_app::code_graph::{build, SourceBundle};
+    let opts = flags(&args[2..], &["--now"])?;
+    let bundle: SourceBundle = serde_json::from_slice(&std::fs::read(&args[0])?)?;
+    let doc = build(&bundle, opts.get("--now").copied().unwrap_or(&now))?;
+    let report = json!({
+        "schema_version": 1,
+        "contract": doc.contract,
+        "output": args[1],
+        "digest": doc.digest,
+        "commit": doc.commit,
+        "files": doc.files.len(),
+        "symbols": doc.symbols.len(),
+        "edges": doc.edges.len(),
+        "gaps": doc.gaps.len(),
+    });
+    Ok((report, serde_json::to_vec_pretty(&doc)?))
+}
+
+/// `callers GRAPH_JSON SYMBOL [--current COMMIT] [--direction callers|callees]`.
+pub fn callers_command(args: &[String]) -> Result<(Value, bool)> {
+    use portfolio_app::code_graph::{query, CodeGraphDoc, Direction};
+    let opts = flags(&args[2..], &["--current", "--direction"])?;
+    let direction = match opts.get("--direction").copied().unwrap_or("callers") {
+        "callers" => Direction::Callers,
+        "callees" => Direction::Callees,
+        other => return Err(format!("unknown direction {other}").into()),
+    };
+    let doc: CodeGraphDoc = serde_json::from_slice(&std::fs::read(&args[0])?)?;
+    let answer = query(&doc, &args[1], direction, opts.get("--current").copied())?;
+    let complete = answer.complete;
+    Ok((serde_json::to_value(answer)?, complete))
+}
