@@ -55,7 +55,7 @@ Nothing changes (D137). The sync config (`allowed_owners`, `organizations`, `pub
 
 ## 6. Questions for Nano
 
-- **Q-A. Does this narrow D1 ("PI owns discovery") and D22?** a) Keep D1 and D100 as written; the note only adds the board as the repo list source. b) Reverse part of D1 and D22 when you approve. c) b), and name the evidence store an owned exception. Recommend a), taking b) at approval. It is the least change.
+- **Q-A (answered, D138).** a) Keep D1, D22 and D100 as written; this note only adds the board as the repo list source, and PI discovery keeps evidence only.
 - **Q-B. Live Mill Board read?** a) Port with file/fixture transport only (D99 pattern). b) Live MCP client. c) Live API client. Recommend a); a live transport is a separate decision with its auth.
 - **Q-C. Wheelhouse tab input?** a) Existing workbench or `agent-query` output, no new contract. b) New additive contract (version decision, D21). Recommend a).
 - **Q-D. Handoff store.** It is the one PI store of its own output history. Keep it as owned (recommended), or treat proposals as derived and rebuildable? Recommend owned: refusals and proposals cannot be recomputed after inputs change.
