@@ -240,3 +240,10 @@ fn const_before_function_modifiers_is_a_function_not_a_constant() {
     assert!(kinds.contains(&("target", DefKind::Fn)), "{kinds:?}");
     assert!(!kinds.iter().any(|(n, _)| *n == "unsafe"));
 }
+
+#[test]
+fn a_grouped_self_import_with_an_alias_names_the_module_not_self() {
+    let s = scan("src/lib.rs", "use crate::util::{self as u, other};\n").unwrap();
+    assert_eq!(s.uses["u"], ["crate", "util"]);
+    assert_eq!(s.uses["other"], ["crate", "util", "other"]);
+}

@@ -602,6 +602,9 @@ impl Parser<'_> {
                 Some(Tok::Id(s)) if s == "as" => {
                     let alias = self.id_at(*i + 1).unwrap_or("_").to_string();
                     *i += 2;
+                    if path.last().map(String::as_str) == Some("self") && path.len() > 1 {
+                        path.pop();
+                    }
                     out.push((alias, path));
                     return true;
                 }
