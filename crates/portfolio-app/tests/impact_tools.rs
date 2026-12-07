@@ -391,3 +391,35 @@ fn one_layer_alone_is_never_complete_and_the_missing_one_is_named() {
     assert_eq!(a["complete"], false);
     assert_eq!(a["missing_layers"], json!(["code"]));
 }
+
+fn repo(id: &str, name: &str, dep: Option<&str>) -> BundleRepo {
+    let deps = dep.map_or(String::new(), |d| format!("[dependencies]\n{d} = \"1\"\n"));
+    BundleRepo {
+        repository_id: id.into(),
+        commit: "c1".into(),
+        paths: vec!["Cargo.toml".into()],
+        manifests: vec![file(
+            "Cargo.toml",
+            &format!("[package]\nname = \"{name}\"\n{deps}"),
+        )],
+    }
+}
+
+#[test]
+fn a_hidden_package_name_does_not_change_what_a_reader_sees_or_its_digest() {
+    let bundle = |repos: Vec<BundleRepo>| Bundle {
+        repositories: repos,
+        ..serde_json::from_str(L1).unwrap()
+    };
+    let only_a = impact_graph::build(&bundle(vec![repo("a", "app", Some("foo"))]), AT).unwrap();
+    // A hidden repository publishes `foo`: the full graph links a -> foo by name.
+    let full = impact_graph::build(
+        &bundle(vec![repo("a", "app", Some("foo")), repo("b", "foo", None)]),
+        AT,
+    )
+    .unwrap();
+    assert_ne!(full.digest, only_a.digest);
+    let seen = impact_graph::restrict(&full, &|r| r == "a");
+    assert_eq!(seen.digest, only_a.digest);
+    assert_eq!(seen.edges, only_a.edges);
+}

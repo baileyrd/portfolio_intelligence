@@ -397,7 +397,10 @@ fn package_layer<'a>(
         for r in impact.reached {
             let key = (r.node.repository_id.clone(), r.node.package.clone());
             let entry = reached.entry(key).or_insert((r.certain, package.clone()));
-            entry.0 |= r.certain;
+            if r.certain && !entry.0 {
+                // The cause must support the certainty: a certain chain replaces an inferred one.
+                *entry = (true, package.clone());
+            }
         }
     }
     let built_from: Vec<Json> = doc
