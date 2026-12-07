@@ -12,7 +12,7 @@ Offline, no token, no new dependency. Source text is untrusted evidence (D11): i
 
 `{contract, repository_id, commit, files: [{path, text}]}`: one repository at one exact commit. Paths are repository-relative with `/`; an absolute, empty or `..` path, a repeated path and more than 5000 files are refused. A file over 256 KiB is not scanned and becomes a gap. Unknown fields and a foreign contract are refused.
 
-`portfolio-cli code-bundle DIR REPOSITORY_ID COMMIT OUTPUT_JSON` makes the file from an operator's local directory. It reads `*.rs` files only, skips symlinks, hidden directories and `target`, runs no git and no network, and writes in path order. A file that is too large or not UTF-8 is listed under `skipped` in the report and the exit status is 2 (the bundle is still written). The commit is what the operator says it is.
+`portfolio-cli code-bundle DIR REPOSITORY_ID COMMIT OUTPUT_JSON` makes the file from an operator's local directory. It reads `*.rs` files only, skips symlinks, hidden directories and `target`, runs no git and no network, and writes in path order. A file that is too large, not UTF-8 or unreadable is listed under `skipped` in the report and in the bundle's optional `skipped: [{path, why}]` list, and the exit status is 2 (the bundle is still written). `code-graph-build` turns each skipped entry into a gap, so the graph and its answers are never `complete` without those files. The output may not be, or link to, any scanned file (exit 1, nothing written). The commit is what the operator says it is.
 
 ## Graph file (`portfolio-code-graph-v1`)
 
@@ -26,7 +26,7 @@ Offline, no token, no new dependency. Source text is untrusted evidence (D11): i
 
 ## What the scanner finds, and what it does not
 
-Found: definitions with their enclosing modules, impls and traits; calls (`f()`, `Type::f()`), method calls (`.f()`), macro calls and path uses, each attributed to the enclosing function, method or item. `use` aliases and glob imports are read for resolution. Comments, strings, raw strings, char literals, lifetimes and attributes are not code.
+Found: definitions with their enclosing modules, impls and traits; calls (`f()`, `Type::f()`), method calls (`.f()`), macro calls and path uses, each attributed to the enclosing function, method or item. `use` aliases and glob imports are read for resolution. Scopes are not tracked: an alias imported to two different paths in one file is not resolved through either, and such calls fall back to name-based resolution. Comments, strings, raw strings, char literals, lifetimes and attributes are not code.
 
 Not found: calls made by macro expansion or generated code, trait-object and generic dispatch to a specific impl, closures stored and called later, anything outside the bundle (standard library and other crates are not edges), and enum variants (a use of `Kind::A` is a use of `Kind`). Local variables are told apart from items only by naming (a lowercase bare word with no call is skipped).
 

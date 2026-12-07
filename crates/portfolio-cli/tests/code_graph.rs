@@ -199,3 +199,35 @@ fn this_repository_scans_cleanly_and_finds_a_known_caller() {
         "{callers:?}"
     );
 }
+
+#[test]
+fn code_bundle_refuses_an_output_that_is_a_scanned_source_file() {
+    let d = tmp("alias");
+    let src = d.join("repo");
+    std::fs::create_dir_all(src.join("src")).unwrap();
+    let lib = src.join("src/lib.rs");
+    std::fs::write(&lib, "pub fn a() {}\n").unwrap();
+    let r = run(&["code-bundle", p(&src), "r", "c1", p(&lib)]);
+    assert_eq!(r.status.code(), Some(1));
+    assert_eq!(std::fs::read_to_string(&lib).unwrap(), "pub fn a() {}\n");
+}
+
+#[test]
+fn skipped_files_survive_into_the_graph_as_gaps() {
+    let d = tmp("skipped");
+    let src = d.join("repo");
+    std::fs::create_dir_all(src.join("src")).unwrap();
+    std::fs::write(src.join("src/lib.rs"), "pub fn a() {}\n").unwrap();
+    std::fs::write(src.join("src/bad.rs"), [0xff, 0xfe]).unwrap();
+    let (bundle, graph) = (d.join("b.json"), d.join("g.json"));
+    assert_eq!(
+        run(&["code-bundle", p(&src), "r", "c1", p(&bundle)])
+            .status
+            .code(),
+        Some(2)
+    );
+    let r = run(&["code-graph-build", p(&bundle), p(&graph)]);
+    assert_eq!(json_of(&r)["gaps"], 1);
+    let r = run(&["callers", p(&graph), "a", "--current", "c1"]);
+    assert_eq!(r.status.code(), Some(2));
+}

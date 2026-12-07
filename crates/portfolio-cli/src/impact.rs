@@ -75,9 +75,11 @@ pub fn query_command(args: &[String]) -> Result<(Value, bool)> {
 /// directory into a `portfolio-source-bundle-v1` file. No git, no network, nothing executed; symlinks,
 /// hidden directories and `target` are skipped, and files that are too large or not UTF-8 are listed
 /// as skipped (exit 2) rather than silently dropped.
-pub fn code_bundle_command(args: &[String]) -> Result<(Value, Vec<u8>, bool)> {
+pub fn code_bundle_command(
+    args: &[String],
+) -> Result<(Value, Vec<u8>, bool, Vec<std::path::PathBuf>)> {
     use portfolio_app::code_graph::{
-        SourceBundle, SourceFile, BUNDLE_CONTRACT, MAX_FILES, MAX_FILE_BYTES,
+        SkippedFile, SourceBundle, SourceFile, BUNDLE_CONTRACT, MAX_FILES, MAX_FILE_BYTES,
     };
     fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, std::path::PathBuf)>) -> Result<()> {
         let mut entries: Vec<_> = std::fs::read_dir(dir)?.collect::<std::io::Result<_>>()?;
@@ -105,6 +107,7 @@ pub fn code_bundle_command(args: &[String]) -> Result<(Value, Vec<u8>, bool)> {
     let root = Path::new(&args[0]);
     let mut found = Vec::new();
     walk(root, root, &mut found)?;
+    let inputs: Vec<_> = found.iter().map(|(_, p)| p.clone()).collect();
     let (mut files, mut skipped) = (Vec::new(), Vec::new());
     for (rel, path) in found {
         match std::fs::read(&path) {
@@ -131,11 +134,19 @@ pub fn code_bundle_command(args: &[String]) -> Result<(Value, Vec<u8>, bool)> {
         repository_id: args[1].clone(),
         commit: args[2].clone(),
         files,
+        skipped: skipped
+            .iter()
+            .map(|s| SkippedFile {
+                path: s["path"].as_str().unwrap_or_default().into(),
+                why: s["why"].as_str().unwrap_or_default().into(),
+            })
+            .collect(),
     };
     Ok((
         report,
         serde_json::to_vec_pretty(&bundle)?,
         skipped.is_empty(),
+        inputs,
     ))
 }
 

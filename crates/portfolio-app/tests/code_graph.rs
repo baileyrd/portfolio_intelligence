@@ -225,3 +225,42 @@ fn bad_bundles_and_edited_graphs_are_refused() {
     unknown["extra"] = true.into();
     assert!(serde_json::from_value::<CodeGraphDoc>(unknown).is_err());
 }
+
+#[test]
+fn files_the_producer_skipped_are_gaps_so_the_answer_is_not_complete() {
+    let mut b = bundle();
+    b.skipped.push(SkippedFile {
+        path: "crates/mini-core/src/huge.rs".into(),
+        why: "over the size bound".into(),
+    });
+    let d = build(&b, AT).unwrap();
+    assert_eq!(d.gaps.len(), 1);
+    assert_eq!(d.gaps[0].what, "not scanned: over the size bound");
+    assert!(
+        !query(&d, "label", Direction::Callers, Some("c1"))
+            .unwrap()
+            .complete
+    );
+}
+
+#[test]
+fn an_alias_used_for_two_targets_is_not_resolved_through_either() {
+    let mut b = bundle();
+    b.files = vec![SourceFile {
+        path: "crates/c/src/lib.rs".into(),
+        text: "pub mod left { pub fn go() {} }\npub mod right { pub fn go() {} }\n\
+                   mod a { use crate::left::go as run; pub fn f() { run(); } }\n\
+                   mod b { use crate::right::go as run; pub fn g() { run(); } }\n"
+            .into(),
+    }];
+    let d = build(&b, AT).unwrap();
+    // The `use` lines themselves stay exact; the calls through the ambiguous alias make no qualified edge.
+    for target in ["left::go", "right::go"] {
+        let got = who(&d, target, Direction::Callers);
+        assert!(
+            got.iter()
+                .all(|(_, k, r)| k == "Use" || *r != Resolution::Qualified),
+            "{target}: {got:?}"
+        );
+    }
+}

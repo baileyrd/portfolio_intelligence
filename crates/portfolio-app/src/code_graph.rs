@@ -23,6 +23,16 @@ pub struct SourceBundle {
     pub repository_id: String,
     pub commit: String,
     pub files: Vec<SourceFile>,
+    /// Rust files the producer could not include (oversized, not UTF-8, unreadable). Each becomes a gap.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped: Vec<SkippedFile>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SkippedFile {
+    pub path: String,
+    pub why: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -166,7 +176,11 @@ impl Index {
                 Some(t) => segs[0] = t.clone(),
                 None => return Vec::new(),
             }
-        } else if let Some(full) = scan.uses.get(&segs[0]) {
+        } else if let Some(full) = scan
+            .uses
+            .get(&segs[0])
+            .filter(|_| !scan.conflicting_uses.contains(&segs[0]))
+        {
             segs.splice(..1, full.iter().cloned());
         }
         let local = strip_roots(&mut segs);
@@ -274,6 +288,14 @@ pub fn build(bundle: &SourceBundle, built_at: &str) -> Result<CodeGraphDoc, Load
                 what: e.what.to_string(),
             }),
         }
+    }
+
+    for k in &bundle.skipped {
+        gaps.push(Gap {
+            path: k.path.clone(),
+            line: 0,
+            what: format!("not scanned: {}", k.why),
+        });
     }
 
     let mut items = Vec::new();

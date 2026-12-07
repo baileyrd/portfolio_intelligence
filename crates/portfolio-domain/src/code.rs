@@ -5,7 +5,7 @@
 //! Source text is untrusted evidence (D11): nothing here compiles, expands macros or follows `mod`
 //! files. Resolution of references to definitions is inferred by name elsewhere and never exact.
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const ANALYZER: &str = "code-graph/1";
 
@@ -62,6 +62,9 @@ pub struct FileScan {
     pub refs: Vec<RawRef>,
     /// `use` aliases: the name in scope to the full path as written.
     pub uses: BTreeMap<String, Vec<String>>,
+    /// Aliases imported to different paths in this file. Scopes are not tracked, so such a name is
+    /// never resolved through `uses`; the reference falls back to name-based resolution.
+    pub conflicting_uses: BTreeSet<String>,
     /// Glob imports (`use a::b::*`): the path before the `*`.
     pub globs: Vec<Vec<String>>,
 }
@@ -561,6 +564,9 @@ impl Parser<'_> {
                 line,
                 self_type: None,
             });
+            if self.out.uses.get(&alias).is_some_and(|old| *old != path) {
+                self.out.conflicting_uses.insert(alias.clone());
+            }
             self.out.uses.insert(alias, path);
         }
         while j < self.t.len() && !self.p(j, ';') {

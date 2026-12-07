@@ -381,7 +381,8 @@ fn run() -> Result<i32> {
             answer
         }
         "code-bundle" if args.len() == 5 => {
-            let (report, bytes, complete) = impact::code_bundle_command(&args[1..])?;
+            let (report, bytes, complete, inputs) = impact::code_bundle_command(&args[1..])?;
+            refuse_aliased_output(Path::new(&args[4]), &inputs)?;
             write_output(Path::new(&args[4]), &bytes)?;
             code = if complete { 0 } else { 2 };
             report

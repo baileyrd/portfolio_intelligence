@@ -205,3 +205,14 @@ fn hostile_text_never_panics_or_hangs() {
     let deep = "(".repeat(5000) + &")".repeat(5000);
     assert!(scan("src/x.rs", &deep).is_ok());
 }
+
+#[test]
+fn an_alias_imported_to_two_paths_is_marked_conflicting() {
+    let s = scan(
+        "src/lib.rs",
+        "mod a { use crate::left::go as run; }\nmod b { use crate::right::go as run; }\nuse crate::x::once;\n",
+    )
+    .unwrap();
+    assert!(s.conflicting_uses.contains("run"));
+    assert!(!s.conflicting_uses.contains("once"));
+}
