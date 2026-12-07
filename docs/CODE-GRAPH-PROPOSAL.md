@@ -29,6 +29,26 @@ Scope: Rust only; definitions, `use` and path references, and calls resolved by 
 
 **Decided:** D139, the owner wants PI's own implementation of what GitNexus and Graphify provide, so **d** is out. D140 (default): **a** for the first slice, behind a port so **b** or **c** can replace or complement it later under D14. Earlier recommendation, kept for the record: adopt none of **d**: D136 allows a graph database if needed, so revisit once slice 2 shows where SQLite tables stop being enough (multi-hop caller queries are the likely trigger). An operator can run those tools outside PI and compare meanwhile. Before building, check Rusty Mill and Converge for reusable dependency-impact code (D12).
 
+## 3a. Reference tools (read for ideas, not adopted: D139)
+
+Read from each project's public README on 2026-12-07; parts of two pages were read through a model summary, so check details before relying on them. Licences matter because we build our own.
+
+| Tool | Parses with | Stores | Agent queries | Freshness | Licence |
+|---|---|---|---|---|---|
+| GitNexus | tree-sitter; Rust supported | embedded graph DB (LadybugDB) | `context` (callers, dependencies), `impact`, `trace`, `detect_changes` (diff impact) | `analyze`, optional `--watch`, `status` | PolyForm Noncommercial |
+| Graphify | tree-sitter, about 40 languages (Rust unconfirmed); LLM pass for docs only | `graph.json` file | `query`, `path`, `explain`; MCP `affected` (reverse impact), neighbours, shortest path | optional watch | Apache-2.0 / MIT |
+| codebase-memory-mcp | tree-sitter plus a type-resolution layer; Rust supported | SQLite (WAL); optional committed compressed snapshot | `trace_path` (callers, inbound or outbound), `search_graph`, read-only Cypher subset, `detect_changes` | background watcher, `index_status`, `check_index_coverage` | MIT |
+| Serena | language servers over LSP, not an index | none documented | symbol lookup, find referencing symbols, symbol-level edits | not addressed | GPL-3.0 app, MIT language-server layer |
+
+Takeaways for our build:
+
+- **Precision options:** tree-sitter is the common parser, so option b should mean tree-sitter rather than `syn`, with the dependency justified under D14. Serena's LSP route is the same idea as option c (rust-analyzer), but it runs the server live, which D11 forbids for repository code, so only an operator-supplied index fits.
+- **Storage:** codebase-memory-mcp shows a SQLite-only graph with fast call-path traces, which supports starting on SQLite (D136). GitNexus's embedded graph DB is the shape to revisit if multi-hop queries outgrow SQLite.
+- **Query shape worth copying:** callers with a direction, reverse impact, and diff-to-impact (`detect_changes`): given a changed file or commit range, list affected symbols and repos. Add diff-to-impact to the slice 3 contract.
+- **Honest coverage:** codebase-memory-mcp reports indexed, skipped and partial paths and words a clean result as "no recorded gap, not proof of completeness". That matches our `unknown_repositories` rule and should be reused for Layer 2 gaps.
+- **What we do differently:** every answer carries its build commit and is reported stale on mismatch; no watcher or hooks (D9, D15); no LLM in the graph path; read-only query with grant recheck.
+- **Licences:** GitNexus is noncommercial and Serena's app is GPL, so neither can be embedded or copied; treat them as design references only.
+
 ## 4. Storage, freshness, refresh
 
 - **Storage (recommended):** a separate SQLite file with its own application ID and schema version, keyed by repo and commit, append-only, foreign or future versions refused before any write, pruning operator-only. Same pattern as D90, D95 and D101. Not the sync or registry database. The first slice may stay in memory, as #1030 did. A graph database is allowed if needed (D136); the recommendation is to start on SQLite and choose an embedded graph store only when caller queries need it, behind the same store port, and to justify it under D14 then.
