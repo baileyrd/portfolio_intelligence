@@ -217,7 +217,7 @@ fn binding(revision: &str) -> String {
         &GitHubPolicy {
             scope: SourceScope {
                 source: SourceKind::GitHub,
-                id: "s".into(),
+                id: "scope".into(),
             },
             organizations: ["acme".to_string()].into(),
             public_users: Default::default(),
@@ -228,10 +228,19 @@ fn binding(revision: &str) -> String {
         revision,
     )
 }
+/// Like `config` but for another source scope id: still a well-formed config, never authorized.
+fn config_for_scope(dir: &std::path::Path, scope: &str) -> String {
+    let name = format!("cfg-{scope}.json");
+    let body = format!(
+        r#"{{"scope_id":"{scope}","grant_revision":"1","token_env":"X","organizations":["acme"],"allowed_owners":["acme"],"repository_ids":[1]}}"#
+    );
+    std::fs::write(dir.join(&name), body).unwrap();
+    name
+}
 fn config(dir: &std::path::Path, revision: &str) -> String {
     let name = format!("cfg{revision}.json");
     let body = format!(
-        r#"{{"scope_id":"s","grant_revision":"{revision}","token_env":"X","organizations":["acme"],"allowed_owners":["acme"],"repository_ids":[1]}}"#
+        r#"{{"scope_id":"scope","grant_revision":"{revision}","token_env":"X","organizations":["acme"],"allowed_owners":["acme"],"repository_ids":[1]}}"#
     );
     std::fs::write(dir.join(&name), body).unwrap();
     name
@@ -342,6 +351,64 @@ fn a_verified_derived_source_feeds_the_activity_section_and_the_freshness_table(
         bundle(&plain)["activity"],
         json!({"source": null, "items": [], "truncated": false})
     );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_derived_file_for_a_scope_the_registry_does_not_authorize_is_refused() {
+    use portfolio_adapters::github::{sync_binding, GitHubPolicy};
+    use portfolio_domain::source::{SourceKind, SourceScope};
+    let dir = std::env::temp_dir().join(format!("wb-scope-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (db, sources) = publish(&dir, true);
+    // A foreign scope's config with a document honestly bound to it: binding matches, scope does not.
+    let foreign = config_for_scope(&dir, "elsewhere");
+    let bound = sync_binding(
+        &GitHubPolicy {
+            scope: SourceScope {
+                source: SourceKind::GitHub,
+                id: "elsewhere".into(),
+            },
+            organizations: ["acme".to_string()].into(),
+            public_users: Default::default(),
+            allowed_owners: ["acme".to_string()].into(),
+            repository_ids: [1u64].into(),
+            repositories: Default::default(),
+        },
+        "1",
+    );
+    std::fs::write(
+        dir.join("foreign.json"),
+        serde_json::to_vec(&derived(true, &[], &bound)).unwrap(),
+    )
+    .unwrap();
+    let m = manifest(
+        &dir,
+        "foreign",
+        json!([{"id": "a", "label": "A", "kind": "derived", "path": "foreign.json", "config": foreign}]),
+    );
+    let (o, page) = build_with(&dir, &db, &sources, "foreign", Some(&m));
+    assert_eq!(o.status.code(), Some(1), "an unauthorized scope is refused");
+    assert!(page.is_empty());
+    assert!(String::from_utf8_lossy(&o.stderr).contains("does not authorize"));
+    // Nothing readable in the registry grant: no scope can be established, so it fails closed too.
+    let cfg = config(&dir, "1");
+    std::fs::write(
+        dir.join("ok.json"),
+        serde_json::to_vec(&derived(true, &[], &binding("1"))).unwrap(),
+    )
+    .unwrap();
+    let ok = manifest(
+        &dir,
+        "ok",
+        json!([{"id": "a", "label": "A", "kind": "derived", "path": "ok.json", "config": cfg}]),
+    );
+    let (o, page) = build_with(&dir, &db, &sources, "ok", Some(&ok));
+    assert_eq!(o.status.code(), Some(0), "the authorized scope is accepted");
+    assert!(!page.is_empty());
+    let (o, page) = build_with(&dir, &db, &[], "none", Some(&ok));
+    assert_eq!(o.status.code(), Some(1), "no readable scope fails closed");
+    assert!(page.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

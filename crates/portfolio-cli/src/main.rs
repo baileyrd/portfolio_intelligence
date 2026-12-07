@@ -11,7 +11,7 @@ use portfolio_app::{
     workbench,
 };
 use portfolio_app::{identify_overlaps, project_context, PortfolioStore};
-use portfolio_domain::{registry::SourceRef, Result};
+use portfolio_domain::{registry::SourceRef, source::SourceKind, Result};
 // Explicit operator-supplied local read policy, separate from discovery/request data.
 /// Contract of the versioned read policy (D115). The legacy bare array is still read as v1.
 const POLICY_V2: &str = "portfolio-read-policy-v2";
@@ -275,6 +275,16 @@ fn run() -> Result<i32> {
             let inputs =
                 std::cell::RefCell::new(vec![PathBuf::from(&args[1]), PathBuf::from(&args[3])]);
             inputs.borrow_mut().extend(args.get(8).map(PathBuf::from));
+            // The source scopes the registry grant authorizes: a derived file must be bound to one.
+            let registry_scopes: Vec<String> = model
+                .view(&d.knowledge, &d.effective, &policy, &NoAuthority)?
+                .evidence
+                .iter()
+                .filter(|e| e.source.source == SourceKind::GitHub)
+                .map(|e| e.source.scope_id.clone())
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect();
             let extra = match args.get(8) {
                 Some(manifest) => {
                     let base = Path::new(manifest).parent().unwrap_or(Path::new("."));
@@ -292,13 +302,15 @@ fn run() -> Result<i32> {
                         },
                         &|p| {
                             inputs.borrow_mut().push(base.join(p));
-                            live::binding(&base.join(p))
+                            let (scope_id, binding) = live::bound(&base.join(p))?;
+                            Ok(workbench::ConfigBinding { scope_id, binding })
                         },
                         &workbench::ScopeGrants {
                             knowledge: &policy.knowledge_scopes,
                             memory: &policy.memory_scopes,
                             handoff: &policy.handoff_repositories,
                             evidence: &policy.evidence_scopes,
+                            registry: &registry_scopes,
                         },
                         &|path| handoff::list(&base.join(path), &policy.handoff_repositories),
                     )?

@@ -151,6 +151,9 @@ pub enum Dormancy {
     Dormant,
     /// Old activity but a blocker, unfinished work or next action is still on record: not abandoned.
     DormantWithOpenIntent,
+    /// Old activity and nothing open found, but a source that could hold open intent was not read, so
+    /// "none on record" is not known.
+    DormantIntentUnchecked,
     Unknown,
 }
 
@@ -257,10 +260,14 @@ pub fn resume(input: &ResumeInput) -> Result<Resumption, ResumeError> {
             }
             _ => false,
         });
+    let unchecked = [Field::Unfinished, Field::Blockers, Field::NextAction]
+        .iter()
+        .any(|f| matches!(fields.get(f), Some(FieldState::SourceUnavailable { .. })));
     let dormancy = match latest {
         None => Dormancy::Unknown,
         Some(t) if (now - t) / DAY <= i64::from(input.dormant_after_days) => Dormancy::Recent,
         Some(_) if open => Dormancy::DormantWithOpenIntent,
+        Some(_) if unchecked => Dormancy::DormantIntentUnchecked,
         Some(_) => Dormancy::Dormant,
     };
     Ok(Resumption {
