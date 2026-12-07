@@ -97,3 +97,88 @@ pub fn run(args: &[String]) -> Result<Value> {
         "skipped_empty": skipped_empty,
     }))
 }
+
+/// `knowledge-read DATABASE POLICY_JSON [SCOPE_ID]` (U3a): list granted scopes, metadata only.
+/// `granted` is the policy's `knowledge_scopes`. A named scope the grant does not list answers
+/// exactly like an empty one, so the grant is not revealed by the error (D43). Never creates the store.
+pub fn read(
+    database: &str,
+    granted: &[String],
+    scope: Option<&String>,
+    now: &str,
+) -> Result<Value> {
+    let wanted: Vec<&String> = match scope {
+        Some(s) => granted.iter().filter(|g| *g == s).collect(),
+        None => granted.iter().collect(),
+    };
+    let store = portfolio_adapters::knowledge_store::KnowledgeSqliteStore::open_existing(
+        Path::new(database),
+    )
+    .map_err(|e| format!("knowledge store: {e:?}"))?;
+    let mut scopes = Vec::new();
+    for id in wanted {
+        let listing = portfolio_app::knowledge_read::list_scope(&store, id)
+            .map_err(|e| format!("knowledge store: {e:?}"))?;
+        // A scope with no documents is left out, so a granted-but-empty or absent scope answers exactly
+        // like an ungranted one: the response never says which of the three it was (D43).
+        if !listing.documents.is_empty() {
+            scopes.push(listing);
+        }
+    }
+    Ok(
+        json!({"contract": portfolio_app::knowledge_read::CONTRACT, "observed_at": now, "scopes": scopes}),
+    )
+}
+
+/// `evidence-read DATABASE POLICY_JSON BINDING [SCOPE_ID]` (U6): the refs of the scopes the policy's
+/// `evidence_scopes` lists now, from an existing evidence store opened read-only. The store is keyed by
+/// the grant binding it was appended under, so another binding's refs are invisible. A scope with no
+/// refs is left out, so granted-but-empty, absent and ungranted answer alike (D43).
+pub fn read_evidence(
+    database: &str,
+    binding: &str,
+    granted: &[String],
+    scope: Option<&String>,
+    now: &str,
+) -> Result<Value> {
+    let wanted: Vec<&String> = match scope {
+        Some(s) => granted.iter().filter(|g| *g == s).collect(),
+        None => granted.iter().collect(),
+    };
+    let store =
+        portfolio_adapters::evidence_store::EvidenceSqliteStore::open_existing(Path::new(database))
+            .map_err(|e| format!("evidence store: {e:?}"))?;
+    let mut scopes = Vec::new();
+    for id in wanted {
+        let refs = store
+            .list(binding, id)
+            .map_err(|e| format!("evidence store: {e:?}"))?;
+        if !refs.is_empty() {
+            scopes.push(portfolio_app::evidence_read::bound(id, refs));
+        }
+    }
+    Ok(
+        json!({"contract": portfolio_app::evidence_read::CONTRACT, "observed_at": now, "scopes": scopes}),
+    )
+}
+
+/// `memory-read POLICY_JSON SEARCH_JSON MEMORY_SCOPE_ID` (U3a): one saved `remind_me_search`
+/// envelope, labelled by the operator with a memory scope. Memories carry no scope of their own,
+/// so the label is what the grant lists. An unlisted label answers as an empty scope.
+pub fn read_memory(search: &str, scope: &str, granted: &[String], now: &str) -> Result<Value> {
+    let envelope = |memories: Value, trimmed: Value, next: Value| {
+        json!({"contract": "portfolio-memory-read-v1", "observed_at": now, "scope": scope,
+        "memories": memories, "trimmed_ids": trimmed, "next_offset": next})
+    };
+    // Same full shape as an empty granted read, and the file is not opened (D43).
+    if !granted.iter().any(|g| g == scope) {
+        return Ok(envelope(json!([]), json!([]), Value::Null));
+    }
+    let page = portfolio_adapters::remind_me::parse_search(&std::fs::read(search)?, 0)
+        .map_err(|e| format!("memory search file: {e:?}"))?;
+    Ok(envelope(
+        json!(page.records),
+        json!(page.trimmed_ids),
+        json!(page.next_offset),
+    ))
+}

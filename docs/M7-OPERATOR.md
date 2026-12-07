@@ -7,7 +7,7 @@ policy file (a reviewed list of readable source references; a `*.draft.json` is 
 |---|---|
 | Ask one query | `portfolio-cli agent-query DB REG REQUEST_JSON POLICY_JSON` ([AGENT-QUERY](../contracts/v2/AGENT-QUERY.md)) |
 | Serve agents (MCP, stdio) | `portfolio-cli mcp-serve DB REG POLICY_JSON [KNOWLEDGE EFFECTIVE STALE_BEFORE]` ([MCP](../contracts/v2/MCP.md)) |
-| Explore as an owner | `portfolio-cli workbench DB REG POLICY_JSON OUT.html [...]`, then open the file ([WORKBENCH](../contracts/v2/WORKBENCH.md)) |
+| Explore as an owner | `portfolio-cli workbench DB REG POLICY_JSON OUT.html [K E S [SOURCES_JSON]]`, then open the file ([WORKBENCH](../contracts/v2/WORKBENCH.md)) |
 | Preview a board card | `portfolio-cli plan-preview DB REG POLICY_JSON SELECTION_JSON BOARD_JSON` ([PLANNING-PREVIEW](../contracts/v2/PLANNING-PREVIEW.md)) |
 
 Exit codes: 0 complete, 2 valid but partial (whole-registry gap, e.g. incomplete sync), 1 error.

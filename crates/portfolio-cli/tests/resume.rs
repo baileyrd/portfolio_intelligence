@@ -87,3 +87,58 @@ fn bad_timestamp_or_input_fails_without_success_json() {
     assert!(!out.status.success() && out.stdout.is_empty());
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// Old activity and nothing open: "none on record" only when every source that could hold open intent
+/// was read; otherwise the answer is that it was not checked.
+#[test]
+fn dormant_says_open_intent_was_not_checked_when_a_source_was_unread() {
+    let input = |board: &str| {
+        serde_json::json!({
+            "project_id": "p", "name": "P", "as_of": "2026-11-30T00:00:00Z",
+            "stale_after_days": 90, "dormant_after_days": 60,
+            "sources": {"registry": "available", "activity": "available", "knowledge": "available",
+                        "memory": "available", "board": board},
+            "last_push": null,
+            "observations": [{"field": "last_meaningful_activity", "text": "merged", "basis": "inferred",
+                "source": {"family": "activity", "locator": "r"}, "observed_at": "2026-01-01T00:00:00Z"}]
+        })
+    };
+    let dir = std::env::temp_dir().join(format!("resume-unchecked-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for (board, want) in [
+        ("available", "dormant"),
+        ("unavailable", "dormant_intent_unchecked"),
+    ] {
+        let path = dir.join(format!("{board}.json"));
+        std::fs::write(&path, serde_json::to_vec(&input(board)).unwrap()).unwrap();
+        let out = run(&path);
+        assert!(out.status.success(), "{board}");
+        assert_eq!(json(&out.stdout)["dormancy"], want, "{board}");
+    }
+    // Historical-only intent from an unread source: still not checked, never "none on record".
+    // All three intent fields hold only historical or uncertain items, so none is `source_unavailable`
+    // (a field-state check would say "checked"); the board is still unread.
+    let mut hist = input("unavailable");
+    for (field, standing) in [
+        ("unfinished", "historical"),
+        ("blockers", "uncertain"),
+        ("next_action", "historical"),
+    ] {
+        hist["observations"].as_array_mut().unwrap().push(serde_json::json!(
+            {"field": field, "text": format!("old {field}"), "basis": "planned", "standing": standing,
+             "source": {"family": "memory", "locator": "m"}, "observed_at": "2026-01-01T00:00:00Z"}));
+    }
+    let path = dir.join("hist.json");
+    std::fs::write(&path, serde_json::to_vec(&hist).unwrap()).unwrap();
+    let out = run(&path);
+    assert!(out.status.success());
+    let v = json(&out.stdout);
+    for f in ["unfinished", "blockers", "next_action"] {
+        assert_eq!(
+            v["fields"][f]["state"], "known",
+            "{f} must be populated, not unavailable"
+        );
+    }
+    assert_eq!(v["dormancy"], "dormant_intent_unchecked");
+    let _ = std::fs::remove_dir_all(&dir);
+}

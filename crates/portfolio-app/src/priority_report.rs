@@ -89,7 +89,7 @@ fn coverage(assessments: &[Assessment], factor: Factor) -> Coverage {
     c
 }
 
-fn evidence(a: &Assessment) -> Vec<String> {
+pub(crate) fn evidence(a: &Assessment) -> Vec<String> {
     let ids: BTreeSet<&String> = Factor::ALL
         .iter()
         .filter_map(|f| match a.estimate(*f) {

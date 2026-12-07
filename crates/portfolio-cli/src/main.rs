@@ -11,13 +11,64 @@ use portfolio_app::{
     workbench,
 };
 use portfolio_app::{identify_overlaps, project_context, PortfolioStore};
-use portfolio_domain::{registry::SourceRef, Result};
+use portfolio_domain::{registry::SourceRef, source::SourceKind, Result};
 // Explicit operator-supplied local read policy, separate from discovery/request data.
-struct LocalReadPolicy(Vec<SourceRef>);
+/// Contract of the versioned read policy (D115). The legacy bare array is still read as v1.
+const POLICY_V2: &str = "portfolio-read-policy-v2";
+
+/// The operator's reviewed read grant. `sources` gates the registry; the two scope lists gate the
+/// knowledge and memory readers. A scope that is not listed is dropped before any count or row, so
+/// it leaves no trace (D43, D113). Both lists are empty for a v1 policy: nothing is readable (D116).
+struct LocalReadPolicy {
+    sources: Vec<SourceRef>,
+    knowledge_scopes: Vec<String>,
+    memory_scopes: Vec<String>,
+    handoff_repositories: Vec<String>,
+    evidence_scopes: Vec<String>,
+}
 impl RegistryAccess for LocalReadPolicy {
     fn can_read(&self, source: &SourceRef) -> bool {
-        self.0.contains(source)
+        self.sources.contains(source)
     }
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PolicyV2 {
+    contract: String,
+    sources: Vec<SourceRef>,
+    #[serde(default)]
+    knowledge_scopes: Vec<String>,
+    #[serde(default)]
+    memory_scopes: Vec<String>,
+    #[serde(default)]
+    handoff_repositories: Vec<String>,
+    #[serde(default)]
+    evidence_scopes: Vec<String>,
+}
+/// Parse a policy: a bare array (v1) or a `portfolio-read-policy-v2` object. Any other contract
+/// version, unknown field or shape is refused (D21).
+fn parse_policy(bytes: &[u8]) -> Result<LocalReadPolicy> {
+    let value: serde_json::Value = serde_json::from_slice(bytes)?;
+    if value.is_array() {
+        return Ok(LocalReadPolicy {
+            sources: serde_json::from_value(value)?,
+            knowledge_scopes: Vec::new(),
+            memory_scopes: Vec::new(),
+            handoff_repositories: Vec::new(),
+            evidence_scopes: Vec::new(),
+        });
+    }
+    let v2: PolicyV2 = serde_json::from_value(value)?;
+    if v2.contract != POLICY_V2 {
+        return Err(format!("read policy must declare contract {POLICY_V2}").into());
+    }
+    Ok(LocalReadPolicy {
+        sources: v2.sources,
+        knowledge_scopes: v2.knowledge_scopes,
+        memory_scopes: v2.memory_scopes,
+        handoff_repositories: v2.handoff_repositories,
+        evidence_scopes: v2.evidence_scopes,
+    })
 }
 /// Read an approved POLICY_JSON. A `*.draft.json` file from `policy` is refused: saving the
 /// reviewed draft under another name is the operator's approval (D77).
@@ -25,15 +76,86 @@ fn read_policy(path: &str) -> Result<LocalReadPolicy> {
     if path.ends_with(live::DRAFT_SUFFIX) {
         return Err(format!("{path} is an unreviewed draft; review it and save the approved list under another name").into());
     }
-    Ok(LocalReadPolicy(serde_json::from_slice(&std::fs::read(
-        path,
-    )?)?))
+    parse_policy(&std::fs::read(path)?)
 }
 use serde_json::json;
 mod handoff;
 mod knowledge;
 mod live;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+/// Refuse an output path that is, or links to, any file the command read: a read-only command must not
+/// overwrite its manifest, registry, policy or source artifacts. Checked after reading and before writing.
+fn refuse_aliased_output(output: &Path, inputs: &[PathBuf]) -> Result<()> {
+    let resolve = |p: &Path| -> Option<PathBuf> {
+        match std::fs::canonicalize(p) {
+            Ok(c) => Some(c),
+            Err(_) => {
+                let name = p.file_name()?;
+                let dir = p
+                    .parent()
+                    .filter(|d| !d.as_os_str().is_empty())
+                    .unwrap_or(Path::new("."));
+                Some(std::fs::canonicalize(dir).ok()?.join(name))
+            }
+        }
+    };
+    let Some(out) = resolve(output) else {
+        return Ok(());
+    };
+    // Two names for one file (a hard link) resolve to different paths, so identity is compared as well.
+    let same = |i: &PathBuf| same_file(output, i) || resolve(i).is_some_and(|r| r == out);
+    if inputs.iter().any(same) {
+        return Err(format!(
+            "{} is also an input of this command; choose another output path",
+            output.display()
+        )
+        .into());
+    }
+    Ok(())
+}
+/// Whether two existing paths are the same file on disk (device and inode). Elsewhere this is false and
+/// `write_output` protects the input by never writing through the output's name.
+#[cfg(unix)]
+fn same_file(a: &Path, b: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (std::fs::metadata(a), std::fs::metadata(b)) {
+        (Ok(x), Ok(y)) => x.dev() == y.dev() && x.ino() == y.ino(),
+        _ => false,
+    }
+}
+#[cfg(not(unix))]
+fn same_file(_: &Path, _: &Path) -> bool {
+    false
+}
+
+/// Write the page to a new file beside `path` and rename it into place. The existing output is replaced
+/// as a name, never truncated in place, so a hard link or any other second name for an input keeps the
+/// input's bytes: the command cannot destroy a source by being pointed at it.
+fn write_output(path: &Path, bytes: &[u8]) -> Result<()> {
+    use std::io::Write;
+    let dir = path
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let name = path.file_name().ok_or("the output path has no file name")?;
+    let tmp = dir.join(format!(
+        ".{}.{}.tmp",
+        name.to_string_lossy(),
+        std::process::id()
+    ));
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)?;
+    let written = file.write_all(bytes).and_then(|()| file.sync_all());
+    drop(file);
+    if let Err(e) = written.and_then(|()| std::fs::rename(&tmp, path)) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.into());
+    }
+    Ok(())
+}
+
 /// Current UTC time as RFC 3339, from the system clock (civil-from-days, no dependency).
 fn utc_now() -> String {
     let secs = std::time::SystemTime::now()
@@ -60,7 +182,7 @@ fn run() -> Result<i32> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.is_empty() || args == ["--help"] {
         println!(
-            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | agent-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON [CONFIG_JSON DERIVED_JSON] | mcp-serve DATABASE REGISTRY_ID POLICY_JSON [KNOWLEDGE EFFECTIVE STALE_BEFORE] | workbench DATABASE REGISTRY_ID POLICY_JSON OUTPUT_HTML [KNOWLEDGE EFFECTIVE STALE_BEFORE] | plan-preview DATABASE REGISTRY_ID POLICY_JSON SELECTION_JSON BOARD_JSON | extract CONFIG_JSON OUTPUT_JSON | policy CONFIG_JSON SYNC_DATABASE EXTRACTION_JSON DRAFT_JSON | publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE | activity CONFIG_JSON DATABASE OUTPUT_JSON | development CONFIG_JSON DATABASE OUTPUT_JSON [HISTORY_DATABASE] | derive CONFIG_JSON DEVELOPMENT_JSON REGISTRY_DATABASE REGISTRY_ID POLICY_JSON OUTPUT_JSON [--window-days N] [--now RFC3339] | city CONFIG_JSON DATABASE [ACTIVITY_JSON] | recommend CANDIDATES_JSON FACTS_JSON DECISIONS_JSON POLICY_JSON CONTRACT_A CONTRACT_B | propose CANDIDATES_JSON FACTS_JSON DECISIONS_JSON POLICY_JSON CONTRACT_A CONTRACT_B OWNER_SYSTEM HANDOFF_DATABASE | proposals HANDOFF_DATABASE POLICY_JSON | resume INPUT_JSON | knowledge-import DATABASE SCOPE_ID FORMAT INPUT [--source-id ID] [--coverage unknown|complete] [--tombstone ID]... [--retain-original]"
+            "portfolio-cli ingest FIXTURE DATABASE | report DATABASE | context DATABASE PROJECT_ID | registry-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | capability-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON | agent-query DATABASE REGISTRY_ID REQUEST_JSON POLICY_JSON [CONFIG_JSON DERIVED_JSON] | mcp-serve DATABASE REGISTRY_ID POLICY_JSON [KNOWLEDGE EFFECTIVE STALE_BEFORE] | workbench DATABASE REGISTRY_ID POLICY_JSON OUTPUT_HTML [KNOWLEDGE EFFECTIVE STALE_BEFORE] | plan-preview DATABASE REGISTRY_ID POLICY_JSON SELECTION_JSON BOARD_JSON | extract CONFIG_JSON OUTPUT_JSON | policy CONFIG_JSON SYNC_DATABASE EXTRACTION_JSON DRAFT_JSON | publish CONFIG_JSON SYNC_DATABASE REGISTRY_DATABASE REGISTRY_ID EXTRACTION_JSON POLICY_JSON | sync CONFIG_JSON DATABASE | repos CONFIG_JSON DATABASE | activity CONFIG_JSON DATABASE OUTPUT_JSON | development CONFIG_JSON DATABASE OUTPUT_JSON [HISTORY_DATABASE] | derive CONFIG_JSON DEVELOPMENT_JSON REGISTRY_DATABASE REGISTRY_ID POLICY_JSON OUTPUT_JSON [--window-days N] [--now RFC3339] | city CONFIG_JSON DATABASE [ACTIVITY_JSON] | recommend CANDIDATES_JSON FACTS_JSON DECISIONS_JSON POLICY_JSON CONTRACT_A CONTRACT_B | propose CANDIDATES_JSON FACTS_JSON DECISIONS_JSON POLICY_JSON CONTRACT_A CONTRACT_B OWNER_SYSTEM HANDOFF_DATABASE | proposals HANDOFF_DATABASE POLICY_JSON | resume INPUT_JSON | knowledge-read DATABASE POLICY_JSON [SCOPE_ID] | memory-read POLICY_JSON SEARCH_JSON MEMORY_SCOPE_ID | knowledge-import DATABASE SCOPE_ID FORMAT INPUT [--source-id ID] [--coverage unknown|complete] [--tombstone ID]... [--retain-original]"
         );
         return Ok(0);
     }
@@ -135,11 +257,11 @@ fn run() -> Result<i32> {
             mcp::serve(&host, std::io::stdin().lock(), std::io::stdout().lock())?;
             return Ok(0);
         }
-        "workbench" if args.len() == 5 || args.len() == 8 => {
+        "workbench" if matches!(args.len(), 5 | 8 | 9) => {
             let now = utc_now();
             let d = agent_query::Defaults {
                 knowledge: args.get(5).cloned().unwrap_or_else(|| now.clone()),
-                effective: args.get(6).cloned().unwrap_or(now),
+                effective: args.get(6).cloned().unwrap_or(now.clone()),
                 stale_before: args
                     .get(7)
                     .cloned()
@@ -148,10 +270,65 @@ fn run() -> Result<i32> {
             let policy = read_policy(&args[3])?;
             let model = RegistrySqliteStore::open_read_only(Path::new(&args[1]))?
                 .query_snapshot(&args[2])?;
-            let bundle = workbench::bundle(&model, &d, policy.0.len(), &policy, &NoAuthority)?;
+            // Sources named by the operator manifest resolve relative to its folder (D107).
+            // Every file the build reads, so the output can be checked against all of them.
+            let inputs =
+                std::cell::RefCell::new(vec![PathBuf::from(&args[1]), PathBuf::from(&args[3])]);
+            inputs.borrow_mut().extend(args.get(8).map(PathBuf::from));
+            // The source scopes the registry grant authorizes: a derived file must be bound to one.
+            let registry_scopes: Vec<String> = model
+                .view(&d.knowledge, &d.effective, &policy, &NoAuthority)?
+                .evidence
+                .iter()
+                .filter(|e| e.source.source == SourceKind::GitHub)
+                .map(|e| e.source.scope_id.clone())
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect();
+            let extra = match args.get(8) {
+                Some(manifest) => {
+                    let base = Path::new(manifest).parent().unwrap_or(Path::new("."));
+                    // Every file the manifest names is an input the output must not be, whether or not
+                    // this grant ends up reading it (a handoff database is only opened when a repository
+                    // is granted, and a revoked scope is not read at all).
+                    inputs
+                        .borrow_mut()
+                        .extend(manifest_paths(&std::fs::read(manifest)?, base));
+                    workbench::sources_from_manifest(
+                        &std::fs::read(manifest)?,
+                        &|p| {
+                            inputs.borrow_mut().push(base.join(p));
+                            Ok(std::fs::read(base.join(p))?)
+                        },
+                        &|p| {
+                            inputs.borrow_mut().push(base.join(p));
+                            let (scope_id, binding) = live::bound(&base.join(p))?;
+                            Ok(workbench::ConfigBinding { scope_id, binding })
+                        },
+                        &workbench::ScopeGrants {
+                            knowledge: &policy.knowledge_scopes,
+                            memory: &policy.memory_scopes,
+                            handoff: &policy.handoff_repositories,
+                            evidence: &policy.evidence_scopes,
+                            registry: &registry_scopes,
+                        },
+                        &|path| handoff::list(&base.join(path), &policy.handoff_repositories),
+                    )?
+                }
+                None => Vec::new(),
+            };
+            let bundle = workbench::bundle(
+                &model,
+                &d,
+                policy.sources.len(),
+                &extra,
+                &policy,
+                &NoAuthority,
+            )?;
             let page =
                 workbench::render(include_str!("../../../web/workbench/index.html"), &bundle)?;
-            std::fs::write(&args[4], page)?;
+            refuse_aliased_output(Path::new(&args[4]), &inputs.borrow())?;
+            write_output(Path::new(&args[4]), page.as_bytes())?;
             code = if bundle["partial"] == true { 2 } else { 0 };
             json!({"schema_version":1,"output":args[4],"projects":bundle["projects"].as_array().map_or(0,Vec::len),"partial":bundle["partial"],"truncated":bundle["truncated"]})
         }
@@ -241,6 +418,29 @@ fn run() -> Result<i32> {
         }
         "proposals" if args.len() == 3 => handoff::proposals(&args[1..])?,
         "knowledge-import" if args.len() >= 5 => knowledge::run(&args[1..])?,
+        "knowledge-read" if matches!(args.len(), 3 | 4) => knowledge::read(
+            &args[1],
+            &read_policy(&args[2])?.knowledge_scopes,
+            args.get(3),
+            &utc_now(),
+        )?,
+        "evidence-read" if matches!(args.len(), 4 | 5) => knowledge::read_evidence(
+            &args[1],
+            &args[3],
+            &read_policy(&args[2])?.evidence_scopes,
+            args.get(4),
+            &utc_now(),
+        )?,
+        "priorities-report" if args.len() == 2 => {
+            let input = portfolio_app::priorities_report::Input::parse(&std::fs::read(&args[1])?)?;
+            portfolio_app::priorities_report::build(&input, None)
+        }
+        "memory-read" if args.len() == 4 => knowledge::read_memory(
+            &args[2],
+            &args[3],
+            &read_policy(&args[1])?.memory_scopes,
+            &utc_now(),
+        )?,
         "resume" if args.len() == 2 => {
             let input: portfolio_domain::continuity::ResumeInput =
                 serde_json::from_slice(&std::fs::read(&args[1])?)?;
@@ -267,6 +467,23 @@ fn run() -> Result<i32> {
     println!("{}", serde_json::to_string_pretty(&result)?);
     Ok(code)
 }
+/// Every `path` and `config` a sources manifest names, resolved beside the manifest. Unparseable input
+/// yields none: the manifest is refused with its own error right after.
+fn manifest_paths(manifest: &[u8], base: &Path) -> Vec<PathBuf> {
+    let Ok(v) = serde_json::from_slice::<serde_json::Value>(manifest) else {
+        return Vec::new();
+    };
+    let Some(sources) = v.get("sources").and_then(|s| s.as_array()) else {
+        return Vec::new();
+    };
+    sources
+        .iter()
+        .flat_map(|e| ["path", "config"].map(|k| e.get(k).and_then(|p| p.as_str())))
+        .flatten()
+        .map(|p| base.join(p))
+        .collect()
+}
+
 fn main() {
     match run() {
         Ok(0) => {}

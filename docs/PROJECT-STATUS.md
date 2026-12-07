@@ -307,3 +307,47 @@ Owner direction "Work the gaps" (D81, D84); defaults in [D97](handoff/DECISIONS.
 ## #1697 — PI-local Ledger evidence store — December 6, 2026
 
 Per D100/D101: `EvidenceSqliteStore` (separate append-only SQLite file, own application ID, D90 guard), fed by `parse_export_v1` under [`ledger-evidence-export-v1`](../contracts/v1/LEDGER-EVIDENCE.md); layout in contracts/v2/PERSISTENCE.md. `EvidenceRef`/`EvidenceSet` unchanged. No live Ledger transport, no private reads; `ledger_status` stays `disabled` and #1035 stays open. Pending independent review and exact-head CI.
+
+## U1 — workbench v2 bundle, Overview and Sources — December 6, 2026
+
+Card U1 of [UI-PROPOSAL](UI-PROPOSAL.md), approved by D107 (bundle `portfolio-workbench-v2` and the `SOURCES_JSON` manifest only; U2-U8, a server, sharing and new dependencies are not approved). `portfolio-cli workbench` takes an optional trailing `SOURCES_JSON`; the bundle gains `sources` (the freshness table); the page gains Overview and Sources views and a single `read(section)` data seam. U1 reads freshness only and knows one source kind (`derived`); later cards add the views that show each source's data. Implementer evidence only, pending independent review and exact-head CI: `crates/portfolio-cli/tests/workbench.rs` (5), `e2e_m7` (3) and both Chromium scripts (run by hand, passed). The page keeps the existing dark styling; direction B (D106) is mock-only and not applied here.
+
+## U2 — theme B and the Activity view — December 6, 2026
+
+Approved by D108 (theme B on the real page; card U2 only). `SOURCES_JSON` derived entries now name a `config`; the
+derived file's `source_binding` is checked against it token-free (D93) before anything is shown, and a mismatch
+refuses the command. The bundle gains `activity` (the `get_activity_candidates` answer, read through the registry
+view so hidden repositories leave no trace); the page gains an Activity view and the Overview links to it. Styling
+moved to direction B (light ground, teal bar, provenance as line style plus the word). No agent-query contract change.
+Not approved: U3-U8, a server, sharing, new dependencies, browser tests in CI. The `portfolio-adapters` fixtures
+failure is pre-existing (identical on a clean checkout).
+
+U1 review fixes (PR #103): derived freshness is scoped to the current grant and counts visible repositories read only in part; the derived file's binding is checked in U1 itself (entries name a `config`) and its version and advisory marker use the shared check; the registry row shows `observed_at: null` plus a labelled `cutoff` instead of passing the query cutoff off as an observation; an output path that aliases any input is refused before writing.
+
+## U3a — read-only knowledge and memory readers, versioned policy — December 6, 2026
+
+Approved by D114 under the D113 grant mapping and D115 version bump. `POLICY_JSON` may now be a `portfolio-read-policy-v2` object with `knowledge_scopes` and `memory_scopes`; the bare array still reads as v1 and grants no knowledge (D116). New `knowledge-read` (metadata only, tombstones and revisions, tombstones listed through a new `KnowledgeStore::all_ids`) and `memory-read` commands; unlisted scopes leave no trace. Not in U3a: the Knowledge view (U3), candidates reader, stored coverage. Not approved: U4-U8, a server, new dependencies.
+
+## U3 — Knowledge view — December 6, 2026
+
+Card U3 (D109, D110, D111), on U3a's readers. `SOURCES_JSON` gains kinds `knowledge` and `memory` (saved `knowledge-read` and `memory-read` files); the page build re-cuts them to the scopes `POLICY_JSON` lists now, so a revoked scope leaves no trace. Bundle `knowledge` section and a Knowledge view: documents with tombstones and revisions (no text), memories with writer, state and redaction, the audience statement, and an honest "candidates not available" (no candidates reader exists). No contract bump beyond v2 (unmerged, D110). Not approved: a candidates reader, U4-U8, a server, new dependencies, browser tests in CI.
+
+## U4 — Proposals view — December 6, 2026
+
+Card U4 (D117; D119 grant, D120 default). `SOURCES_JSON` gains a `handoff` kind that reads the handoff database at build time, cut to `handoff_repositories` in the v2 read policy (optional field; absent means nothing readable). Bundle `proposals` section and Proposals view: proposals and refusals with evidence, what could be lost and what is still to check; recommendations and owner decisions are shown as unavailable because neither is stored. Advisory only, no action buttons. If U3a merges before this lands, the new policy field is a D21 version bump. Not approved: U5-U8, a server, new dependencies, browser tests in CI.
+
+## U5 — Resume view — December 6, 2026
+
+Card U5 (D121; D122 default optional v2 section; D123 grant from the policy `sources` list). Bundle `resume` and a Resume view, built from the verified derived source with no new source kind or policy field: per visible project with a linked repository, the continuity fields from `from_links` and the newest observed work of linked repositories (both inferred), dormancy as an advisory hint, and what is not gathered (registry relations, Board, knowledge, memory) shown as unavailable. A hidden project or repository leaves no trace. If v2 merges before this lands, the new section is a version bump to come back for. Not approved: U6-U8, a server, new dependencies, browser tests in CI.
+
+## U6 — Evidence view — December 6, 2026
+
+Card U6 (D124; D125 grant). `evidence-read` command, an `evidence` source kind, an `evidence_scopes` list in `portfolio-read-policy-v2`, an optional `evidence` section of the v2 bundle (D122 reasoning; a version bump if v2 merges first) and an Evidence view. References only, no payload; unlisted scopes leave no trace; no source means unavailable, not none. No import command exists, so the store is populated through the library for now. Not approved: a Ledger live reader, CI browser tests, U9.
+
+## U7 — What-if view — December 6, 2026
+
+Card U7 (D124; D126 additive contract, no agent-query bump). `portfolio-priorities-input-v1` in, `portfolio-priorities-report-v1` out; `priorities-report INPUT_JSON` command; a `priorities` source kind; an optional `whatif` section of the v2 bundle (D122 reasoning) and a What-if view. The registry grant cuts the input before ranking, so hidden subjects change nothing. Unavailable, not empty, when no input is named. The contract and input names are `[default]` choices (D126) and may be renamed.
+
+## U8 — Plain language and accessibility — December 6, 2026
+
+Card U8 (D124). Page copy and CSS only: no bundle, schema or policy change. Fixes found by looking at the running page: the tab bar overflowed under about 990 px (tabs unreachable, page-wide horizontal scroll) and now wraps, with a one-column layout under 640 px; tabs lost focus on every activation and were all tab stops, now focus is kept and only the selected tab is a stop, with Left/Right/Home/End; Enter on a control no longer pulls focus to the detail panel; the whole detail panel was a live region and is now announced through a short status line with a named panel and a named listbox option; the filter box border was 1.5:1 and is now above 4:1; next steps no longer show raw JSON. Text contrast was measured and already met 4.5:1. The page has no animation, so there is nothing to reduce. Copy now says "your sources file" instead of "the sources manifest". Unavailable stays worded apart from none in every view. Review follow-up: a view with no list makes the detail panel a Tab stop (a list view keeps it out of the tab order), and typing in the filter updates the status line, including "No items match." Both are covered by `scripts/test_workbench_a11y.js`. Not approved: CI browser tests (Q45).
