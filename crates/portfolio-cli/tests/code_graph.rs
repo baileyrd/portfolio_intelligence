@@ -214,7 +214,7 @@ fn code_bundle_refuses_an_output_that_is_a_scanned_source_file() {
 
 #[test]
 fn skipped_files_survive_into_the_graph_as_gaps() {
-    let d = tmp("skipped");
+    let d = tmp("skipped-gaps");
     let src = d.join("repo");
     std::fs::create_dir_all(src.join("src")).unwrap();
     std::fs::write(src.join("src/lib.rs"), "pub fn a() {}\n").unwrap();
