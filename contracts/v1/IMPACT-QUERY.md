@@ -10,7 +10,7 @@ Both commands are offline and need no token (D93). Nothing is fetched, cloned or
 
 ## Bundle (`portfolio-cargo-bundle-v1`)
 
-`{contract, repositories: [{repository_id, commit, paths, manifests: [{path, blob_id, text}]}]}`. `paths` is the repository's full file listing at `commit` (layout and missing-member checks use it); `manifests` holds the text of each `Cargo.toml` in it. Unknown fields, a foreign contract and a repeated `repository_id` are refused. Reads reuse `inventory_repository` unchanged (bounds: 200 manifests, 64 KiB each), so every inventory gap rule applies.
+`{contract, repositories: [{repository_id, commit, paths, manifests: [{path, blob_id, text}]}]}`. `paths` is the repository's full file listing at `commit` (layout and missing-member checks use it); `manifests` holds the text of each `Cargo.toml` in it. Unknown fields, a foreign contract, a repeated `repository_id` and a repeated manifest `path` within one repository are refused (even when the records are identical): which record is authoritative cannot be decided, so the build fails with no graph rather than choosing by input order. Reads reuse `inventory_repository` unchanged (bounds: 200 manifests, 64 KiB each), so every inventory gap rule applies.
 
 ## Graph file (`portfolio-impact-graph-v1`)
 

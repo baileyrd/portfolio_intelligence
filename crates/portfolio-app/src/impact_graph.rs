@@ -105,6 +105,8 @@ pub enum LoadError {
     Contract(String),
     Digest,
     Duplicate(String),
+    /// Two manifest records for one path of one repository: which one is true is not decidable.
+    DuplicateManifest(String, String),
 }
 
 impl std::fmt::Display for LoadError {
@@ -113,6 +115,9 @@ impl std::fmt::Display for LoadError {
             Self::Contract(c) => write!(f, "unsupported contract {c:?}; rebuild with impact-build"),
             Self::Digest => f.write_str("graph digest mismatch; the file was edited or corrupt"),
             Self::Duplicate(r) => write!(f, "repository {r:?} appears twice"),
+            Self::DuplicateManifest(r, p) => {
+                write!(f, "repository {r:?} has two manifest records for {p:?}")
+            }
         }
     }
 }
@@ -135,6 +140,15 @@ pub fn build(bundle: &Bundle, built_at: &str) -> Result<GraphDoc, LoadError> {
         .find(|r| !seen.insert(r.repository_id.as_str()))
     {
         return Err(LoadError::Duplicate(r.repository_id.clone()));
+    }
+    for r in &bundle.repositories {
+        let mut paths = BTreeSet::new();
+        if let Some(f) = r.manifests.iter().find(|f| !paths.insert(f.path.as_str())) {
+            return Err(LoadError::DuplicateManifest(
+                r.repository_id.clone(),
+                f.path.clone(),
+            ));
+        }
     }
     let scope = SourceScope {
         source: SourceKind::GitHub,

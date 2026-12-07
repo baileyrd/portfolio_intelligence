@@ -168,3 +168,20 @@ fn build_refuses_to_overwrite_its_input_and_bad_flags_fail_closed() {
         assert!(r.stdout.is_empty());
     }
 }
+
+#[test]
+fn a_bundle_with_a_repeated_manifest_path_builds_nothing() {
+    let d = tmp("dup");
+    let mut b: Value = serde_json::from_slice(&std::fs::read(bundle_path()).unwrap()).unwrap();
+    let first = b["repositories"][1]["manifests"][0].clone();
+    b["repositories"][1]["manifests"]
+        .as_array_mut()
+        .unwrap()
+        .push(first);
+    let (bundle, out) = (d.join("bundle.json"), d.join("graph.json"));
+    std::fs::write(&bundle, serde_json::to_vec(&b).unwrap()).unwrap();
+    let r = run(&["impact-build", p(&bundle), p(&out)]);
+    assert_eq!(r.status.code(), Some(1));
+    assert!(r.stdout.is_empty() && !out.exists());
+    assert!(String::from_utf8_lossy(&r.stderr).contains("two manifest records"));
+}

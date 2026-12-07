@@ -267,3 +267,28 @@ fn a_repository_named_by_the_caller_but_never_built_is_unknown_in_both_direction
         assert_eq!(a.unknown_repositories, ["r1"], "{direction:?}");
     }
 }
+
+#[test]
+fn conflicting_duplicate_manifest_records_are_rejected_whatever_their_order() {
+    let mut a = bundle();
+    let first = a.repositories[1].manifests[0].clone();
+    let mut other = first.clone();
+    other.blob_id = "blob:other".into();
+    other.text = "[package]\nname = \"someone-else\"\n".into();
+    a.repositories[1].manifests.push(other.clone());
+    let mut b = bundle();
+    b.repositories[1].manifests.insert(0, other);
+    let want = Err(LoadError::DuplicateManifest(
+        "r2".into(),
+        first.path.clone(),
+    ));
+    assert_eq!(build(&a, AT), want);
+    assert_eq!(build(&b, AT), want);
+    // an identical repeated record is refused too: a bundle names each manifest once
+    let mut same = bundle();
+    same.repositories[1].manifests.push(first);
+    assert!(matches!(
+        build(&same, AT),
+        Err(LoadError::DuplicateManifest(..))
+    ));
+}
