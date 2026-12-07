@@ -35,7 +35,11 @@ portfolio-cli cargo-bundle-live REPOSITORY_ID COMMIT OUTPUT_JSON   # or one comm
 
 Flow: check the repository is in the operator's allowlist, resolve nothing (the commit is given, never a moving ref), walk the tree level by level, keep `*.rs` (or `Cargo.toml`) paths, fetch each blob through the existing adapter, hash-check it against the tree's object ID, write the bundle in path order. Exit 0 complete, 2 written with skips, 1 error; the output file is written whole through a temporary file and rename, as the graph file is.
 
-**Skipped files go in the bundle's existing optional `skipped: [{path, why}]` list.** The graph build already turns each entry into a gap, so a partial fetch can never yield `complete`. This replaces the sidecar idea in D154(3): the field already exists in v1, so no contract change is needed, and a sidecar would let a graph be built that forgot its skips. Reasons: size, file count, unreadable, denied or missing, non-UTF-8, symlink, submodule.
+**Skipped files, per bundle (the two contracts differ).**
+
+- *Source bundle:* skipped files go in its existing optional `skipped: [{path, why}]` list. `code-graph-build` already turns each entry into a gap, so a partial fetch can never yield `complete`. This replaces the sidecar idea in D154(3): no contract change, and a sidecar would let a graph be built that forgot its skips. Reasons: size, file count, unreadable, denied or missing, non-UTF-8, symlink, submodule.
+- *Cargo bundle:* `portfolio-cargo-bundle-v1` has no `skipped` field and refuses unknown fields. Its `paths` is the full file listing and `manifests` the fetched `Cargo.toml` text, so an unfetched manifest stays in `paths` and is omitted from `manifests`; the existing inventory then records a missing-file gap and the repository is `complete: false`. Nothing is added to the contract.
+- *Incomplete discovery (Cargo):* `paths` must be the whole listing, because layout and missing-member checks read it. If the directory-request cap or an error stops the walk, `cargo-bundle-live` writes nothing and exits 1 rather than emit a partial `paths` that would look complete. The source bundle has no such rule: a partial walk lists the unvisited directories under `skipped` and exits 2.
 
 **Stamps.** The bundle's `commit` is the commit the tree was read from, verified by the adapter, not what the operator typed. This closes the offline command's weakness ("the commit is what the operator says it is").
 
@@ -46,7 +50,7 @@ Flow: check the repository is in the operator's allowlist, resolve nothing (the 
 - **A (recommended):** add a second port method, `list_tree(scope, repository_id, commit, dir) -> Vec<Entry>`, implemented over the same non-recursive trees endpoint the adapter already calls one level at a time. No new endpoint, no recursive tree. It is a new capability on the port, so D63 requires an owner decision. Cost: one request per directory.
 - **B:** the operator supplies the path list (for example from a local checkout `git ls-files`). No new port method, but the list is operator-attested and can omit files silently, which weakens the "complete" claim.
 
-Recommendation A: it keeps discovery inside the fenced adapter and the omission risk visible as gaps. Volume bound: at most 5000 files per bundle (existing contract limit), at most 256 KiB per file, with a directory-request cap beyond which the run stops with exit 2 and lists the unvisited directories as skipped. Rate-limit handling reuses the adapter's retry (D63 area); 401 aborts.
+Recommendation A: it keeps discovery inside the fenced adapter and the omission risk visible as gaps. Volume bound: at most 5000 files per bundle (existing contract limit), at most 256 KiB per file, with a directory-request cap beyond which the run stops (see §3 for what each bundle does). Rate-limit handling reuses the adapter's retry (D63 area); 401 aborts.
 
 ## 5. Grants and privacy
 
@@ -69,5 +73,5 @@ Parser or SCIP (#1743), non-Rust languages, any write path to a repository (D9),
 
 1. **Q48, blocks code:** the live go. Which repositories (this repo's Layer 2 first, then Layer 1 manifests for the cohort), and which token scope (fine-grained, Metadata read and Contents read, read-only, operator-supplied). Without it nothing here is built.
 2. **Tree listing:** option A (new `list_tree` port method) or B (operator-supplied path list). Recommended: A.
-3. **Skips in the bundle:** use the existing `skipped` field, not a sidecar (D154(3) would be amended). Recommended: yes.
+3. **Skips:** source bundle uses its existing `skipped` field, Cargo bundle uses omit-from-`manifests` plus refuse-on-partial-listing, no sidecar (D154(3) would be amended). Recommended: yes.
 4. **Q49, non-blocking:** refresh stays an explicit operator run (default).
