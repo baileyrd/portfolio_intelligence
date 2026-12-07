@@ -264,3 +264,15 @@ fn an_alias_used_for_two_targets_is_not_resolved_through_either() {
         );
     }
 }
+
+#[test]
+fn a_receiver_call_is_not_rewritten_by_an_import_of_the_same_name() {
+    let mut b = bundle();
+    b.files = vec![SourceFile {
+        path: "crates/c/src/lib.rs".into(),
+        text: "use std::fs::read;\npub struct S;\nimpl S { pub fn read(&self) {} }\npub fn caller(s: S) { s.read(); }\n".into(),
+    }];
+    let d = build(&b, AT).unwrap();
+    let got = who(&d, "S::read", Direction::Callers);
+    assert!(got.iter().any(|(p, _, _)| p == "c::caller"), "{got:?}");
+}

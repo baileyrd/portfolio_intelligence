@@ -226,3 +226,17 @@ fn absurdly_nested_use_groups_are_a_scan_error_not_a_stack_overflow() {
     let ok = format!("use {}a{};\nfn f() {{}}\n", "{".repeat(10), "}".repeat(10));
     assert!(scan("src/lib.rs", &ok).is_ok());
 }
+
+#[test]
+fn const_before_function_modifiers_is_a_function_not_a_constant() {
+    let s = scan(
+        "src/lib.rs",
+        "struct S;\nimpl S { const unsafe fn go() {} fn next(&self) {} }\nfn target() {}\n",
+    )
+    .unwrap();
+    let kinds: Vec<_> = s.defs.iter().map(|d| (d.name.as_str(), d.kind)).collect();
+    assert!(kinds.contains(&("go", DefKind::Method)), "{kinds:?}");
+    assert!(kinds.contains(&("next", DefKind::Method)), "{kinds:?}");
+    assert!(kinds.contains(&("target", DefKind::Fn)), "{kinds:?}");
+    assert!(!kinds.iter().any(|(n, _)| *n == "unsafe"));
+}

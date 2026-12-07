@@ -179,7 +179,8 @@ impl Index {
         } else if let Some(full) = scan
             .uses
             .get(&segs[0])
-            .filter(|_| !scan.conflicting_uses.contains(&segs[0]))
+            // A receiver call (`x.read()`) is never a path through an import.
+            .filter(|_| r.kind != RefKind::Method && !scan.conflicting_uses.contains(&segs[0]))
         {
             segs.splice(..1, full.iter().cloned());
         }

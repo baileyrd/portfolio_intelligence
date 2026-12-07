@@ -487,7 +487,9 @@ impl Parser<'_> {
                 self.push(ScopeKind::Item, Some(d), None, None);
                 i + 2
             }
-            ("const" | "static", Some(n)) if item && n != "fn" && n != "_" => {
+            ("const" | "static", Some(n))
+                if item && !matches!(n.as_str(), "fn" | "unsafe" | "async" | "extern" | "_") =>
+            {
                 let kind = if word == "const" {
                     DefKind::Const
                 } else {
