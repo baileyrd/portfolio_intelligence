@@ -67,7 +67,7 @@ pub fn tool_specs() -> Vec<Json> {
             "change_impact",
             "What a change will touch: given changed file paths in one repository, the symbols defined there, their transitive callers, and the packages that depend on any changed package. Advisory; it never acts on a result.",
             json!({"repository_id": text("Repository the files are in"),
-                "paths": {"type": "array", "items": {"type": "string"}, "maxItems": MAX_PATHS,
+                "paths": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "maxItems": MAX_PATHS,
                     "description": "Changed file paths relative to the repository root, for example from git diff --name-only"},
                 "depth": {"type": "integer", "minimum": 1, "maximum": MAX_DEPTH, "description": "How many caller hops to follow; 2 if omitted"},
                 "current": current}),

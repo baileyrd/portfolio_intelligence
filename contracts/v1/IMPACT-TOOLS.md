@@ -16,7 +16,7 @@ Config and policy are reread on **every call**, so a rebuilt graph or a revoked 
 
 ## Tools
 
-All inputs are closed schemas; unknown or missing arguments are tool errors (`isError: true`), never guesses. Every answer names the commit each graph was built from and says `fresh`, `stale` or `unchecked` (D10). `current` (commit or per-repository map) is how the caller states what is current; omitting it is `unchecked`, never fresh.
+All inputs are closed schemas; unknown or missing arguments are tool errors (`isError: true`), never guesses. Every answer names the commit each graph was built from and says `fresh`, `stale` or `unchecked` (D10). `current` is a map from repository id to the commit the caller considers current (a single commit string is not accepted); it is how the caller states what is current; omitting it is `unchecked`, never fresh.
 
 - `impact`: dependents or dependencies of a package, as `impact` in IMPACT-QUERY, over readable repositories.
 - `callers`: callers or callees of a symbol, as `callers` in CODE-GRAPH, over readable code graphs.

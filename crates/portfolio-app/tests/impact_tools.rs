@@ -423,3 +423,36 @@ fn a_hidden_package_name_does_not_change_what_a_reader_sees_or_its_digest() {
     assert_eq!(seen.digest, only_a.digest);
     assert_eq!(seen.edges, only_a.edges);
 }
+
+#[test]
+fn schemas_advertise_what_the_parser_enforces() {
+    let l = loaded();
+    for spec in tool_specs() {
+        let current = &spec["inputSchema"]["properties"]["current"];
+        assert_eq!(
+            current["type"], "object",
+            "{}: current is a repository-to-commit map",
+            spec["name"]
+        );
+    }
+    let change = tool_specs()
+        .into_iter()
+        .find(|t| t["name"] == "change_impact")
+        .unwrap();
+    assert_eq!(change["inputSchema"]["properties"]["paths"]["minItems"], 1);
+    // A bare commit string is refused, as advertised.
+    let e = err(
+        "impact",
+        json!({"repository_id": "r1", "package": "x", "current": "c1"}),
+        &l,
+        &all,
+    );
+    assert!(e.contains("current"), "{e}");
+    // So is an empty path list.
+    err(
+        "change_impact",
+        json!({"repository_id": "mini", "paths": []}),
+        &l,
+        &all,
+    );
+}
