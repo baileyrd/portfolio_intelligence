@@ -260,9 +260,9 @@ pub fn resume(input: &ResumeInput) -> Result<Resumption, ResumeError> {
             }
             _ => false,
         });
-    let unchecked = [Field::Unfinished, Field::Blockers, Field::NextAction]
-        .iter()
-        .any(|f| matches!(fields.get(f), Some(FieldState::SourceUnavailable { .. })));
+    // From source availability, not field presentation: historical or uncertain items leave a field
+    // `Known` even though they establish no current intent.
+    let unchecked = !down.is_empty();
     let dormancy = match latest {
         None => Dormancy::Unknown,
         Some(t) if (now - t) / DAY <= i64::from(input.dormant_after_days) => Dormancy::Recent,

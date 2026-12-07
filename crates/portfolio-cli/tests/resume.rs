@@ -115,5 +115,18 @@ fn dormant_says_open_intent_was_not_checked_when_a_source_was_unread() {
         assert!(out.status.success(), "{board}");
         assert_eq!(json(&out.stdout)["dormancy"], want, "{board}");
     }
+    // Historical-only intent from an unread source: still not checked, never "none on record".
+    let mut hist = input("unavailable");
+    hist["observations"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!(
+        {"field": "next_action", "text": "old plan", "basis": "planned", "standing": "historical",
+         "source": {"family": "memory", "locator": "m"}, "observed_at": "2026-01-01T00:00:00Z"}));
+    let path = dir.join("hist.json");
+    std::fs::write(&path, serde_json::to_vec(&hist).unwrap()).unwrap();
+    let out = run(&path);
+    assert!(out.status.success());
+    assert_eq!(json(&out.stdout)["dormancy"], "dormant_intent_unchecked");
     let _ = std::fs::remove_dir_all(&dir);
 }
