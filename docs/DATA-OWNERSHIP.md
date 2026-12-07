@@ -15,7 +15,7 @@ Principle (Nano, 2026-12-07): each kind of fact has one owner. GitHub owns which
 
 | Data set | Where | Class | Authority / rebuild from |
 |---|---|---|---|
-| Projects, status, repo-to-project mapping, cards | Mill Board | Read-only | Mill Board (read port; today absent, see section 4) |
+| Projects, status, repo-to-project mapping, cards | Mill Board | Read-only | Mill Board (live read behind a port, D146; not yet built, see section 4) |
 | Repo existence, metadata, activity | GitHub | Read-only | GitHub |
 | Decisions and questions (D/Q numbers), memories | remind-me | Read-only | remind-me |
 | Ledger evidence | external Ledger | Read-only | Ledger |
@@ -50,7 +50,7 @@ Nothing changes (D144). The sync config (`allowed_owners`, `organizations`, `pub
 
 ## 5. Proposed build slices (after approval)
 
-1. `ProjectDirectory` port in the app crate with a fixture/file transport, plus `unassigned` in registry and workbench views.
+1. `ProjectDirectory` port in the app crate (read-only, no copy kept as authority). A fixture implementation serves tests only until a live transport is approved (Q-B). Add `unassigned` to registry and workbench views.
 2. Registry build takes the repo list from the port; sync keeps evidence only.
 3. Evidence refs for D and card numbers on proposals (read-only citation).
 4. A rebuild-equals-fixture test over all derived sets.
@@ -58,9 +58,9 @@ Nothing changes (D144). The sync config (`allowed_owners`, `organizations`, `pub
 ## 6. Questions for Nano
 
 - **Q-A (answered, D145).** a) Keep D1, D22 and D100 as written; this note only adds the board as the repo list source, and PI discovery keeps evidence only.
-- **Q-B. Live Mill Board read?** a) Port with file/fixture transport only (D99 pattern). b) Live MCP client. c) Live API client. Recommend a); a live transport is a separate decision with its auth.
-- **Q-C. Wheelhouse tab input?** a) Existing workbench or `agent-query` output, no new contract. b) New additive contract (version decision, D21). Recommend a).
-- **Q-D. Handoff store.** It is the one PI store of its own output history. Keep it as owned (recommended), or treat proposals as derived and rebuildable? Recommend owned: refusals and proposals cannot be recomputed after inputs change.
+- **Q-B (answered, D146).** PI reads the project and repo list from the authoritative source (Mill Board) itself, never from a copy kept as authority. A live read is therefore the target. Still open, and not built by this note: transport (MCP or API), authentication, and approval to build (a later decision, D99 pattern).
+- **Q-C (answered, D147).** The Wheelhouse tab reads existing workbench or `agent-query` output; no new contract.
+- **Q-D (answered, D148).** The handoff store is owned.
 - **Q-E (decided as default, D143).** Absent repos show `unassigned`; accepted recommendations are cited, not stored.
 
 ## 7. Out of scope
