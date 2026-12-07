@@ -247,3 +247,32 @@ fn a_grouped_self_import_with_an_alias_names_the_module_not_self() {
     assert_eq!(s.uses["u"], ["crate", "util"]);
     assert_eq!(s.uses["other"], ["crate", "util", "other"]);
 }
+
+#[test]
+fn raw_identifiers_that_look_like_keywords_are_still_names() {
+    let s = scan(
+        "src/lib.rs",
+        "fn r#match() {}\nfn caller() { r#match(); }\n",
+    )
+    .unwrap();
+    assert!(s.defs.iter().any(|d| d.name == "r#match"));
+    assert!(s.refs.iter().any(|r| r.segments == ["r#match"]));
+    let plain = scan("src/lib.rs", "fn r#go() {}\nfn c() { go(); }\n").unwrap();
+    assert!(plain.defs.iter().any(|d| d.name == "go"));
+}
+
+#[test]
+fn a_const_initializer_owns_calls_after_its_first_braced_block() {
+    let s = scan(
+        "src/lib.rs",
+        "const fn first() -> usize { 1 }\nconst fn second() -> usize { 2 }\nconst X: usize = { first() } + second();\nfn after() {}\n",
+    )
+    .unwrap();
+    let x = s.defs.iter().position(|d| d.name == "X").unwrap();
+    let second = s.refs.iter().find(|r| r.segments == ["second"]).unwrap();
+    assert_eq!(second.owner, Some(x));
+    assert!(s
+        .defs
+        .iter()
+        .any(|d| d.name == "after" && d.scope.is_empty()));
+}

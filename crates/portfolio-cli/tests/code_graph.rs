@@ -231,3 +231,16 @@ fn skipped_files_survive_into_the_graph_as_gaps() {
     let r = run(&["callers", p(&graph), "a", "--current", "c1"]);
     assert_eq!(r.status.code(), Some(2));
 }
+
+#[test]
+fn an_oversized_source_file_is_skipped_and_reported() {
+    let d = tmp("big");
+    let src = d.join("repo");
+    std::fs::create_dir_all(src.join("src")).unwrap();
+    std::fs::write(src.join("src/lib.rs"), "pub fn a() {}\n").unwrap();
+    std::fs::write(src.join("src/big.rs"), vec![b'/'; 300_000]).unwrap();
+    let out = d.join("b.json");
+    let r = run(&["code-bundle", p(&src), "r", "c1", p(&out)]);
+    assert_eq!(r.status.code(), Some(2));
+    assert_eq!(json_of(&r)["skipped"][0]["why"], "over the size bound");
+}

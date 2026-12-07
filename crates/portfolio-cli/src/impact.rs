@@ -71,6 +71,16 @@ pub fn query_command(args: &[String]) -> Result<(Value, bool)> {
     Ok((serde_json::to_value(answer)?, complete))
 }
 
+/// At most `limit` bytes of a file, so an enormous file cannot exhaust memory before the size check.
+fn read_bounded(path: &Path, limit: usize) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(limit as u64)
+        .read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
 /// `code-bundle DIR REPOSITORY_ID COMMIT OUTPUT_JSON`: read the `*.rs` files of an operator's local
 /// directory into a `portfolio-source-bundle-v1` file. No git, no network, nothing executed; symlinks,
 /// hidden directories and `target` are skipped, and files that are too large or not UTF-8 are listed
@@ -110,7 +120,7 @@ pub fn code_bundle_command(
     let inputs: Vec<_> = found.iter().map(|(_, p)| p.clone()).collect();
     let (mut files, mut skipped) = (Vec::new(), Vec::new());
     for (rel, path) in found {
-        match std::fs::read(&path) {
+        match read_bounded(&path, MAX_FILE_BYTES + 1) {
             Ok(bytes) if bytes.len() <= MAX_FILE_BYTES => match String::from_utf8(bytes) {
                 Ok(text) => files.push(SourceFile { path: rel, text }),
                 Err(_) => skipped.push(json!({"path": rel, "why": "not UTF-8"})),

@@ -213,14 +213,22 @@ fn lex(src: &str) -> Result<Vec<Token>, ScanError> {
             push(Tok::Lit, line, &mut out);
         } else if id_start(ch) {
             // raw identifier `r#name`
-            if ch == 'r' && next == Some('#') && c.get(i + 2).is_some_and(|x| id_start(*x)) {
+            let raw = ch == 'r' && next == Some('#') && c.get(i + 2).is_some_and(|x| id_start(*x));
+            if raw {
                 i += 2;
             }
             let start = i;
             while i < c.len() && id_char(c[i]) {
                 i += 1;
             }
-            push(Tok::Id(c[start..i].iter().collect()), line, &mut out);
+            let name: String = c[start..i].iter().collect();
+            // `r#match` is an ordinary name; keep the prefix only where it keeps it from being a keyword.
+            let name = if raw && KEYWORDS.contains(&name.as_str()) {
+                format!("r#{name}")
+            } else {
+                name
+            };
+            push(Tok::Id(name), line, &mut out);
         } else {
             push(Tok::P(ch), line, &mut out);
             i += 1;
@@ -275,6 +283,8 @@ enum ScopeKind {
     Trait,
     Fn,
     Item,
+    /// A `const` or `static` initializer: it runs to its `;`, not to the first closing brace.
+    Init,
 }
 
 struct Scope {
@@ -284,6 +294,8 @@ struct Scope {
     name: Option<String>,
     self_type: Option<String>,
     nest0: u32,
+    /// Brace depth where the scope started (an `Init` scope ends at a `;` on this depth).
+    depth0: u32,
     /// Brace depth inside the scope once its `{` was seen.
     open: Option<u32>,
 }
@@ -357,6 +369,7 @@ impl Parser<'_> {
             name,
             self_type,
             nest0: self.nest,
+            depth0: self.depth,
             open: None,
         });
     }
@@ -418,7 +431,7 @@ impl Parser<'_> {
             Tok::P('{') => {
                 self.depth += 1;
                 if let Some(s) = self.stack.last_mut() {
-                    if s.open.is_none() && s.nest0 == self.nest {
+                    if s.open.is_none() && s.nest0 == self.nest && s.kind != ScopeKind::Init {
                         s.open = Some(self.depth);
                     }
                 }
@@ -436,11 +449,11 @@ impl Parser<'_> {
                 i + 1
             }
             Tok::P(';') => {
-                if self
-                    .stack
-                    .last()
-                    .is_some_and(|s| s.open.is_none() && s.nest0 == self.nest)
-                {
+                if self.stack.last().is_some_and(|s| {
+                    s.open.is_none()
+                        && s.nest0 == self.nest
+                        && (s.kind != ScopeKind::Init || s.depth0 == self.depth)
+                }) {
                     self.stack.pop();
                 }
                 i + 1
@@ -501,7 +514,7 @@ impl Parser<'_> {
                     (n, 2)
                 };
                 let d = self.define(kind, &n, line);
-                self.push(ScopeKind::Item, Some(d), None, None);
+                self.push(ScopeKind::Init, Some(d), None, None);
                 i + skip
             }
             ("mod", Some(n)) if item => {
