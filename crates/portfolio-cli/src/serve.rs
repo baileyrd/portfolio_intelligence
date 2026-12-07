@@ -15,7 +15,9 @@ const MAX_HEAD: usize = 8 * 1024;
 /// The whole request head must arrive within this time, not each read: a client that trickles bytes
 /// cannot hold the one-connection-at-a-time server past it.
 const HEAD_DEADLINE: Duration = Duration::from_secs(5);
-const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+/// The whole response must be written within this time, not each write: a client that drains a large
+/// page slowly cannot hold the one-connection-at-a-time server past it.
+const WRITE_DEADLINE: Duration = Duration::from_secs(5);
 const END_OF_HEAD: &[u8] = b"\r\n\r\n";
 
 /// Bind to the loopback interface only. Port 0 asks the system for a free port.
@@ -75,13 +77,14 @@ pub fn respond(head: &str, port: u16, build: &dyn Fn() -> Result<String, String>
         (Some(h), false) if allowed.iter().any(|a| a.eq_ignore_ascii_case(h)) => {}
         _ => return response("403 Forbidden", &[], "Forbidden."),
     }
-    if let (Some(o), _) = header("origin") {
-        if !allowed
-            .iter()
-            .any(|a| format!("http://{a}").eq_ignore_ascii_case(o))
-        {
-            return response("403 Forbidden", &[], "Forbidden.");
-        }
+    // A repeated Origin is refused like a repeated Host: which one a browser meant is not for us to guess.
+    match header("origin") {
+        (None, _) => {}
+        (Some(o), false)
+            if allowed
+                .iter()
+                .any(|a| format!("http://{a}").eq_ignore_ascii_case(o)) => {}
+        _ => return response("403 Forbidden", &[], "Forbidden."),
     }
     if method != "GET" {
         return response("405 Method Not Allowed", &[("Allow", "GET")], "Read only.");
@@ -125,6 +128,24 @@ fn read_head(stream: &mut TcpStream, limit: Duration) -> Option<String> {
     }
 }
 
+/// Write all of `out` within `limit` overall. Each write may wait only for what is left of the deadline.
+fn write_within(stream: &mut TcpStream, mut out: &[u8], limit: Duration) -> bool {
+    let deadline = Instant::now() + limit;
+    while !out.is_empty() {
+        let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+            return false;
+        };
+        if left.is_zero() || stream.set_write_timeout(Some(left)).is_err() {
+            return false;
+        }
+        match stream.write(out) {
+            Ok(0) | Err(_) => return false,
+            Ok(n) => out = &out[n..],
+        }
+    }
+    stream.flush().is_ok()
+}
+
 /// Serve one connection at a time until the process ends. A slow client is cut off after the timeout.
 pub fn run(listener: &TcpListener, build: &dyn Fn() -> Result<String, String>) {
     let Ok(local) = listener.local_addr() else {
@@ -132,13 +153,11 @@ pub fn run(listener: &TcpListener, build: &dyn Fn() -> Result<String, String>) {
     };
     for stream in listener.incoming() {
         let Ok(mut stream) = stream else { continue };
-        let _ = stream.set_write_timeout(Some(WRITE_TIMEOUT));
         let out = match read_head(&mut stream, HEAD_DEADLINE) {
             Some(head) => respond(&head, local.port(), build),
             None => response("400 Bad Request", &[], "Bad request."),
         };
-        let _ = stream.write_all(&out);
-        let _ = stream.flush();
+        let _ = write_within(&mut stream, &out, WRITE_DEADLINE);
     }
 }
 
@@ -195,6 +214,33 @@ mod tests {
         assert_eq!(read_head(&mut server, Duration::from_secs(2)), None);
     }
 
+    #[test]
+    fn a_slow_reader_is_cut_off_at_the_overall_write_deadline() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        let (mut client, mut server) = pair();
+        // Larger than any socket buffer, so the write blocks until the reader drains it.
+        let big = vec![b'x'; 64 * 1024 * 1024];
+        let done = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&done);
+        client
+            .set_read_timeout(Some(Duration::from_millis(20)))
+            .unwrap();
+        // Each write makes progress, but the whole would take far longer than the deadline.
+        let drain = std::thread::spawn(move || {
+            let mut chunk = [0u8; 4096];
+            while !flag.load(Ordering::Relaxed) {
+                let _ = client.read(&mut chunk);
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        });
+        let started = Instant::now();
+        assert!(!write_within(&mut server, &big, Duration::from_millis(300)));
+        assert!(started.elapsed() < Duration::from_secs(3));
+        done.store(true, Ordering::Relaxed);
+        drain.join().unwrap();
+    }
+
     fn page() -> Result<String, String> {
         Ok("PAGE".into())
     }
@@ -240,6 +286,8 @@ mod tests {
             "GET / HTTP/1.1\r\nHost: localhost\r\nOrigin: https://localhost",
             "GET / HTTP/1.1\r\nHost: localhost\r\nOrigin: null",
             "GET / HTTP/1.1\r\nHost: localhost\r\nHost: 127.0.0.1",
+            "GET / HTTP/1.1\r\nHost: localhost\r\nOrigin: http://localhost\r\nOrigin: http://localhost",
+            "GET / HTTP/1.1\r\nHost: localhost\r\nOrigin: http://localhost\r\nOrigin: http://evil.example",
             "GET / HTTP/1.1",
         ] {
             assert_eq!(status(head, 80), FORBIDDEN, "{head}");
