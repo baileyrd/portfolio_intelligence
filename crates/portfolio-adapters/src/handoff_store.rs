@@ -4,7 +4,7 @@
 use crate::sqlite_guard::{open_exact, unavailable};
 use portfolio_domain::handoff::{Proposal, Record, RefusalRecord};
 use portfolio_domain::source::SourceReadError;
-use rusqlite::{params, Connection, TransactionBehavior};
+use rusqlite::{params, Connection, OpenFlags, TransactionBehavior};
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
@@ -41,6 +41,28 @@ impl HandoffSqliteStore {
         Ok(Self {
             connection: open_exact(path, APPLICATION_ID, VERSION, SCHEMA)?,
         })
+    }
+
+    /// Open an existing, initialized history through a read-only connection. A missing, empty or
+    /// foreign file, a future version or a changed schema is refused, and nothing is created, written
+    /// or initialized: reading a history must never turn another file into one.
+    pub fn open_existing(path: &Path) -> Result<Self> {
+        if !path.is_file() {
+            return Err(SourceReadError::Unavailable);
+        }
+        let c = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(unavailable)?;
+        let version: i64 = c
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .map_err(unavailable)?;
+        let app: i64 = c
+            .pragma_query_value(None, "application_id", |r| r.get(0))
+            .map_err(unavailable)?;
+        if version != VERSION || app != APPLICATION_ID {
+            return Err(SourceReadError::Unavailable);
+        }
+        crate::sqlite_guard::check_schema(&c, SCHEMA)?;
+        Ok(Self { connection: c })
     }
 
     /// Append `record`, remembering the repositories it rests on so reads can re-check the current

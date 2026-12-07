@@ -101,6 +101,18 @@ pub fn sources_from_manifest(
     if m.sources.len() > MAX_SOURCES {
         return Err(format!("sources manifest holds more than {MAX_SOURCES} sources").into());
     }
+    // Uniqueness is a property of the whole manifest, checked before any entry is loaded or filtered by
+    // the grant: a source dropped because nothing in it is granted must still count, or the manifest's
+    // validity would depend on who is looking.
+    let (mut ids, mut kinds) = (BTreeSet::new(), BTreeSet::new());
+    for e in &m.sources {
+        if e.id == "registry" || !ids.insert(e.id.as_str()) {
+            return Err(format!("sources manifest repeats the id {:?}", e.id).into());
+        }
+        if !kinds.insert(e.kind.as_str()) {
+            return Err(format!("sources manifest names more than one {} source", e.kind).into());
+        }
+    }
     let mut out: Vec<LoadedSource> = Vec::new();
     for e in m.sources {
         if e.id == "registry" || out.iter().any(|s| s.status.id == e.id) {
