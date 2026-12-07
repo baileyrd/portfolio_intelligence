@@ -254,3 +254,16 @@ fn unknown_fields_in_a_bundle_or_graph_file_are_rejected() {
     g["extra"] = true.into();
     assert!(serde_json::from_value::<GraphDoc>(g).is_err());
 }
+
+#[test]
+fn a_repository_named_by_the_caller_but_never_built_is_unknown_in_both_directions() {
+    let mut only = bundle();
+    only.repositories.retain(|r| r.repository_id == "r2");
+    let doc = build(&only, AT).unwrap();
+    let cur = current(&[("r1", "c1"), ("r2", "c1")]);
+    for direction in [Direction::Dependents, Direction::Dependencies] {
+        let a = query(&doc, &node("r2", "consumer"), direction, &cur).unwrap();
+        assert!(!a.complete, "{direction:?}");
+        assert_eq!(a.unknown_repositories, ["r1"], "{direction:?}");
+    }
+}

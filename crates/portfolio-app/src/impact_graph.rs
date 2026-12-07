@@ -346,6 +346,13 @@ pub fn query(
         .filter(|b| !b.complete || b.freshness != Freshness::Fresh)
         .map(|b| b.repository_id.clone())
         .collect();
+    // A repository the caller names that was never built may hold a dependency or dependent (both directions).
+    unknown.extend(
+        current
+            .keys()
+            .filter(|r| !doc.repositories.iter().any(|s| &s.repository_id == *r))
+            .cloned(),
+    );
     let reached = match direction {
         Direction::Dependents => {
             let impact = graph.impact(start, current)?;
