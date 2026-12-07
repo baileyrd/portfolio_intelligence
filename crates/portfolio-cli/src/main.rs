@@ -103,7 +103,9 @@ fn refuse_aliased_output(output: &Path, inputs: &[PathBuf]) -> Result<()> {
     let Some(out) = resolve(output) else {
         return Ok(());
     };
-    if inputs.iter().filter_map(|i| resolve(i)).any(|i| i == out) {
+    // Two names for one file (a hard link) resolve to different paths, so identity is compared as well.
+    let same = |i: &PathBuf| same_file(output, i) || resolve(i).is_some_and(|r| r == out);
+    if inputs.iter().any(same) {
         return Err(format!(
             "{} is also an input of this command; choose another output path",
             output.display()
@@ -112,6 +114,49 @@ fn refuse_aliased_output(output: &Path, inputs: &[PathBuf]) -> Result<()> {
     }
     Ok(())
 }
+/// Whether two existing paths are the same file on disk (device and inode). Elsewhere this is false and
+/// `write_output` protects the input by never writing through the output's name.
+#[cfg(unix)]
+fn same_file(a: &Path, b: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (std::fs::metadata(a), std::fs::metadata(b)) {
+        (Ok(x), Ok(y)) => x.dev() == y.dev() && x.ino() == y.ino(),
+        _ => false,
+    }
+}
+#[cfg(not(unix))]
+fn same_file(_: &Path, _: &Path) -> bool {
+    false
+}
+
+/// Write the page to a new file beside `path` and rename it into place. The existing output is replaced
+/// as a name, never truncated in place, so a hard link or any other second name for an input keeps the
+/// input's bytes: the command cannot destroy a source by being pointed at it.
+fn write_output(path: &Path, bytes: &[u8]) -> Result<()> {
+    use std::io::Write;
+    let dir = path
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let name = path.file_name().ok_or("the output path has no file name")?;
+    let tmp = dir.join(format!(
+        ".{}.{}.tmp",
+        name.to_string_lossy(),
+        std::process::id()
+    ));
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)?;
+    let written = file.write_all(bytes).and_then(|()| file.sync_all());
+    drop(file);
+    if let Err(e) = written.and_then(|()| std::fs::rename(&tmp, path)) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.into());
+    }
+    Ok(())
+}
+
 /// Current UTC time as RFC 3339, from the system clock (civil-from-days, no dependency).
 fn utc_now() -> String {
     let secs = std::time::SystemTime::now()
@@ -216,7 +261,7 @@ fn run() -> Result<i32> {
         "workbench" if matches!(args.len(), 5 | 8 | 9) => {
             let built = build_workbench(&args)?;
             refuse_aliased_output(Path::new(&args[4]), &built.inputs)?;
-            std::fs::write(&args[4], &built.page)?;
+            write_output(Path::new(&args[4]), built.page.as_bytes())?;
             let bundle = &built.bundle;
             code = if bundle["partial"] == true { 2 } else { 0 };
             json!({"schema_version":1,"output":args[4],"projects":bundle["projects"].as_array().map_or(0,Vec::len),"partial":bundle["partial"],"truncated":bundle["truncated"]})
@@ -408,6 +453,11 @@ fn build_workbench(args: &[String]) -> Result<Built> {
     let extra = match args.get(8) {
         Some(manifest) => {
             let base = Path::new(manifest).parent().unwrap_or(Path::new("."));
+            // Every file the manifest names is an input the output must not be, whether or not this grant
+            // reads it (a handoff database is only opened when a repository is granted).
+            inputs
+                .borrow_mut()
+                .extend(manifest_paths(&std::fs::read(manifest)?, base));
             // Every file the manifest names is an input the output must not be, whether or not this grant
             // reads it (a handoff database is only opened when a repository is granted).
             inputs

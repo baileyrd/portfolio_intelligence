@@ -126,7 +126,7 @@ pub fn list(path: &Path, repositories: &[String]) -> Result<Vec<Value>> {
     if !path.is_file() {
         return Err("handoff database is unavailable".into());
     }
-    let records = HandoffSqliteStore::open(path)
+    let records = HandoffSqliteStore::open_existing(path)
         .map_err(|_| "handoff database is unavailable or not a handoff history")?
         .list(&|r| repositories.iter().any(|g| g == r))
         .map_err(|_| "handoff database failed an integrity check")?;
@@ -138,7 +138,7 @@ pub fn list(path: &Path, repositories: &[String]) -> Result<Vec<Value>> {
 
 pub fn proposals(args: &[String]) -> Result<Value> {
     let policy: FilePolicy = load(&args[1])?;
-    let records = HandoffSqliteStore::open(Path::new(&args[0]))
+    let records = HandoffSqliteStore::open_existing(Path::new(&args[0]))
         .map_err(|_| "handoff database is unavailable or not a handoff history")?
         .list(&|r| policy.readable(r))
         .map_err(|_| "handoff database failed an integrity check")?;

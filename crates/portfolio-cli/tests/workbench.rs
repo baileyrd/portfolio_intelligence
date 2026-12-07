@@ -754,6 +754,103 @@ fn handoff_history_reaches_the_page_only_for_repositories_the_policy_lists_now()
             "{name}: the handoff database was overwritten"
         );
     }
+    // A second name for the same file (a hard link) is no way around that: the history is preserved
+    // under every policy. Where the platform can see file identity the command refuses outright.
+    for (name, text) in [
+        ("granted", both),
+        (
+            "nolist",
+            r#"{"contract":"portfolio-read-policy-v2","sources":[]}"#,
+        ),
+        ("v1", "[]"),
+    ] {
+        let link = dir.join(format!("hardlink-{name}.html"));
+        std::fs::hard_link(&hdb, &link).unwrap();
+        let pol = dir.join(format!("hl-{name}.policy.json"));
+        std::fs::write(&pol, text).unwrap();
+        let o = cli(&[
+            "workbench".as_ref(),
+            db.as_os_str(),
+            "reg".as_ref(),
+            pol.as_os_str(),
+            link.as_os_str(),
+            "2026-11-12T00:00:00Z".as_ref(),
+            "2026-11-12T00:00:00Z".as_ref(),
+            "2026-11-01T00:00:00Z".as_ref(),
+            m.as_os_str(),
+        ]);
+        assert_eq!(
+            std::fs::read(&hdb).unwrap(),
+            before,
+            "{name}: a hard-linked output overwrote the handoff database"
+        );
+        if cfg!(unix) {
+            assert_eq!(o.status.code(), Some(1), "{name}");
+        }
+        std::fs::remove_file(&link).unwrap();
+    }
+    // An empty or uninitialized file is not a handoff history: refused, and left exactly as it was.
+    let empty = dir.join("empty.sqlite");
+    std::fs::write(&empty, b"").unwrap();
+    let me = manifest(
+        &dir,
+        "empty",
+        json!([{"id": "hand", "label": "Handoff", "kind": "handoff", "path": "empty.sqlite"}]),
+    );
+    let (o, _) = build_policy(&dir, &db, both, "emptyhist", Some(&me));
+    assert_eq!(
+        o.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert_eq!(
+        std::fs::metadata(&empty).unwrap().len(),
+        0,
+        "the workbench initialized an empty file"
+    );
+    let o = cli(&["proposals".as_ref(), empty.as_os_str(), hp.as_os_str()]);
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(
+        std::fs::metadata(&empty).unwrap().len(),
+        0,
+        "proposals initialized an empty file"
+    );
+    // Uniqueness is checked over the whole manifest, so it cannot depend on what this grant can see.
+    for (name, entries) in [
+        (
+            "twohandoff",
+            json!([
+                {"id": "a", "label": "A", "kind": "handoff", "path": "none-a.sqlite"},
+                {"id": "b", "label": "B", "kind": "handoff", "path": "none-b.sqlite"}
+            ]),
+        ),
+        (
+            "sameid",
+            json!([
+                {"id": "x", "label": "A", "kind": "handoff", "path": "none-a.sqlite"},
+                {"id": "x", "label": "B", "kind": "knowledge", "path": "none-b.json"}
+            ]),
+        ),
+        (
+            "twoknowledge",
+            json!([
+                {"id": "k1", "label": "A", "kind": "knowledge", "path": "none-a.json"},
+                {"id": "k2", "label": "B", "kind": "knowledge", "path": "none-b.json"}
+            ]),
+        ),
+    ] {
+        let bad = manifest(&dir, name, entries);
+        // Nothing granted at all: every entry would be dropped, yet the manifest is still refused.
+        let (o, page) = build_policy(&dir, &db, "[]", name, Some(&bad));
+        assert_eq!(
+            o.status.code(),
+            Some(1),
+            "{name}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+        assert!(page.is_empty(), "{name}");
+    }
     // A missing or foreign database, or a second handoff source, is refused with no page.
     std::fs::write(dir.join("junk.sqlite"), b"not a handoff history").unwrap();
     for (name, entries) in [
