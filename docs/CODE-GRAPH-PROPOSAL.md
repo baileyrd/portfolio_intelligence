@@ -59,7 +59,7 @@ Takeaways for our build:
 
 **Decided (D138):** a new additive contract (working name `portfolio-impact-query-v1`) with a read-only CLI command, grant rechecked per call, exit 0 complete, 2 valid but partial, 1 error, as `agent-query` does. An MCP tool follows in a later slice, amending `contracts/v2/MCP.md`. `agent-query-v2` stays frozen, matching the D53, D84 and D126 precedent. The alternative is an `impact` query type in `agent-query` v3, which rejects v2 requests on every surface (D21, D89).
 
-Requests: `impact{repo, package}` (Layer 1), `callers{repo, symbol}` (Layer 2). Response: results with basis (`observed` or `inferred`), the stamped commit per repo, `unknown_repositories` or gaps, and a `snapshot` hash. An unknown symbol returns a typed not-found, not an empty success.
+Requests: `impact{repo, package}` (Layer 1), `callers{repo, symbol}` (Layer 2), `change_impact{repo, base, head}` (symbols and repos affected by a commit range, slice 3). Response: results with basis (`observed` or `inferred`), the stamped commit per repo, `unknown_repositories` or gaps, and a `snapshot` hash. An unknown symbol returns a typed not-found, not an empty success.
 
 ## 6. Slice plan (each needs owner approval first)
 
