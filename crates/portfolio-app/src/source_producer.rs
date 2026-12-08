@@ -14,10 +14,32 @@ use portfolio_domain::{
 };
 use std::collections::VecDeque;
 
-/// Most `TreeListPort::list` calls per run: a bound on the walk, not a request budget. One live
-/// call costs several HTTP requests (identity checks around it, the commit, one tree per path
-/// segment) and file reads add more, so a live request budget is a separate, undecided limit.
+/// Ceiling on `TreeListPort::list` calls per run: a bound on the walk, not a request budget. One
+/// live call costs several HTTP requests (identity checks around it, the commit, one tree per path
+/// segment) and file reads add more, so the HTTP budget is enforced separately, at the transport.
 pub const MAX_DIRS: usize = 2_000;
+
+/// The walk bounds of one run. A caller states them; anything above the ceiling is lowered to it
+/// (the CLI refuses such a config before any request, so this is only a backstop).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Limits {
+    pub max_list_calls: usize,
+    pub max_files: usize,
+}
+
+impl Limits {
+    /// The most the bundle contract and this module allow.
+    pub const CEILING: Limits = Limits {
+        max_list_calls: MAX_DIRS,
+        max_files: MAX_FILES,
+    };
+
+    /// Whether both bounds are non-zero and at or below the ceiling.
+    pub fn is_valid(self) -> bool {
+        (1..=Self::CEILING.max_list_calls).contains(&self.max_list_calls)
+            && (1..=Self::CEILING.max_files).contains(&self.max_files)
+    }
+}
 
 /// The bundle and whether it is gap-free. An incomplete bundle is still valid input: each skipped
 /// entry becomes a gap in the graph, so no answer built from it claims to be exhaustive.
@@ -31,7 +53,7 @@ pub struct Produced {
 pub enum ProduceError {
     /// A denial: nothing is written, and no further file is read (D45, D74).
     Unauthorized,
-    /// More `*.rs` files than the bundle contract allows.
+    /// More `*.rs` files than the caller's bound (at most the bundle contract's).
     TooManyFiles,
 }
 
@@ -43,9 +65,12 @@ pub fn produce(
     scope: &SourceScope,
     repository_id: &str,
     commit: &str,
+    limits: Limits,
 ) -> Result<Produced, ProduceError> {
-    let (paths, mut skipped) = discover(lister, scope, repository_id, commit)?;
-    if paths.len() > MAX_FILES {
+    let max_files = limits.max_files.min(MAX_FILES);
+    let max_lists = limits.max_list_calls.min(MAX_DIRS);
+    let (paths, mut skipped) = discover(lister, scope, repository_id, commit, max_lists)?;
+    if paths.len() > max_files {
         return Err(ProduceError::TooManyFiles);
     }
     let mut files = Vec::new();
@@ -116,12 +141,13 @@ fn discover(
     scope: &SourceScope,
     repository_id: &str,
     commit: &str,
+    max_lists: usize,
 ) -> Result<(Vec<String>, Vec<SkippedFile>), ProduceError> {
     let (mut paths, mut skipped) = (Vec::new(), Vec::new());
     let mut queue: VecDeque<String> = VecDeque::from([String::new()]);
     let mut listed = 0;
     while let Some(dir) = queue.pop_front() {
-        if listed == MAX_DIRS {
+        if listed == max_lists {
             skipped.push(skip(dir, "directory not listed: list-call cap"));
             continue;
         }

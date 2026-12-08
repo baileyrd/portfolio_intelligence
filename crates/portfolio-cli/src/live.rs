@@ -59,6 +59,11 @@ struct Config {
     /// Per `owner/name` route: what `extract` reads. Absent means no content reads.
     #[serde(default)]
     content: BTreeMap<String, ContentConfig>,
+    /// Per `owner/name` route: the bounds of `code-bundle-live`. Kept untyped here so that no
+    /// other command reads or rejects it; only [`source_bundle_bounds`] validates it (D159).
+    #[serde(default)]
+    #[allow(dead_code)] // read by `code-bundle-live`, which lands in the next PR (D159)
+    source_bundle: Option<Value>,
 }
 /// Operator-chosen content scope for one repository (D63, D71): the branch to pin, the exact
 /// files to read and the bounds. There is no directory discovery and no default for a bound.
@@ -70,6 +75,57 @@ struct ContentConfig {
     max_files: usize,
     max_bytes_per_file: usize,
 }
+/// What `code-bundle-live` may spend on one repository. No defaults: the operator states each
+/// bound, and the walk bounds may only lower the library ceilings (D63, D71, D159).
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)] // read by `code-bundle-live`, which lands in the next PR (D159)
+pub struct SourceBundleBounds {
+    pub max_list_calls: usize,
+    pub max_files: usize,
+    /// HTTP requests, retries included. Spending it aborts the run (exit 1, nothing written).
+    pub max_requests: usize,
+}
+
+impl SourceBundleBounds {
+    #[allow(dead_code)] // read by `code-bundle-live`, which lands in the next PR (D159)
+    pub fn limits(self) -> portfolio_app::source_producer::Limits {
+        portfolio_app::source_producer::Limits {
+            max_list_calls: self.max_list_calls,
+            max_files: self.max_files,
+        }
+    }
+}
+
+/// The `source_bundle` bounds for the repository with this stable numeric ID. A missing
+/// section, an unmapped or unlisted repository, an unknown field or an out-of-range bound is an
+/// error before any request is made.
+#[allow(dead_code)] // read by `code-bundle-live`, which lands in the next PR (D159)
+pub fn source_bundle_bounds(config_path: &Path, repository_id: &str) -> Result<SourceBundleBounds> {
+    let config: Config = serde_json::from_slice(&std::fs::read(config_path)?)?;
+    let id: u64 = repository_id
+        .parse()
+        .map_err(|_| "repository id must be the numeric stable ID")?;
+    let route = config
+        .repositories
+        .iter()
+        .find(|(_, v)| **v == id)
+        .filter(|_| config.repository_ids.contains(&id))
+        .map(|(route, _)| route)
+        .ok_or("repository is not in the configured allowlist")?;
+    let section = config
+        .source_bundle
+        .as_ref()
+        .and_then(|v| v.get(route))
+        .ok_or("config has no `source_bundle` bounds for this repository")?;
+    let bounds: SourceBundleBounds = serde_json::from_value(section.clone())
+        .map_err(|e| format!("invalid `source_bundle` bounds: {e}"))?;
+    if !bounds.limits().is_valid() || bounds.max_requests == 0 {
+        return Err("`source_bundle` bounds must be between 1 and the ceilings".into());
+    }
+    Ok(bounds)
+}
+
 struct Grant(String);
 impl GitHubAccess for Grant {
     fn revision(&self, _: &SourceScope) -> Option<String> {
@@ -231,7 +287,7 @@ pub fn write_atomically(output: &Path, bytes: &[u8]) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::write_atomically;
+    use super::{source_bundle_bounds, write_atomically, Config};
 
     fn dir(tag: &str) -> std::path::PathBuf {
         let d = std::env::temp_dir().join(format!("portfolio-atomic-{tag}-{}", std::process::id()));
@@ -312,6 +368,75 @@ mod tests {
         // A missing parent directory fails before any file exists.
         assert!(write_atomically(&d.join("missing/x.json"), b"x").is_err());
         std::fs::remove_dir_all(&d).unwrap();
+    }
+    fn config(tag: &str, source_bundle: Option<&str>) -> std::path::PathBuf {
+        let extra = source_bundle
+            .map(|s| format!(r#","source_bundle":{s}"#))
+            .unwrap_or_default();
+        let text = format!(
+            r#"{{"scope_id":"s","grant_revision":"1","token_env":"PI_TEST_TOKEN","allowed_owners":["acme"],"repository_ids":[7],"repositories":{{"acme/tool":7,"acme/other":8}}{extra}}}"#
+        );
+        let path = dir(tag).join("config.json");
+        std::fs::write(&path, text).unwrap();
+        path
+    }
+    const GOOD: &str = r#"{"acme/tool":{"max_list_calls":50,"max_files":200,"max_requests":400}}"#;
+
+    #[test]
+    fn bounds_are_read_for_the_listed_repository_only() {
+        let b = source_bundle_bounds(&config("good", Some(GOOD)), "7").unwrap();
+        assert_eq!(
+            (b.max_list_calls, b.max_files, b.max_requests),
+            (50, 200, 400)
+        );
+        // Mapped to a route but not in repository_ids, unmapped, and not numeric.
+        for id in ["8", "9", "acme/tool"] {
+            assert!(
+                source_bundle_bounds(&config("allow", Some(GOOD)), id).is_err(),
+                "{id}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_missing_section_or_missing_route_is_refused() {
+        assert!(source_bundle_bounds(&config("none", None), "7").is_err());
+        let other = r#"{"acme/other":{"max_list_calls":1,"max_files":1,"max_requests":1}}"#;
+        assert!(source_bundle_bounds(&config("route", Some(other)), "7").is_err());
+    }
+
+    #[test]
+    fn unknown_zero_and_above_ceiling_bounds_are_refused() {
+        for bad in [
+            r#"{"acme/tool":{"max_list_calls":50,"max_files":200,"max_requests":400,"extra":1}}"#,
+            r#"{"acme/tool":{"max_list_calls":50,"max_files":200}}"#,
+            r#"{"acme/tool":{"max_list_calls":0,"max_files":200,"max_requests":400}}"#,
+            r#"{"acme/tool":{"max_list_calls":50,"max_files":0,"max_requests":400}}"#,
+            r#"{"acme/tool":{"max_list_calls":50,"max_files":200,"max_requests":0}}"#,
+            r#"{"acme/tool":{"max_list_calls":2001,"max_files":200,"max_requests":400}}"#,
+            r#"{"acme/tool":{"max_list_calls":50,"max_files":5001,"max_requests":400}}"#,
+            r#"{"acme/tool":"many"}"#,
+        ] {
+            assert!(
+                source_bundle_bounds(&config("bad", Some(bad)), "7").is_err(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_section_never_changes_how_the_shared_config_parses() {
+        let without = std::fs::read(config("compat-a", None)).unwrap();
+        let with_good = std::fs::read(config("compat-b", Some(GOOD))).unwrap();
+        let with_junk = std::fs::read(config("compat-c", Some(r#""not even an object""#))).unwrap();
+        for text in [&without, &with_good, &with_junk] {
+            let parsed: Config = serde_json::from_slice(text).unwrap();
+            assert_eq!(parsed.scope_id, "s");
+            assert_eq!(parsed.repositories.len(), 2);
+            assert!(parsed.content.is_empty());
+        }
+        let parsed: Config = serde_json::from_slice(&without).unwrap();
+        assert!(parsed.source_bundle.is_none());
     }
 }
 

@@ -1,7 +1,7 @@
 //! The live source-bundle producer over in-memory ports: no network (#1742, D155, D156).
 use portfolio_app::code_graph::{build, MAX_FILE_BYTES};
 use portfolio_app::content::*;
-use portfolio_app::source_producer::{produce, ProduceError, MAX_DIRS};
+use portfolio_app::source_producer::{produce, Limits, ProduceError, MAX_DIRS};
 use portfolio_domain::content::{ContentFile, ContentOutcome};
 use portfolio_domain::source::{SourceKind, SourceReadError, SourceScope};
 use std::{cell::RefCell, collections::BTreeMap};
@@ -85,7 +85,17 @@ fn run(r: &Repo) -> Result<portfolio_app::source_producer::Produced, ProduceErro
         source: SourceKind::GitHub,
         id: "s".into(),
     };
-    produce(r, r, &scope, "7", COMMIT)
+    produce(r, r, &scope, "7", COMMIT, Limits::CEILING)
+}
+fn run_with(
+    r: &Repo,
+    limits: Limits,
+) -> Result<portfolio_app::source_producer::Produced, ProduceError> {
+    let scope = SourceScope {
+        source: SourceKind::GitHub,
+        id: "s".into(),
+    };
+    produce(r, r, &scope, "7", COMMIT, limits)
 }
 fn happy() -> Repo {
     Repo::default()
@@ -299,4 +309,66 @@ fn a_directory_the_port_cannot_address_is_a_skip_not_silence() {
         .map(|s| (s.path.as_str(), s.why.as_str()))
         .collect();
     assert_eq!(skipped, [("my crate", "directory name cannot be read")]);
+}
+
+#[test]
+fn the_callers_bounds_are_honoured_and_never_exceed_the_ceiling() {
+    let r = happy();
+    let out = run_with(
+        &r,
+        Limits {
+            max_list_calls: 2,
+            max_files: 10,
+        },
+    )
+    .unwrap();
+    assert_eq!(*r.lists.borrow(), ["", "src"]);
+    assert_eq!(out.bundle.skipped.len(), 1);
+    assert_eq!(out.bundle.skipped[0].path, "src/m");
+    assert_eq!(
+        out.bundle.skipped[0].why,
+        "directory not listed: list-call cap"
+    );
+
+    assert_eq!(
+        run_with(
+            &happy(),
+            Limits {
+                max_list_calls: 10,
+                max_files: 2
+            }
+        ),
+        Err(ProduceError::TooManyFiles)
+    );
+    let huge = Limits {
+        max_list_calls: usize::MAX,
+        max_files: usize::MAX,
+    };
+    assert!(!huge.is_valid());
+    assert!(
+        run_with(&happy(), huge).unwrap().complete,
+        "lowered to the ceiling, not rejected"
+    );
+}
+
+#[test]
+fn limits_are_valid_only_between_one_and_the_ceiling() {
+    let c = Limits::CEILING;
+    assert!(c.is_valid());
+    assert!(!Limits {
+        max_list_calls: 0,
+        ..c
+    }
+    .is_valid());
+    assert!(!Limits { max_files: 0, ..c }.is_valid());
+    assert!(!Limits {
+        max_files: c.max_files + 1,
+        ..c
+    }
+    .is_valid());
+    assert!(!Limits {
+        max_list_calls: c.max_list_calls + 1,
+        ..c
+    }
+    .is_valid());
 }
