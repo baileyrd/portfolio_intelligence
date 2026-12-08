@@ -56,7 +56,11 @@ pub fn produce(
             max_bytes: MAX_FILE_BYTES,
         };
         match reader.read(&request) {
-            Ok(ContentOutcome::Found { file }) if file.path == path && file.commit == commit => {
+            Ok(ContentOutcome::Found { file })
+                if file.path == path
+                    && file.commit == commit
+                    && file.repository_id == repository_id =>
+            {
                 files.push(SourceFile {
                     path,
                     text: file.text,

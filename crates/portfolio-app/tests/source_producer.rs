@@ -176,17 +176,24 @@ fn every_unreadable_file_is_listed_and_becomes_a_graph_gap() {
 }
 
 #[test]
-fn a_file_answered_for_another_commit_or_path_is_not_trusted() {
+fn a_file_answered_for_another_repository_commit_or_path_is_not_trusted() {
     let mut wrong = found("other.rs", "fn z(){}");
     if let Ok(ContentOutcome::Found { file }) = &mut wrong {
         file.commit = "c9".into();
     }
+    let mut other_repo = found("b.rs", "fn z(){}");
+    if let Ok(ContentOutcome::Found { file }) = &mut other_repo {
+        file.repository_id = "8".into();
+    }
     let r = Repo::default()
-        .dir("", vec![file("a.rs", 1)])
-        .file("a.rs", wrong);
+        .dir("", vec![file("a.rs", 1), file("b.rs", 1), file("c.rs", 1)])
+        .file("a.rs", wrong)
+        .file("b.rs", other_repo)
+        .file("c.rs", found("other.rs", "fn z(){}"));
     let out = run(&r).unwrap();
     assert!(out.bundle.files.is_empty());
-    assert_eq!(out.bundle.skipped[0].why, "wrong revision");
+    assert_eq!(out.bundle.skipped.len(), 3);
+    assert!(out.bundle.skipped.iter().all(|s| s.why == "wrong revision"));
 }
 
 #[test]
