@@ -721,10 +721,87 @@ fn producer_runs_end_to_end_over_the_adapter_with_no_other_endpoint() {
             ],
         )],
     )]);
-    let out = portfolio_app::source_producer::produce(&a, &a, &scope(), "7", COMMIT).unwrap();
+    let out = portfolio_app::source_producer::produce(
+        &a,
+        &a,
+        &scope(),
+        "7",
+        COMMIT,
+        portfolio_app::source_producer::Limits::CEILING,
+    )
+    .unwrap();
     assert!(out.complete, "{:?}", out.bundle.skipped);
     assert_eq!(out.bundle.files.len(), 1);
     assert_eq!(out.bundle.files[0].text, DOC);
     let all = f.seen.borrow().join(" ");
     assert!(!all.contains("recursive") && !all.contains("/contents") && !all.contains("raw."));
+}
+
+fn read_any(a: &impl ContentReadPort, path: &str) -> Result<ContentOutcome, SourceReadError> {
+    let scope = scope();
+    a.read(&ContentRead {
+        scope: &scope,
+        repository_id: "7",
+        commit: COMMIT,
+        path,
+        max_bytes: 4096,
+    })
+}
+
+#[test]
+fn a_request_budget_refuses_further_requests_and_flags_the_run() {
+    let (_, fake) = setup(vec![]);
+    let (used, exceeded) = (Cell::new(0), Cell::new(false));
+    let zero = std::time::Duration::ZERO;
+    let adapter = GitHubAdapter::new(
+        GitHubPolicy {
+            scope: scope(),
+            organizations: BTreeSet::new(),
+            public_users: BTreeSet::new(),
+            allowed_owners: BTreeSet::from(["acme".into()]),
+            repository_ids: BTreeSet::from([7]),
+            repositories: BTreeMap::from([("acme/tool".into(), 7)]),
+        },
+        GitHubCredential::new(TOKEN.into()).unwrap(),
+        Budgeted::new(fake.clone(), 3, &used, &exceeded),
+        fake.access.clone(),
+        Clock,
+        RetryPolicy::new(1, zero, zero, zero).unwrap(),
+        NoWait,
+    )
+    .unwrap();
+    // A pinned read of docs/ARCH.md needs six requests; the fourth is refused.
+    assert!(read_any(&adapter, "docs/ARCH.md").is_err());
+    assert!(exceeded.get());
+    assert_eq!(used.get(), 3);
+    assert_eq!(
+        fake.seen.borrow().len(),
+        3,
+        "nothing past the budget reached the transport"
+    );
+
+    // A budget that is large enough never trips.
+    let (used, exceeded) = (Cell::new(0), Cell::new(false));
+    let adapter = GitHubAdapter::new(
+        GitHubPolicy {
+            scope: scope(),
+            organizations: BTreeSet::new(),
+            public_users: BTreeSet::new(),
+            allowed_owners: BTreeSet::from(["acme".into()]),
+            repository_ids: BTreeSet::from([7]),
+            repositories: BTreeMap::from([("acme/tool".into(), 7)]),
+        },
+        GitHubCredential::new(TOKEN.into()).unwrap(),
+        Budgeted::new(setup(vec![]).1, 6, &used, &exceeded),
+        Access(Rc::new(Cell::new(1))),
+        Clock,
+        RetryPolicy::new(1, zero, zero, zero).unwrap(),
+        NoWait,
+    )
+    .unwrap();
+    assert!(matches!(
+        read_any(&adapter, "docs/ARCH.md"),
+        Ok(ContentOutcome::Found { .. })
+    ));
+    assert!((used.get(), exceeded.get()) == (6, false));
 }
