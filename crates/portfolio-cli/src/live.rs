@@ -400,9 +400,7 @@ mod tests {
     }
     #[test]
     fn two_routes_for_one_repository_id_are_refused_before_any_lookup() {
-        let text = format!(
-            r#"{{"scope_id":"s","grant_revision":"1","token_env":"PI_TEST_TOKEN","allowed_owners":["acme"],"repository_ids":[7],"repositories":{{"acme/tool":7,"acme/tool-renamed":7}},"source_bundle":{{"acme/tool":{{"max_list_calls":1,"max_files":1,"max_requests":9}},"acme/tool-renamed":{{"max_list_calls":2,"max_files":2,"max_requests":9}}}}}}"#
-        );
+        let text = r#"{"scope_id":"s","grant_revision":"1","token_env":"PI_TEST_TOKEN","allowed_owners":["acme"],"repository_ids":[7],"repositories":{"acme/tool":7,"acme/tool-renamed":7},"source_bundle":{"acme/tool":{"max_list_calls":1,"max_files":1,"max_requests":9},"acme/tool-renamed":{"max_list_calls":2,"max_files":2,"max_requests":9}}}"#;
         let path = dir("ambiguous").join("config.json");
         std::fs::write(&path, text).unwrap();
         let err = source_bundle_target(&path, "7").unwrap_err().to_string();
