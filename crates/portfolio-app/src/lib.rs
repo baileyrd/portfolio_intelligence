@@ -34,6 +34,7 @@ pub mod registry_query;
 pub mod registry_store;
 pub mod registry_transition;
 pub mod scoring;
+pub mod source_producer;
 pub mod sync;
 pub mod sync_view;
 pub mod whatif;

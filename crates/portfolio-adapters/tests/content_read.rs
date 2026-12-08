@@ -2,7 +2,10 @@
 //! and each outcome of CONTENT-READS.md. No network.
 use base64_shim::b64;
 use portfolio_adapters::github::*;
-use portfolio_app::content::{extract_repository, ContentRead, ContentReadPort, Limits};
+use portfolio_app::content::{
+    extract_repository, ContentRead, ContentReadPort, DirEntry, EntryKind, Limits, ListOutcome,
+    ListRequest, TreeListPort,
+};
 use portfolio_domain::{
     content::{ContentOutcome, GapKind},
     source::*,
@@ -534,4 +537,194 @@ fn gaps_map_from_adapter_outcomes() {
     let out = extract_repository(&a, &scope(), "7", COMMIT, &["docs/NOPE.md".into()], limits);
     assert_eq!(out.gaps.len(), 1);
     assert_eq!(out.gaps[0].kind, GapKind::Missing);
+}
+
+fn list(
+    a: &GitHubAdapter<Fake, Access, Clock, NoWait>,
+    commit: &str,
+    dir: &str,
+) -> Result<ListOutcome, SourceReadError> {
+    let scope = scope();
+    a.list(&ListRequest {
+        scope: &scope,
+        repository_id: "7",
+        commit,
+        dir,
+    })
+}
+fn names(out: Result<ListOutcome, SourceReadError>) -> Vec<(String, EntryKind)> {
+    let Ok(ListOutcome::Entries(v)) = out else {
+        panic!("not entries: {out:?}")
+    };
+    v.into_iter()
+        .map(|DirEntry { name, kind }| (name, kind))
+        .collect()
+}
+
+#[test]
+fn listing_is_one_non_recursive_tree_per_level_inside_the_fence() {
+    let (a, f) = setup(vec![]);
+    assert_eq!(
+        names(list(&a, COMMIT, "docs")),
+        [(
+            "ARCH.md".to_string(),
+            EntryKind::File {
+                size: DOC.len() as u64
+            }
+        )]
+    );
+    assert_eq!(
+        paths(&f),
+        [
+            "".to_string(),
+            format!("/git/commits/{COMMIT}"),
+            format!("/git/trees/{ROOT}"),
+            format!("/git/trees/{DOCS}"),
+            "".to_string()
+        ]
+    );
+    let all = f.seen.borrow().join(" ");
+    assert!(!all.contains("recursive") && !all.contains("/contents") && !all.contains("blobs"));
+}
+
+#[test]
+fn root_listing_is_sorted_and_marks_unreadable_entries() {
+    let sha = "1111111111111111111111111111111111111111";
+    let (a, _) = setup(vec![(
+        format!("{REPO}/git/trees/{ROOT}"),
+        vec![tree(
+            ROOT,
+            vec![
+                entry("z.rs", "100644", "blob", sha, Some(3)),
+                entry("link", "120000", "blob", sha, Some(1)),
+                entry("sub", "160000", "commit", sha, None),
+                entry("src", "040000", "tree", DOCS, None),
+                entry("bad name", "100644", "blob", sha, Some(1)),
+                entry("my crate", "040000", "tree", DOCS, None),
+            ],
+        )],
+    )]);
+    use EntryKind::*;
+    assert_eq!(
+        names(list(&a, COMMIT, "")),
+        [
+            ("bad name".to_string(), Unsupported),
+            ("link".to_string(), Unsupported),
+            ("my crate".to_string(), UnreadableDir),
+            ("src".to_string(), Dir),
+            ("sub".to_string(), Unsupported),
+            ("z.rs".to_string(), File { size: 3 }),
+        ]
+    );
+}
+
+#[test]
+fn absent_commit_directory_or_a_file_in_the_path_is_missing() {
+    let sha = "1111111111111111111111111111111111111111";
+    let (a, _) = setup(vec![
+        (
+            format!("{REPO}/git/trees/{ROOT}"),
+            vec![tree(
+                ROOT,
+                vec![
+                    entry("docs", "040000", "tree", DOCS, None),
+                    entry("f.rs", "100644", "blob", sha, Some(1)),
+                ],
+            )],
+        ),
+        (
+            format!("{REPO}/git/commits/{}", "f".repeat(40)),
+            vec![(404, b"{}".to_vec())],
+        ),
+    ]);
+    for (commit, dir) in [
+        (COMMIT, "nope"),
+        (COMMIT, "f.rs"),
+        (COMMIT, "docs/x/y"),
+        (&"f".repeat(40)[..], ""),
+    ] {
+        assert_eq!(list(&a, commit, dir), Ok(ListOutcome::Missing), "{dir}");
+    }
+}
+
+#[test]
+fn incomplete_or_ambiguous_listings_fail_closed() {
+    let sha = "1111111111111111111111111111111111111111";
+    let bad: Vec<Reply> = vec![
+        ok(json!({"sha": ROOT, "truncated": true, "tree": []})),
+        ok(json!({"sha": ROOT, "tree": []})),
+        ok(json!({"sha": DOCS, "truncated": false, "tree": []})),
+        tree(
+            ROOT,
+            vec![
+                entry("a.rs", "100644", "blob", sha, Some(1)),
+                entry("a.rs", "100644", "blob", sha, Some(2)),
+            ],
+        ),
+        tree(ROOT, vec![entry("a.rs", "100644", "blob", sha, None)]),
+    ];
+    for reply in bad {
+        let (a, _) = setup(vec![(format!("{REPO}/git/trees/{ROOT}"), vec![reply])]);
+        assert_eq!(list(&a, COMMIT, ""), Err(SourceReadError::Unavailable));
+    }
+}
+
+fn req<'a>(scope: &'a SourceScope, repo: &'a str, commit: &'a str) -> ListRequest<'a> {
+    ListRequest {
+        scope,
+        repository_id: repo,
+        commit,
+        dir: "",
+    }
+}
+
+#[test]
+fn listing_is_denied_for_an_unconfigured_repository_scope_or_short_commit() {
+    let (a, f) = setup(vec![]);
+    let other = SourceScope {
+        source: SourceKind::GitHub,
+        id: "other".into(),
+    };
+    assert_eq!(
+        a.list(&req(&other, "7", COMMIT)),
+        Err(SourceReadError::Unauthorized)
+    );
+    assert_eq!(
+        a.list(&req(&scope(), "8", COMMIT)),
+        Err(SourceReadError::Unauthorized)
+    );
+    assert_eq!(
+        a.list(&req(&scope(), "7", "main")),
+        Err(SourceReadError::Unauthorized)
+    );
+    assert!(f.seen.borrow().is_empty());
+}
+
+#[test]
+fn identity_change_during_a_listing_discards_it() {
+    let (a, f) = setup(vec![]);
+    *f.revoke_after.borrow_mut() = Some(format!("{REPO}/git/trees/{ROOT}"));
+    assert_eq!(list(&a, COMMIT, ""), Err(SourceReadError::Unauthorized));
+}
+
+#[test]
+fn producer_runs_end_to_end_over_the_adapter_with_no_other_endpoint() {
+    // DOC is only text to the producer; its known blob ID stands in for a Rust file.
+    let size = DOC.len() as u64;
+    let (a, f) = setup(vec![(
+        format!("{REPO}/git/trees/{ROOT}"),
+        vec![tree(
+            ROOT,
+            vec![
+                entry("docs", "040000", "tree", DOCS, None),
+                entry("lib.rs", "100644", "blob", DOC_ID, Some(size)),
+            ],
+        )],
+    )]);
+    let out = portfolio_app::source_producer::produce(&a, &a, &scope(), "7", COMMIT).unwrap();
+    assert!(out.complete, "{:?}", out.bundle.skipped);
+    assert_eq!(out.bundle.files.len(), 1);
+    assert_eq!(out.bundle.files[0].text, DOC);
+    let all = f.seen.borrow().join(" ");
+    assert!(!all.contains("recursive") && !all.contains("/contents") && !all.contains("raw."));
 }

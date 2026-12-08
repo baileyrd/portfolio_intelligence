@@ -15,9 +15,53 @@ pub struct ContentRead<'a> {
 }
 
 /// Reads one file at one commit. Implementations must recheck the effective grant on every call,
-/// including cached reads (D43), and must not follow a moving ref. Listing paths is out of scope.
+/// including cached reads (D43), and must not follow a moving ref. Listing is the separate
+/// [`TreeListPort`].
 pub trait ContentReadPort {
     fn read(&self, request: &ContentRead) -> Result<ContentOutcome, SourceReadError>;
+}
+
+/// One directory of one repository, pinned to an exact commit. `dir` is `""` for the root.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ListRequest<'a> {
+    pub scope: &'a SourceScope,
+    pub repository_id: &'a str,
+    pub commit: &'a str,
+    pub dir: &'a str,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum EntryKind {
+    File {
+        size: u64,
+    },
+    Dir,
+    /// A directory whose name the port cannot address safely. It is never descended; the
+    /// caller should record that its contents were not seen.
+    UnreadableDir,
+    /// Symlink, submodule or a file name that cannot be read safely. Never read or descended.
+    Unsupported,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DirEntry {
+    pub name: String,
+    pub kind: EntryKind,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ListOutcome {
+    /// Direct children, sorted by name, names unique.
+    Entries(Vec<DirEntry>),
+    /// The commit, the directory or a path segment is absent or not a directory.
+    Missing,
+}
+
+/// Lists the direct children of one directory at one exact commit: one level per call, never
+/// recursive, same grant recheck and pinning rules as [`ContentReadPort`] (D43, D155). An
+/// incomplete or ambiguous listing is an error, never a short success.
+pub trait TreeListPort {
+    fn list(&self, request: &ListRequest) -> Result<ListOutcome, SourceReadError>;
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
