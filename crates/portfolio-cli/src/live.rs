@@ -4,9 +4,9 @@
 use portfolio_adapters::{
     development_store::DevelopmentSqliteStore,
     github::{
-        safe_branch, sync_binding, CurlTransport, GitHubAccess, GitHubAdapter, GitHubClock,
-        GitHubCredential, GitHubPolicy, GitHubTransport, MetadataRequest, MetadataResponse,
-        RetryPolicy, SystemClock, SystemPacer, TransportError, CURL_ENV,
+        safe_branch, sync_binding, Budgeted, CurlTransport, GitHubAccess, GitHubAdapter,
+        GitHubClock, GitHubCredential, GitHubPolicy, GitHubTransport, MetadataRequest,
+        MetadataResponse, RetryPolicy, SystemClock, SystemPacer, TransportError, CURL_ENV,
     },
     publication_journal::FileJournal,
     registry::{ExpectedHead, RegistrySqliteStore},
@@ -62,7 +62,6 @@ struct Config {
     /// Per `owner/name` route: the bounds of `code-bundle-live`. Kept untyped here so that no
     /// other command reads or rejects it; only [`resolve_target`] validates it (D159).
     #[serde(default)]
-    #[allow(dead_code)] // read by `code-bundle-live`, which lands in the next PR (D159)
     source_bundle: Option<Value>,
 }
 /// Operator-chosen content scope for one repository (D63, D71): the branch to pin, the exact
@@ -79,7 +78,6 @@ struct ContentConfig {
 /// bound, and the walk bounds may only lower the library ceilings (D63, D71, D159).
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code)] // read by `code-bundle-live`, which lands in the next PR (D159)
 pub struct SourceBundleBounds {
     pub max_list_calls: usize,
     pub max_files: usize,
@@ -88,7 +86,6 @@ pub struct SourceBundleBounds {
 }
 
 impl SourceBundleBounds {
-    #[allow(dead_code)] // read by `code-bundle-live`, which lands in the next PR (D159)
     pub fn limits(self) -> portfolio_app::source_producer::Limits {
         portfolio_app::source_producer::Limits {
             max_list_calls: self.max_list_calls,
@@ -100,7 +97,6 @@ impl SourceBundleBounds {
 /// One repository's route and its bounds, resolved together from a single parsed config so the
 /// caller uses exactly this route and never looks it up again.
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[allow(dead_code)] // read by `code-bundle-live`, which lands in the next PR (D159)
 pub struct SourceBundleTarget {
     pub route: String,
     pub bounds: SourceBundleBounds,
@@ -109,7 +105,6 @@ pub struct SourceBundleTarget {
 /// The route and `source_bundle` bounds for the repository with this stable numeric ID. A missing
 /// section, an unmapped or unlisted repository, **two routes mapped to one ID**, an unknown field
 /// or an out-of-range bound is an error before any request is made.
-#[allow(dead_code)] // used by `source_bundle_target` in tests now, by `code-bundle-live` next (D159)
 fn resolve_target(config: &Config, repository_id: &str) -> Result<SourceBundleTarget> {
     let id: u64 = repository_id
         .parse()
@@ -167,6 +162,13 @@ fn adapter_with<T: GitHubTransport>(
     transport: T,
 ) -> Result<GitHubAdapter<T, Grant, SystemClock, SystemPacer>> {
     let config: Config = serde_json::from_slice(&std::fs::read(config_path)?)?;
+    adapter_from(&config, transport)
+}
+/// The adapter for an already parsed config, so one parse serves both route and adapter.
+fn adapter_from<T: GitHubTransport>(
+    config: &Config,
+    transport: T,
+) -> Result<GitHubAdapter<T, Grant, SystemClock, SystemPacer>> {
     // Fail closed before reading the token: a name curl inherits would put the
     // credential back into its environment. Case-insensitive for portability.
     if config.token_env.is_empty()
@@ -186,10 +188,10 @@ fn adapter_with<T: GitHubTransport>(
     )
     .map_err(|e| format!("{e:?}"))?;
     GitHubAdapter::new(
-        github_policy(&config),
+        github_policy(config),
         GitHubCredential::new(token).map_err(|e| format!("invalid token: {e:?}"))?,
         transport,
-        Grant(config.grant_revision),
+        Grant(config.grant_revision.clone()),
         SystemClock,
         retry,
         SystemPacer,
@@ -783,6 +785,85 @@ pub fn publish(
 }
 
 const TOKEN_REJECTED: &str = "GitHub rejected the token (401); extract stopped and wrote no file";
+
+const BUDGET_SPENT: &str =
+    "the request budget (`max_requests`) was spent; nothing was written. Raise it and rerun";
+
+/// `code-bundle-live CONFIG REPOSITORY_ID COMMIT OUTPUT`: fetch one repository's `*.rs` files at one
+/// exact commit through the content adapter and write a `portfolio-source-bundle-v1`. Bounds come
+/// from the config's `source_bundle` section (required, no defaults, D159). A 401 or a spent
+/// request budget aborts the run with nothing written. The bool is false when files were skipped:
+/// they are listed in the bundle's `skipped` field and the caller should exit 2 (D157).
+pub fn code_bundle_live(
+    config_path: &Path,
+    repository_id: &str,
+    commit: &str,
+    output: &Path,
+) -> Result<(Value, bool)> {
+    use portfolio_app::code_graph::BUNDLE_CONTRACT;
+    use portfolio_app::source_producer::{produce, ProduceError};
+    distinct(&[("config", config_path), ("output", output)])?;
+    if commit.len() != 40
+        || !commit
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    {
+        return Err("commit must be a full 40-character lowercase hex SHA".into());
+    }
+    let config: Config = serde_json::from_slice(&std::fs::read(config_path)?)?;
+    let SourceBundleTarget { bounds, .. } = resolve_target(&config, repository_id)?;
+    let (rejected, used, exceeded) = (Cell::new(false), Cell::new(0), Cell::new(false));
+    let latch = Latch {
+        inner: transport(),
+        rejected: &rejected,
+    };
+    let budget = Budgeted::new(latch, bounds.max_requests, &used, &exceeded);
+    let source = adapter_from(&config, budget)?;
+    let scope = SourceScope {
+        source: SourceKind::GitHub,
+        id: config.scope_id.clone(),
+    };
+    let produced = produce(
+        &source,
+        &source,
+        &scope,
+        repository_id,
+        commit,
+        bounds.limits(),
+    );
+    if exceeded.get() {
+        return Err(BUDGET_SPENT.into());
+    }
+    if rejected.get() {
+        return Err("GitHub rejected the token (401); nothing was written".into());
+    }
+    let produced = produced.map_err(|e| match e {
+        ProduceError::Unauthorized => "access was denied for this repository; nothing was written",
+        ProduceError::TooManyFiles => {
+            "more `*.rs` files than `max_files` allows; nothing was written"
+        }
+    })?;
+    write_atomically(output, &serde_json::to_vec_pretty(&produced.bundle)?)?;
+    let skipped: Vec<Value> = produced
+        .bundle
+        .skipped
+        .iter()
+        .map(|s| json!({"path": s.path, "why": s.why}))
+        .collect();
+    Ok((
+        json!({
+            "schema_version": 1,
+            "contract": BUNDLE_CONTRACT,
+            "output": output.display().to_string(),
+            "repository_id": repository_id,
+            "commit": commit,
+            "files": produced.bundle.files.len(),
+            "requests": used.get(),
+            "skipped": skipped,
+        }),
+        produced.complete,
+    ))
+}
 
 /// Run-scoped credential latch for `extract` (D72). The content adapter reports 401 and 403
 /// alike, so the transport records a 401 and refuses every later request with that token.

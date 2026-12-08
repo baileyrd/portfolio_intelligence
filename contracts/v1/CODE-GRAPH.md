@@ -18,6 +18,18 @@ Offline, no token, no new dependency. Source text is untrusted evidence (D11): i
 
 `produce(lister, reader, scope, repository_id, commit)` makes the same `portfolio-source-bundle-v1` through the [content ports](CONTENT-READS.md) instead of a local directory. It adds no contract and no field. It is library code only: no command, token or network is wired to it yet, and it is tested on in-memory ports and a scripted GitHub transport. Directories are listed breadth first, at most 2000 `list` calls. That is a bound on the walk, not a request budget: one live `list` costs several HTTP requests (the identity checks around it, the commit, one tree per path segment) and file reads add more, so a live request budget is not decided here; `*.rs` files are fetched with the 256 KiB bound; hidden directories and `target` are skipped, as in `code-bundle`. Anything it cannot include is listed in `skipped` (oversized without fetching, unreadable, hash mismatch, symlink, submodule or non-UTF-8, a directory whose name the port cannot address, an answer for another repository, commit or path, a directory it could not list or reach under the list-call cap), so `code-graph-build` turns it into a gap and a partial fetch is never `complete`. A denial from either port aborts the run with no bundle, and no further file is read. More than 5000 files is an error. Known limit: a symlink or submodule *directory* is not followed or reported, as the local command does for symlinks.
 
+### `code-bundle-live` (#1742, D159)
+
+`portfolio-cli code-bundle-live CONFIG_JSON REPOSITORY_ID COMMIT OUTPUT_JSON` runs `produce` against GitHub with the existing live config (`scope_id`, `grant_revision`, `token_env`, `allowed_owners`, `repository_ids`, `repositories`; all unchanged). `REPOSITORY_ID` is the stable numeric ID of a configured repository and `COMMIT` a full lowercase 40-hex SHA, never a branch. It adds one config section, required by this command only and carried as an untyped value so no other command reads or rejects it:
+
+`"source_bundle": {"owner/name": {"max_list_calls": N, "max_files": N, "max_requests": N}}`
+
+There are no defaults. `max_list_calls` (at most 2000) and `max_files` (at most 5000) only lower the producer's ceilings; `max_requests` is the HTTP budget, retries included, which is a different thing from `list` calls. A missing section or route, an unknown field, a zero or an out-of-range bound, an unlisted or unmapped repository, a non-hex commit, or an output that is the config file is exit 1 before any request.
+
+The token comes from `token_env`, goes to curl on stdin, and appears in no argument, output, bundle or message. A 401, any denial, a spent request budget (the stderr message says so; raise `max_requests` and rerun) or more files than `max_files` is exit 1 with nothing written. Otherwise the bundle is written atomically: exit 0 when nothing was skipped, exit 2 when the `skipped` list is not empty. The stdout report is `{schema_version, contract, output, repository_id, commit, files, requests, skipped}`.
+
+Not covered: any live run, the Cargo bundle, scheduling, and a parser. Tests use recorded responses through `PORTFOLIO_CURL`; there is no network in CI.
+
 ## Graph file (`portfolio-code-graph-v1`)
 
 `{contract, analyzer, built_at, digest, repository_id, commit, files, symbols, edges, gaps}`, written whole through a temporary file and rename.
