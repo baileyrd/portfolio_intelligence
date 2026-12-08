@@ -600,6 +600,7 @@ fn root_listing_is_sorted_and_marks_unreadable_entries() {
                 entry("sub", "160000", "commit", sha, None),
                 entry("src", "040000", "tree", DOCS, None),
                 entry("bad name", "100644", "blob", sha, Some(1)),
+                entry("my crate", "040000", "tree", DOCS, None),
             ],
         )],
     )]);
@@ -609,6 +610,7 @@ fn root_listing_is_sorted_and_marks_unreadable_entries() {
         [
             ("bad name".to_string(), Unsupported),
             ("link".to_string(), Unsupported),
+            ("my crate".to_string(), UnreadableDir),
             ("src".to_string(), Dir),
             ("sub".to_string(), Unsupported),
             ("z.rs".to_string(), File { size: 3 }),

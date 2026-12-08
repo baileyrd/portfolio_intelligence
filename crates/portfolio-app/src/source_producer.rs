@@ -152,6 +152,9 @@ fn discover(
             };
             match entry.kind {
                 EntryKind::Dir if wanted_dir(&entry.name) => queue.push_back(path),
+                EntryKind::UnreadableDir if wanted_dir(&entry.name) => {
+                    skipped.push(skip(path, "directory name cannot be read"));
+                }
                 EntryKind::File { size } if entry.name.ends_with(".rs") => {
                     if size > MAX_FILE_BYTES as u64 {
                         skipped.push(skip(path, "over the size bound"));

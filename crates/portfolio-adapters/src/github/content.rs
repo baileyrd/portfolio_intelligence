@@ -192,6 +192,7 @@ impl<T: GitHubTransport, A: GitHubAccess, C: GitHubClock, P: GitHubPacer>
                 return Err(SourceReadError::Unavailable);
             }
             let kind = match (mode, kind) {
+                ("040000", "tree") if !plain(name) => EntryKind::UnreadableDir,
                 _ if !plain(name) => EntryKind::Unsupported,
                 ("040000", "tree") => EntryKind::Dir,
                 ("100644" | "100755", "blob") => EntryKind::File {

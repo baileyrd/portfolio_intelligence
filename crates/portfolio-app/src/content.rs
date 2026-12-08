@@ -36,7 +36,10 @@ pub enum EntryKind {
         size: u64,
     },
     Dir,
-    /// Symlink, submodule or a name that cannot be read safely. Never read or descended.
+    /// A directory whose name the port cannot address safely. It is never descended; the
+    /// caller should record that its contents were not seen.
+    UnreadableDir,
+    /// Symlink, submodule or a file name that cannot be read safely. Never read or descended.
     Unsupported,
 }
 

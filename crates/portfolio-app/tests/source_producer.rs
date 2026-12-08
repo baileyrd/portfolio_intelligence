@@ -46,6 +46,12 @@ fn dir(name: &str) -> DirEntry {
         kind: EntryKind::Dir,
     }
 }
+fn unreadable_dir(name: &str) -> DirEntry {
+    DirEntry {
+        name: name.into(),
+        kind: EntryKind::UnreadableDir,
+    }
+}
 fn odd(name: &str) -> DirEntry {
     DirEntry {
         name: name.into(),
@@ -270,4 +276,27 @@ fn more_files_than_the_bundle_allows_is_an_error() {
         run(&Repo::default().dir("", many)),
         Err(ProduceError::TooManyFiles)
     );
+}
+
+#[test]
+fn a_directory_the_port_cannot_address_is_a_skip_not_silence() {
+    let r = Repo::default()
+        .dir(
+            "",
+            vec![
+                unreadable_dir("my crate"),
+                unreadable_dir(".hidden"),
+                file("ok.rs", 1),
+            ],
+        )
+        .file("ok.rs", found("ok.rs", "fn k(){}"));
+    let out = run(&r).unwrap();
+    assert!(!out.complete);
+    let skipped: Vec<_> = out
+        .bundle
+        .skipped
+        .iter()
+        .map(|s| (s.path.as_str(), s.why.as_str()))
+        .collect();
+    assert_eq!(skipped, [("my crate", "directory name cannot be read")]);
 }
