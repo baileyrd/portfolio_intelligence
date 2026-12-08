@@ -191,7 +191,7 @@ fn adapter_from<T: GitHubTransport>(
         github_policy(config),
         GitHubCredential::new(token).map_err(|e| format!("invalid token: {e:?}"))?,
         transport,
-        Grant(config.grant_revision),
+        Grant(config.grant_revision.clone()),
         SystemClock,
         retry,
         SystemPacer,
