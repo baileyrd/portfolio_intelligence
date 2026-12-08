@@ -239,6 +239,35 @@ fn a_spent_request_budget_aborts_and_writes_nothing() {
 }
 
 #[test]
+fn the_budget_boundary_is_exact_and_a_refusal_keeps_an_existing_output() {
+    let cap =
+        |n: u64| json!({"acme/tool": {"max_list_calls": 10, "max_files": 50, "max_requests": n}});
+    let probe = Env::new("edge-probe", good(), world(false));
+    let (code, stdout, stderr) = probe.live("7", COMMIT, "bundle.json");
+    assert_eq!(code, 0, "{stdout} {stderr}");
+    let n = serde_json::from_str::<Value>(&stdout).unwrap()["requests"]
+        .as_u64()
+        .unwrap();
+    assert!(n > 1);
+
+    // A cap equal to the exact request count succeeds with the same responses.
+    let exact = Env::new("edge-exact", cap(n), world(false));
+    let (code, stdout, stderr) = exact.live("7", COMMIT, "bundle.json");
+    assert_eq!(code, 0, "{stdout} {stderr}");
+    assert_eq!(exact.urls().len() as u64, n);
+
+    // One lower: exit 1, exactly the allowed attempts, and the existing file is untouched.
+    let low = Env::new("edge-low", cap(n - 1), world(false));
+    let previous = b"{\"previous\": true}\n";
+    std::fs::write(low.p("bundle.json"), previous).unwrap();
+    let (code, stdout, stderr) = low.live("7", COMMIT, "bundle.json");
+    assert_eq!(code, 1, "{stdout}");
+    assert!(stderr.contains("request budget"), "{stderr}");
+    assert_eq!(low.urls().len() as u64, n - 1);
+    assert_eq!(std::fs::read(low.p("bundle.json")).unwrap(), previous);
+}
+
+#[test]
 fn a_rejected_token_aborts_and_writes_nothing() {
     let mut routes = world(false);
     routes[1] = (
