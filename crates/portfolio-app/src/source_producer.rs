@@ -14,7 +14,9 @@ use portfolio_domain::{
 };
 use std::collections::VecDeque;
 
-/// Most directories listed per run: one request each, so this bounds the API spend.
+/// Most `TreeListPort::list` calls per run: a bound on the walk, not a request budget. One live
+/// call costs several HTTP requests (identity checks around it, the commit, one tree per path
+/// segment) and file reads add more, so a live request budget is a separate, undecided limit.
 pub const MAX_DIRS: usize = 2_000;
 
 /// The bundle and whether it is gap-free. An incomplete bundle is still valid input: each skipped
@@ -120,7 +122,7 @@ fn discover(
     let mut listed = 0;
     while let Some(dir) = queue.pop_front() {
         if listed == MAX_DIRS {
-            skipped.push(skip(dir, "directory not listed: request cap"));
+            skipped.push(skip(dir, "directory not listed: list-call cap"));
             continue;
         }
         listed += 1;

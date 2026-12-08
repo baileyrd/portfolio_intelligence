@@ -240,7 +240,7 @@ fn a_denial_aborts_the_run_with_no_bundle() {
 }
 
 #[test]
-fn the_directory_request_cap_is_reported_as_unvisited_directories() {
+fn the_list_call_cap_is_reported_as_unvisited_directories() {
     let top: Vec<DirEntry> = (0..MAX_DIRS + 3)
         .map(|i| dir(&format!("d{i:05}")))
         .collect();
@@ -259,7 +259,7 @@ fn the_directory_request_cap_is_reported_as_unvisited_directories() {
         .bundle
         .skipped
         .iter()
-        .all(|s| s.why == "directory not listed: request cap"));
+        .all(|s| s.why == "directory not listed: list-call cap"));
     assert!(!out.complete);
 }
 
