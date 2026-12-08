@@ -14,6 +14,10 @@ Offline, no token, no new dependency. Source text is untrusted evidence (D11): i
 
 `portfolio-cli code-bundle DIR REPOSITORY_ID COMMIT OUTPUT_JSON` makes the file from an operator's local directory. It reads `*.rs` files only, skips symlinks, hidden directories and `target`, runs no git and no network, and writes in path order. A file that is too large, not UTF-8 or unreadable is listed under `skipped` in the report and in the bundle's optional `skipped: [{path, why}]` list, and the exit status is 2 (the bundle is still written). `code-graph-build` turns each skipped entry into a gap, so the graph and its answers are never `complete` without those files. The output may not be, or link to, any scanned file (exit 1, nothing written). The commit is what the operator says it is.
 
+## Producing a bundle from a repository (`portfolio_app::source_producer`, #1742, D155-D157)
+
+`produce(lister, reader, scope, repository_id, commit)` makes the same `portfolio-source-bundle-v1` through the [content ports](CONTENT-READS.md) instead of a local directory. It adds no contract and no field. It is library code only: no command, token or network is wired to it yet, and it is tested on in-memory ports and a scripted GitHub transport. Directories are listed breadth first (at most 2000 requests); `*.rs` files are fetched with the 256 KiB bound; hidden directories and `target` are skipped, as in `code-bundle`. Anything it cannot include is listed in `skipped` (oversized without fetching, unreadable, hash mismatch, symlink, submodule or non-UTF-8, an answer for another commit or path, a directory it could not list or reach under the request cap), so `code-graph-build` turns it into a gap and a partial fetch is never `complete`. A denial from either port aborts the run with no bundle, and no further file is read. More than 5000 files is an error. Known limit: a symlink or submodule *directory* is not followed or reported, as the local command does for symlinks.
+
 ## Graph file (`portfolio-code-graph-v1`)
 
 `{contract, analyzer, built_at, digest, repository_id, commit, files, symbols, edges, gaps}`, written whole through a temporary file and rename.

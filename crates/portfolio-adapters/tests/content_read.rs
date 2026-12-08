@@ -704,3 +704,25 @@ fn identity_change_during_a_listing_discards_it() {
     *f.revoke_after.borrow_mut() = Some(format!("{REPO}/git/trees/{ROOT}"));
     assert_eq!(list(&a, COMMIT, ""), Err(SourceReadError::Unauthorized));
 }
+
+#[test]
+fn producer_runs_end_to_end_over_the_adapter_with_no_other_endpoint() {
+    // DOC is only text to the producer; its known blob ID stands in for a Rust file.
+    let size = DOC.len() as u64;
+    let (a, f) = setup(vec![(
+        format!("{REPO}/git/trees/{ROOT}"),
+        vec![tree(
+            ROOT,
+            vec![
+                entry("docs", "040000", "tree", DOCS, None),
+                entry("lib.rs", "100644", "blob", DOC_ID, Some(size)),
+            ],
+        )],
+    )]);
+    let out = portfolio_app::source_producer::produce(&a, &a, &scope(), "7", COMMIT).unwrap();
+    assert!(out.complete, "{:?}", out.bundle.skipped);
+    assert_eq!(out.bundle.files.len(), 1);
+    assert_eq!(out.bundle.files[0].text, DOC);
+    let all = f.seen.borrow().join(" ");
+    assert!(!all.contains("recursive") && !all.contains("/contents") && !all.contains("raw."));
+}
