@@ -60,7 +60,7 @@ struct Config {
     #[serde(default)]
     content: BTreeMap<String, ContentConfig>,
     /// Per `owner/name` route: the bounds of `code-bundle-live`. Kept untyped here so that no
-    /// other command reads or rejects it; only [`source_bundle_bounds`] validates it (D159).
+    /// other command reads or rejects it; only [`resolve_target`] validates it (D159).
     #[serde(default)]
     #[allow(dead_code)] // read by `code-bundle-live`, which lands in the next PR (D159)
     source_bundle: Option<Value>,
@@ -97,22 +97,30 @@ impl SourceBundleBounds {
     }
 }
 
-/// The `source_bundle` bounds for the repository with this stable numeric ID. A missing
-/// section, an unmapped or unlisted repository, an unknown field or an out-of-range bound is an
-/// error before any request is made.
+/// One repository's route and its bounds, resolved together from a single parsed config so the
+/// caller uses exactly this route and never looks it up again.
+#[derive(Clone, Debug, Eq, PartialEq)]
 #[allow(dead_code)] // read by `code-bundle-live`, which lands in the next PR (D159)
-pub fn source_bundle_bounds(config_path: &Path, repository_id: &str) -> Result<SourceBundleBounds> {
-    let config: Config = serde_json::from_slice(&std::fs::read(config_path)?)?;
+pub struct SourceBundleTarget {
+    pub route: String,
+    pub bounds: SourceBundleBounds,
+}
+
+/// The route and `source_bundle` bounds for the repository with this stable numeric ID. A missing
+/// section, an unmapped or unlisted repository, **two routes mapped to one ID**, an unknown field
+/// or an out-of-range bound is an error before any request is made.
+#[allow(dead_code)] // used by `source_bundle_target` in tests now, by `code-bundle-live` next (D159)
+fn resolve_target(config: &Config, repository_id: &str) -> Result<SourceBundleTarget> {
     let id: u64 = repository_id
         .parse()
         .map_err(|_| "repository id must be the numeric stable ID")?;
-    let route = config
-        .repositories
-        .iter()
-        .find(|(_, v)| **v == id)
-        .filter(|_| config.repository_ids.contains(&id))
-        .map(|(route, _)| route)
-        .ok_or("repository is not in the configured allowlist")?;
+    let mut routes = config.repositories.iter().filter(|(_, v)| **v == id);
+    let (route, extra) = (routes.next(), routes.next());
+    let route = match (route, extra) {
+        (Some(_), Some(_)) => return Err("more than one route maps to this repository id".into()),
+        (Some((route, _)), None) if config.repository_ids.contains(&id) => route,
+        _ => return Err("repository is not in the configured allowlist".into()),
+    };
     let section = config
         .source_bundle
         .as_ref()
@@ -123,7 +131,17 @@ pub fn source_bundle_bounds(config_path: &Path, repository_id: &str) -> Result<S
     if !bounds.limits().is_valid() || bounds.max_requests == 0 {
         return Err("`source_bundle` bounds must be between 1 and the ceilings".into());
     }
-    Ok(bounds)
+    Ok(SourceBundleTarget {
+        route: route.clone(),
+        bounds,
+    })
+}
+
+/// [`resolve_target`] over a config file.
+#[cfg(test)]
+pub fn source_bundle_target(config_path: &Path, repository_id: &str) -> Result<SourceBundleTarget> {
+    let config: Config = serde_json::from_slice(&std::fs::read(config_path)?)?;
+    resolve_target(&config, repository_id)
 }
 
 struct Grant(String);
@@ -287,7 +305,7 @@ pub fn write_atomically(output: &Path, bytes: &[u8]) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{source_bundle_bounds, write_atomically, Config};
+    use super::{source_bundle_target, write_atomically, Config};
 
     fn dir(tag: &str) -> std::path::PathBuf {
         let d = std::env::temp_dir().join(format!("portfolio-atomic-{tag}-{}", std::process::id()));
@@ -380,11 +398,24 @@ mod tests {
         std::fs::write(&path, text).unwrap();
         path
     }
+    #[test]
+    fn two_routes_for_one_repository_id_are_refused_before_any_lookup() {
+        let text = format!(
+            r#"{{"scope_id":"s","grant_revision":"1","token_env":"PI_TEST_TOKEN","allowed_owners":["acme"],"repository_ids":[7],"repositories":{{"acme/tool":7,"acme/tool-renamed":7}},"source_bundle":{{"acme/tool":{{"max_list_calls":1,"max_files":1,"max_requests":9}},"acme/tool-renamed":{{"max_list_calls":2,"max_files":2,"max_requests":9}}}}}}"#
+        );
+        let path = dir("ambiguous").join("config.json");
+        std::fs::write(&path, text).unwrap();
+        let err = source_bundle_target(&path, "7").unwrap_err().to_string();
+        assert!(err.contains("more than one route"), "{err}");
+    }
+
     const GOOD: &str = r#"{"acme/tool":{"max_list_calls":50,"max_files":200,"max_requests":400}}"#;
 
     #[test]
     fn bounds_are_read_for_the_listed_repository_only() {
-        let b = source_bundle_bounds(&config("good", Some(GOOD)), "7").unwrap();
+        let t = source_bundle_target(&config("good", Some(GOOD)), "7").unwrap();
+        assert_eq!(t.route, "acme/tool");
+        let b = t.bounds;
         assert_eq!(
             (b.max_list_calls, b.max_files, b.max_requests),
             (50, 200, 400)
@@ -392,7 +423,7 @@ mod tests {
         // Mapped to a route but not in repository_ids, unmapped, and not numeric.
         for id in ["8", "9", "acme/tool"] {
             assert!(
-                source_bundle_bounds(&config("allow", Some(GOOD)), id).is_err(),
+                source_bundle_target(&config("allow", Some(GOOD)), id).is_err(),
                 "{id}"
             );
         }
@@ -400,9 +431,9 @@ mod tests {
 
     #[test]
     fn a_missing_section_or_missing_route_is_refused() {
-        assert!(source_bundle_bounds(&config("none", None), "7").is_err());
+        assert!(source_bundle_target(&config("none", None), "7").is_err());
         let other = r#"{"acme/other":{"max_list_calls":1,"max_files":1,"max_requests":1}}"#;
-        assert!(source_bundle_bounds(&config("route", Some(other)), "7").is_err());
+        assert!(source_bundle_target(&config("route", Some(other)), "7").is_err());
     }
 
     #[test]
@@ -418,7 +449,7 @@ mod tests {
             r#"{"acme/tool":"many"}"#,
         ] {
             assert!(
-                source_bundle_bounds(&config("bad", Some(bad)), "7").is_err(),
+                source_bundle_target(&config("bad", Some(bad)), "7").is_err(),
                 "{bad}"
             );
         }
