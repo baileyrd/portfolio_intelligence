@@ -158,6 +158,18 @@ function renderOverview(box) {
   if (notes.length === 0) box.append(el("p", "Nothing here needs a person in this snapshot.", "empty"));
   notes.forEach((n) => { const r = el("div", undefined, "row"); r.append(badge(n.kind), el("span", " " + n.text + " ")); const a = el("a", n.to); a.tabIndex = 0; a.onclick = () => go(n.to); a.onkeydown = (e) => { if (e.key === "Enter") go(n.to); }; r.append(a); box.append(r); });
   box.append(el("h3", "Sources")); sources.forEach((s) => box.append(sourceRow(s)));
+  firstRun(box, projects, sources);
+}
+// Plain guidance for a thin snapshot (U8, D124): says what the page is for and what this one lacks. No action buttons.
+function firstRun(box, projects, sources) {
+  const registryOnly = sources.every((s) => s.kind === "registry");
+  if (projects.length > 1 && !registryOnly) return;
+  box.append(el("h3", "Why this snapshot looks empty"));
+  const lines = ["This page answers: what do I have, what state is it in, and what needs my decision? It only shows what the registry and the sources you name hold. It never fills gaps by guessing."];
+  if (projects.length <= 1) lines.push(`The registry holds ${projects.length} project or repository visible to this grant, so Projects, Capabilities, Duplicates and Priorities have little to list. Fill the registry first: run sync, extract, policy and publish (docs/M7-OPERATOR.md, contracts/v2/PUBLISH-CLI.md), then regenerate.`);
+  if (registryOnly) lines.push("No derived source was named, so Activity, Knowledge, Proposals, What-if, Resume and Evidence are empty. That is not the same as there being nothing. Name them in a sources file when regenerating: portfolio-cli workbench DB REG POLICY OUT.html K E S SOURCES_JSON (contracts/v2/WORKBENCH.md).");
+  if (B.partial) lines.push("The registry declares a gap, usually an incomplete sync. Re-run sync until it reports complete, then publish again.");
+  lines.forEach((t) => box.append(el("p", t, "dim")));
 }
 function activityRow(i) {
   const d = i.detail, r = el("div", undefined, "row");
